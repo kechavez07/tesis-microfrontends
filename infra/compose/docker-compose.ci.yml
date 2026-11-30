@@ -1,0 +1,22 @@
+# Override de CI: construye todo localmente (target runtime) y usa secretos de prueba
+# generados al vuelo por infra/secrets/generar.sh. Lo usan las pruebas de aceptación (Playwright).
+x-b: &b { target: runtime }
+services:
+  edge-proxy:        { image: local/edge-proxy:ci,     build: { context: ../edge },                         environment: { SITE_ADDRESS: "localhost" } }
+  static-shell:      { image: local/shell:ci,          build: { <<: *b, context: ../../apps/shell } }
+  static-sso:        { image: local/mf-sso:ci,         build: { <<: *b, context: ../../apps/mf-sso } }
+  static-academico:  { image: local/mf-academico:ci,   build: { <<: *b, context: ../../apps/mf-academico } }
+  static-biblioteca: { image: local/mf-biblioteca:ci,  build: { <<: *b, context: ../../apps/mf-biblioteca } }
+  mf-admin-next:     { image: local/mf-admin:ci,       build: { <<: *b, context: ../../apps/mf-admin } }
+  bff:               { image: local/bff:ci,            build: { <<: *b, context: ../../services/bff } }
+  auth-svc:          { image: local/auth-svc:ci,       build: { <<: *b, context: ../../services/auth-svc } }
+  bio-svc:           { image: local/bio-svc:ci,        build: { context: ../../services/bio-svc, target: runtime-ci } }   # comparador de prueba SOLO en esta etapa; ver services/bio-svc/CLAUDE.md
+  admin-svc:         { image: local/admin-svc:ci,      build: { <<: *b, context: ../../services/admin-svc } }
+  academico-svc:     { image: local/academico-svc:ci,  build: { <<: *b, context: ../../services/academico-svc } }
+  biblioteca-svc:    { image: local/biblioteca-svc:ci, build: { <<: *b, context: ../../services/biblioteca-svc } }
+  biblioteca-web:    { image: local/biblioteca-web:ci, build: { context: ../../services/biblioteca-svc, dockerfile: Dockerfile.web } }
+  auth-migrate:       { image: local/auth-svc:ci }
+  bio-migrate:        { image: local/bio-svc:ci }
+  admin-migrate:      { image: local/admin-svc:ci }
+  academico-migrate:  { image: local/academico-svc:ci }
+  biblioteca-migrate: { image: local/biblioteca-svc:ci }

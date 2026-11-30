@@ -1,0 +1,8 @@
+# Contrato CI — no cambiar los nombres de los objetivos; el workflow los llama.
+.PHONY: lint test-unit migrate test-integration test-contract ci
+lint:             ; npm run lint
+test-unit:        ; npm test -- --run
+migrate:          ; @true
+test-integration: ; @true
+test-contract:    ; @true
+ci: lint test-unit migrate test-integration test-contract

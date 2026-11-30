@@ -1,0 +1,39 @@
+# infra — borde, redes, secretos, CI/CD y VPS
+
+**Stack:** Caddy (`infra/edge`), Docker Compose v2 (`infra/compose`), GitHub Actions (`.github/`), VPS Ubuntu 24.04 (`infra/vps`).
+**Subagente:** `infra`. Explicación completa: `docs/arquitectura/repositorio-y-cicd.md`. Runbook: `docs/runbooks/despliegue-y-rollback.md`.
+
+## Mapa
+| Ruta | Qué es |
+|---|---|
+| `infra/compose/docker-compose.yml` | Base: servicios, redes por zona y por par servicio–BD, secretos, `*-migrate` |
+| `infra/compose/docker-compose.{prod,ci,dev}.yml` | Overrides: prod (solo `pull`), ci (build local, `bio-svc` en `runtime-ci`), dev (BD en 127.0.0.1) |
+| `infra/edge/` | Caddyfile + imagen del `edge-proxy` |
+| `infra/bundle/` | Imagen con los compose de un commit, que el VPS extrae |
+| `infra/secrets/` | `generar.sh` y README; ningún secreto en git |
+| `infra/vps/` | `bootstrap.sh`, `bin/{ssh-entrada,deploy,rollback,backup,restore}.sh`, `systemd/` |
+| `.github/workflows/` | `ci` (PR), `pr-convenciones`, `cd` (main), `rollback`, `backmerge` |
+| `.github/rulesets/` | Protección de `main` y `develop` como código (`scripts/aplicar_rulesets.sh`) |
+| `.github/filters.yml`, `.github/unidades.json` | Carpeta → unidad; unidad → ruta y contexto de build |
+
+## Reglas locales
+- **Solo `edge-proxy` tiene `ports:`.** Docker publica saltándose `ufw`.
+- `bio-svc` y `bio-db` solo en `net-bio` (con `auth-svc` y `bio-migrate`). Cada base solo comparte red con su servicio.
+- Secretos como `secrets:` de Compose desde `${SECRETS_DIR}`; nunca en `environment:` (solo `*_FILE`). Directorio 700, archivos 644 (Compose sin Swarm no permite cambiar dueño ni modo).
+- Contrato de BD igual en todos los servicios y sus `*-migrate`: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD_FILE`.
+- Cabeceras en el borde: HSTS, CSP (por defecto; `mf-admin` pone la suya con nonce), `nosniff`, `Referrer-Policy`, `Permissions-Policy: camera=(self)`, `frame-ancestors 'none'`. Cuerpo: 8 MB solo en `/bff/auth/face/*`, 1 MB el resto. `/internal/*` → 404.
+- MFE estáticos con `handle_path` (el proxy quita el prefijo); `mf-admin` con `handle` (Next usa `basePath`).
+- Imágenes con versión fijada, usuario no root, `read_only` y `cap_drop: [ALL]`.
+- Acciones de GitHub en su versión mayor vigente; `cd.yml` compara contra la etiqueta `produccion`, no contra el commit anterior.
+- La migración nunca la ejecuta la app al arrancar: la ejecuta `<svc>-migrate` antes del `up`. Solo hacia adelante, expand/contract.
+
+## Comandos
+```bash
+make secretos && make up        # sistema completo local (build + migraciones + up)
+make down
+export REGISTRY=x TAG=x SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=a@b.c
+bash infra/secrets/generar.sh /tmp/s
+docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml config --format json > /tmp/c.json
+python3 scripts/ci_compose.py --verificar /tmp/c.json      # PLT-001, PLT-003, PLT-004, PLT-007
+actionlint && shellcheck infra/vps/bin/*.sh                 # si los tienes instalados
+```

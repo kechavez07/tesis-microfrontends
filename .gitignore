@@ -1,0 +1,49 @@
+node_modules/
+dist/
+.next/
+target/
+vendor/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.secrets/
+infra/secrets/*
+!infra/secrets/README.md
+!infra/secrets/generar.sh
+# Biometría: nunca imágenes ni pesos en git (hallazgo #2 de LoginSWS).
+# Las imágenes se bloquean en servicios y carpetas faciales; los frontends sí necesitan sus
+# iconos y logos (apps/*/public, apps/*/src/assets).
+**/facial_data/
+services/**/*.jpg
+services/**/*.jpeg
+services/**/*.png
+services/**/*.webp
+services/**/*.bmp
+tests/**/*.jpg
+tests/**/*.jpeg
+**/*rostro*/**
+**/*face*/**/*.jpg
+**/*face*/**/*.png
+*.onnx
+*.pth
+*.pt
+*.h5
+*.npy
+*.npz
+services/bio-svc/models/*
+!services/bio-svc/models/manifest.sha256
+playwright-report/
+test-results/
+# Claude Code (local) y artefactos
+.claude/settings.local.json
+.claude/agent-memory-local/
+CLAUDE.local.md
+*.nuevo
+.venv/
+tests/acceptance/results/
+compose.log
+
+# Gentle AI local skill registry (machine-specific paths)
+.atl/

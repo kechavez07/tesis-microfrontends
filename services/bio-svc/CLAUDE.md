@@ -1,0 +1,34 @@
+# bio-svc — enclave biométrico
+
+**Stack:** Python 3.12 + FastAPI + DeepFace (ArcFace, 512-D) + Silent-Face-Anti-Spoofing + `cryptography` (AES-256-GCM) + PostgreSQL (`bio-db`).
+**Subagente:** `biometria`. **Contratos:** `contracts/openapi/auth-bio.yaml`, `contracts/token-interno/contrato.md` (`aud=bio-svc`).
+**Redes:** solo `net-bio` (y `net-egress` únicamente si se activa el plan B por ADR).
+
+## Responsabilidad
+Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control de calidad, extracción de embedding, comparación 1:1, unicidad 1:N en enrolamiento, cifrado y descifrado de plantillas.
+
+## Reglas estrictas (dato sensible, LOPDP)
+- **Ninguna imagen toca disco**: ni archivos temporales, ni logs, ni fixtures en el repo. Procesar desde bytes en memoria (`np.frombuffer` / `cv2.imdecode`).
+- Embeddings en claro solo en memoria y durante la petición; sobrescribir/liberar al terminar.
+- Respuesta al llamador: solo `{pad_ok, reto_ok, match, puntaje}`. Nunca embeddings, plantillas ni el usuario que coincide en unicidad.
+- Nonce: guardar solo `nonce_hash`; consumo atómico `UPDATE … WHERE consumido_en IS NULL AND expira_en > now()`.
+- Cifrado: AES-256-GCM, IV aleatorio de 96 bits por plantilla, AAD = `usuario_ref‖version_modelo`, `key_id` versionado; clave desde `/run/secrets/template_key`.
+- No comparar vectores de `version_modelo` distintas.
+- Solo acepta tokens con `aud=bio-svc`; único cliente: `auth-svc`.
+- Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución.
+- Token interno: valida con la clave pública de `JWT_PUBLIC_KEY_FILE` (no alcanza el JWKS del `bff`).
+- **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y selecciona el comparador con `BIO_COMPARADOR`. `cd.yml` solo publica `runtime`: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
+- Umbral τ configurable; su valor se fija en S3 mediante ADR.
+
+## Comandos
+Contrato común (no cambies los nombres de los objetivos: el CI los llama):
+`make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
+Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+
+Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt` y luego `pytest tests/unit -x`.
+
+## Configuración de base de datos
+Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
+
+## Tests
+Usar imágenes **sintéticas generadas en el test** (arrays de NumPy) o un dataset externo montado fuera del repo con licencia documentada. Obligatorios: nonce reutilizado/expirado/ajeno rechazado · AAD alterado → descifrado falla · respuesta sin embedding · ningún archivo escrito durante la verificación.

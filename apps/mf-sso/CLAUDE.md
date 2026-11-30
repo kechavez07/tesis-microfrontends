@@ -1,0 +1,27 @@
+# mf-sso — login, TOTP, consentimiento y captura facial
+
+**Stack:** React + TypeScript + MediaPipe Tasks Vision (WASM y modelos servidos localmente, versión fijada, SRI).
+**Subagente:** `frontend-react`. **Contratos:** `contracts/shell-api.md`, `contracts/openapi/bff-auth.yaml`.
+
+## Responsabilidad
+Formularios de contraseña y TOTP; texto de consentimiento LOPDP versionado; captura de 8–15 fotogramas JPEG durante el reto y envío `multipart/form-data` a `/bff/auth/face/verify` o `/enroll`.
+
+## Reglas locales
+- MediaPipe solo da retroalimentación visual (encuadre, gesto). **El cliente nunca decide** si hubo vida o coincidencia ni cuenta parpadeos para autorizar.
+- Los fotogramas viven en memoria; se liberan tras el envío. Nunca `localStorage`, IndexedDB, descargas ni `console.log` de imágenes.
+- El `nonce` y `challenge_id` se usan tal como llegan y se descartan.
+- Mensajes de error genéricos: no distinguir "usuario no existe" de "contraseña incorrecta", ni qué control biométrico falló.
+- Consentimiento antes de abrir la cámara; ofrecer siempre la alternativa TOTP.
+- `getUserMedia` solo en contexto seguro; liberar las pistas de la cámara al salir.
+
+## Comandos
+Contrato común (no cambies los nombres de los objetivos: el CI los llama):
+`make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
+Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+
+Ciclo TDD rápido (local): `npm ci && npm run dev` y luego `npm test -- --run`.
+
+Ruta pública: `/sso/`. El proxy quita el prefijo antes de llegar a nginx, así que compila con base `/sso/` (Vite: `base: '/sso/'`; Angular: `--base-href /sso/`). Healthcheck de nginx en `/healthz`.
+
+## Tests obligatorios
+Sin consentimiento no se pide la cámara · el envío es `multipart` y no GraphQL · tras el envío no queda ningún fotograma referenciado · errores uniformes.

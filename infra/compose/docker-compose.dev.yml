@@ -1,0 +1,7 @@
+# Desarrollo local: igual que CI pero con bases expuestas SOLO en 127.0.0.1 para depurar.
+services:
+  auth-db:       { ports: ["127.0.0.1:5433:5432"] }
+  bio-db:        { ports: ["127.0.0.1:5434:5432"] }
+  admin-db:      { ports: ["127.0.0.1:5435:5432"] }
+  academico-db:  { ports: ["127.0.0.1:5436:5432"] }
+  biblioteca-db: { ports: ["127.0.0.1:5437:5432"] }

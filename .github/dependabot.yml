@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - { package-ecosystem: github-actions, directory: "/", schedule: { interval: weekly }, commit-message: { prefix: ci, include: scope }, target-branch: develop }
+  - { package-ecosystem: docker, directories: ["/apps/*", "/services/*", "/infra/edge"], schedule: { interval: weekly }, commit-message: { prefix: chore, include: scope }, target-branch: develop }
+  - { package-ecosystem: npm, directories: ["/apps/*", "/services/bff", "/services/admin-svc", "/packages/*"], schedule: { interval: weekly }, commit-message: { prefix: chore, include: scope }, target-branch: develop, groups: { menores: { update-types: [minor, patch] } } }
+  - { package-ecosystem: pip, directories: ["/services/auth-svc", "/services/bio-svc"], schedule: { interval: weekly }, commit-message: { prefix: chore, include: scope }, target-branch: develop }
+  - { package-ecosystem: maven, directory: "/services/academico-svc", schedule: { interval: weekly }, commit-message: { prefix: chore, include: scope }, target-branch: develop }
+  - { package-ecosystem: composer, directory: "/services/biblioteca-svc", schedule: { interval: weekly }, commit-message: { prefix: chore, include: scope }, target-branch: develop }
