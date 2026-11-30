@@ -28,7 +28,6 @@ def invoked_by_gga() -> bool:
     return False
 
 
-
 def git(*args: str) -> str:
     try:
         return subprocess.run(["git", "-C", str(PROJECT), *args], capture_output=True,
