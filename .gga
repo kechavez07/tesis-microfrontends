@@ -1,0 +1,6 @@
+PROVIDER="claude"
+RULES_FILE="CLAUDE.md"
+FILE_PATTERNS="*.ts,*.tsx,*.js,*.jsx,*.py,*.java,*.php,*.sql"
+EXCLUDE_PATTERNS="*.md,*.json,*.d.ts,.github/*,openspec/*,docs/*,dist/*,build/*,node_modules/*"
+STRICT_MODE="true"
+TIMEOUT="300"
