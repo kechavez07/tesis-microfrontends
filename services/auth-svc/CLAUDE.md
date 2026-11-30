@@ -1,0 +1,32 @@
+# auth-svc — identidad, factores y bloqueos
+
+**Stack:** Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic + `argon2-cffi` + `pyotp` + PostgreSQL (`auth-db`).
+**Subagente:** `auth-python`. **Contratos:** `contracts/openapi/bff-auth.yaml`, `contracts/openapi/auth-bio.yaml`, `contracts/token-interno/contrato.md` (`aud=auth-svc`).
+**Redes:** `net-app`, `net-bio`, `net-data-auth`, `net-egress` (solo SMTP).
+
+## Responsabilidad
+Usuarios, Argon2id, TOTP, roles y permisos, `estado_bloqueo`, `intento_autenticacion`, `consentimiento_biometrico`, `auditoria`; orquesta el segundo factor hacia `bio-svc`; emite la aserción `{sub, roles, amr, auth_time}` al `bff`; notificaciones SMTP.
+
+## Reglas locales
+- Verificación Argon2id en tiempo constante; si el usuario no existe, verificar contra un hash ficticio para igualar tiempos.
+- Respuesta uniforme ante cuenta inexistente, bloqueada o contraseña incorrecta.
+- TOTP RFC 6238, ventana ±1 paso, anti-replay con `ultimo_paso_usado`. Secreto cifrado con `key_id`.
+- Contadores: 5 fallos faciales consecutivos → `bloqueado_hasta = now()+30 s`; 50 acumulados → `biometria_deshabilitada = true` + correo.
+- Cambio de contraseña exige la actual y revoca todas las sesiones.
+- `bio-svc` solo devuelve `{pad_ok, reto_ok, match, puntaje}`; nunca pedir ni guardar embeddings.
+- `FastAPI(docs_url=None, redoc_url=None, openapi_url=None)` en producción; `DEBUG` desactivado.
+- Secretos desde `/run/secrets/*`; arranque falla si falta uno.
+- `auditoria` es solo inserción.
+
+## Comandos
+Contrato común (no cambies los nombres de los objetivos: el CI los llama):
+`make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
+Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+
+Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt` y luego `pytest tests/unit -x`.
+
+## Configuración de base de datos
+Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
+
+## Tests obligatorios
+Enumeración (mismo mensaje y tiempo comparable) · bloqueo 5 → 30 s · deshabilitación a los 50 · TOTP reutilizado rechazado · cambio de contraseña sin la actual rechazado · casos de `contracts/token-interno/contrato.md`.

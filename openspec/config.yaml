@@ -1,0 +1,52 @@
+# Configuración SDD del proyecto (leída por /sdd-init de Gentle AI y por scripts/trazabilidad.py).
+# Si /sdd-init propone cambios a este archivo, revísalos en el PR como cualquier otro cambio.
+
+project: tesis-microfrontends
+language: es
+
+artifact_store:
+  mode: openspec          # especificaciones y cambios versionados en git, nunca solo en Engram
+
+strict_tdd: true          # RED → GREEN → TRIANGULATE → REFACTOR con evidencia en cada tarea
+
+context:
+  spec: docs/arquitectura/arquitectura_diagramas_tesis.md
+  contracts: contracts/
+  decisions: docs/adr/
+
+# Formato de escenario obligatorio en openspec/specs/**/spec.md:
+#   #### Scenario: [PREFIJO-NNN] título
+#   - **Nivel**: aceptacion | servicio
+#   - **GIVEN** … / **WHEN** … / **THEN** …
+# Cada ID debe aparecer en al menos un test (nombre o comentario). Lo verifica scripts/trazabilidad.py.
+traceability:
+  id_pattern: '\[([A-Z]{2,5}-\d{3})\]'
+  specs_glob: openspec/specs/**/spec.md
+  test_globs:
+    - tests/acceptance/**/*.spec.ts
+    - apps/**/*.{spec,test}.{ts,tsx}
+    - services/**/test*/**/*.{py,ts,java,php}
+    - tests/security/**
+    - services/**/*.{spec,test}.ts
+  pending_markers: ['test.fixme', 'test.skip', 'pytest.mark.skip', '@Disabled', 'markTestSkipped', 'it.todo', 'xit(']
+
+testing:
+  # Contrato común de cada unidad (Makefile): lint, test-unit, migrate, test-integration, test-contract, ci.
+  # Ciclo TDD rápido: el comando nativo del stack. Verificación completa: docker build --target test + make ci.
+  acceptance:
+    path: tests/acceptance
+    runner: playwright
+    command: npx playwright test
+  units:
+    command: make -C <unidad> test-unit
+    full: make -C <unidad> ci
+  load: { path: tests/load, runner: k6 }
+  security: { path: tests/security }
+
+capabilities:
+  autenticacion: AUT
+  biometria: BIO
+  sesion: SES
+  autorizacion-interna: TOK
+  composicion-frontend: FE
+  plataforma: PLT

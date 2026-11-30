@@ -1,0 +1,171 @@
+name: ci
+# Cada PR hacia develop o main. Solo prueba las unidades afectadas (.github/filters.yml).
+# El check "ci-ok" es el único que exige la regla de la rama: no hay que tocarla al añadir servicios.
+on:
+  pull_request:
+    branches: [develop, main]
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions: { contents: read }
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      unidades: ${{ steps.u.outputs.lista }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: f
+        uses: dorny/paths-filter@v4
+        with: { filters: .github/filters.yml }
+      - id: u   # solo unidades con código propio (las de .github/unidades.json)
+        env: { CAMBIOS: "${{ steps.f.outputs.changes }}" }
+        run: |
+          echo "lista=$(jq -c --argjson c "$CAMBIOS" '[keys[] | select(. as $k | $c | index($k))]' .github/unidades.json)" >> "$GITHUB_OUTPUT"
+
+  # SDD/ATDD: en cada PR. Estricta (todo escenario cubierto) solo hacia main.
+  trazabilidad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env: { BASE: "${{ github.base_ref }}" }
+        run: |
+          if [ "$BASE" = main ]; then python3 scripts/trazabilidad.py --escribir --estricto
+          else python3 scripts/trazabilidad.py --escribir; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: trazabilidad, path: docs/evidencias/trazabilidad.md }
+
+  # Cada unidad se prueba DENTRO de su imagen (target "test"): el runner no necesita
+  # Node, Python, Java ni PHP. El mismo comando reproduce el CI en tu equipo.
+  unidad:
+    needs: changes
+    if: ${{ needs.changes.outputs.unidades != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        unidad: ${{ fromJSON(needs.changes.outputs.unidades) }}
+    services:
+      postgres:                       # BD real y desechable; las migraciones corren desde cero
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: test, POSTGRES_PASSWORD: test, POSTGRES_DB: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U test" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v7
+      - id: meta
+        env: { U: "${{ matrix.unidad }}" }
+        run: |
+          echo "path=$(jq -r --arg u "$U" '.[$u].path' .github/unidades.json)" >> "$GITHUB_OUTPUT"
+          echo "context=$(jq -r --arg u "$U" '.[$u].context // .[$u].path' .github/unidades.json)" >> "$GITHUB_OUTPUT"
+      - name: ¿Ya tiene scaffold?
+        id: hay
+        run: |
+          P="${{ steps.meta.outputs.path }}"
+          tiene=false
+          for m in package.json requirements.txt pom.xml composer.json; do [ -f "$P/$m" ] && tiene=true; done
+          if [ -f "$P/Dockerfile" ] && [ "$tiene" = true ]; then
+            echo "si=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "si=false" >> "$GITHUB_OUTPUT"; echo "::notice::${{ matrix.unidad }} aún no tiene código; se omite"
+          fi
+      - uses: docker/setup-buildx-action@v4
+        if: steps.hay.outputs.si == 'true'
+      - name: Imagen de pruebas
+        if: steps.hay.outputs.si == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.meta.outputs.context }}
+          file: ${{ steps.meta.outputs.path }}/Dockerfile
+          target: test
+          tags: local/${{ matrix.unidad }}:test
+          load: true
+          cache-from: type=gha,scope=${{ matrix.unidad }}
+          cache-to: type=gha,scope=${{ matrix.unidad }},mode=max
+      - name: lint + unit + migraciones desde cero + integración + contrato
+        if: steps.hay.outputs.si == 'true'
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL=postgresql://test:test@127.0.0.1:5432/test \
+            -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_NAME=test -e DB_USER=test -e DB_PASSWORD=test \
+            -e REDIS_URL=redis://127.0.0.1:6379 \
+            -v "$PWD/contracts:/contracts" \
+            local/${{ matrix.unidad }}:test make ci
+      - name: Imagen de producción (detecta un Dockerfile roto antes de main)
+        if: steps.hay.outputs.si == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.meta.outputs.context }}
+          file: ${{ steps.meta.outputs.path }}/Dockerfile
+          target: runtime
+          push: false
+          cache-from: type=gha,scope=${{ matrix.unidad }}
+
+  # Migraciones contra el esquema de la rama base: detecta migraciones que solo funcionan desde cero
+  migraciones-sobre-base:
+    needs: changes
+    if: ${{ contains(needs.changes.outputs.unidades, '-svc') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - env: { BASE: "origin/${{ github.base_ref }}", UNIDADES: "${{ needs.changes.outputs.unidades }}" }
+        run: bash scripts/ci_migraciones_sobre_base.sh "$BASE" "$UNIDADES"
+
+  # D6 y escenarios PLT-001, PLT-003, PLT-004, PLT-007 sobre la configuración real de producción
+  compose-valido:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          export REGISTRY=ghcr.io/ci/ci TAG=ci SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=ci@example.com
+          bash infra/secrets/generar.sh /tmp/s >/dev/null
+          C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml"
+          $C config -q
+          $C config --format json > /tmp/compose.json
+          python3 scripts/ci_compose.py --verificar /tmp/compose.json
+
+  # Solo en PR develop -> main: sistema completo + Playwright
+  aceptacion:
+    if: ${{ github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          bash infra/secrets/generar.sh "$PWD/.secrets"
+          export SECRETS_DIR="$PWD/.secrets" REGISTRY=local TAG=ci
+          C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.ci.yml"
+          $C build
+          $C up -d --wait auth-db bio-db admin-db academico-db biblioteca-db
+          for m in auth bio admin academico biblioteca; do $C --profile migrate run --rm "$m-migrate"; done
+          $C up -d --wait
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: tests/acceptance/package-lock.json }
+      - working-directory: tests/acceptance
+        run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+        env: { BASE_URL: "https://localhost" }   # Caddy usa su CA interna con "localhost"
+      - if: failure()
+        run: SECRETS_DIR="$PWD/.secrets" REGISTRY=local TAG=ci docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.ci.yml logs --no-color > compose.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidencia-aceptacion
+          path: |
+            compose.log
+            tests/acceptance/playwright-report
+
+  ci-ok:
+    if: always()
+    needs: [changes, trazabilidad, unidad, migraciones-sobre-base, compose-valido, aceptacion]
+    runs-on: ubuntu-latest
+    steps:
+      - env: { NEEDS: "${{ toJSON(needs) }}" }
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

@@ -1,0 +1,154 @@
+name: cd
+# Push a main = despliegue. Se construye en CI; el VPS solo descarga.
+#
+# Base de comparación: la etiqueta git "produccion" (último SHA desplegado con éxito), NO el
+# commit anterior. Si un despliegue falla o un push queda cancelado en la cola, sus cambios se
+# vuelven a construir en el siguiente, en lugar de perderse.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: "Construir TODAS las imágenes (primer despliegue o si falta alguna :main)"
+        type: boolean
+        default: false
+concurrency: { group: produccion, cancel-in-progress: false }   # nunca dos despliegues a la vez
+permissions: { contents: read, packages: write }
+env:
+  SHA: ${{ github.sha }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      cambiadas: ${{ steps.u.outputs.cambiadas }}
+      todas: ${{ steps.u.outputs.todas }}
+      registry: ${{ steps.r.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: r   # las referencias de imagen deben ir en minúsculas
+        run: echo "registry=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - id: base
+        env: { COMPLETO: "${{ inputs.completo }}" }
+        run: |
+          if [ "$COMPLETO" != "true" ] && git rev-parse -q --verify "refs/tags/produccion^{commit}" >/dev/null; then
+            echo "sha=$(git rev-parse 'produccion^{commit}')" >> "$GITHUB_OUTPUT"; echo "completo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=" >> "$GITHUB_OUTPUT"; echo "completo=true" >> "$GITHUB_OUTPUT"
+          fi
+      - id: f
+        if: steps.base.outputs.completo == 'false'
+        uses: dorny/paths-filter@v4
+        with: { filters: .github/filters.yml, base: "${{ steps.base.outputs.sha }}" }
+      - id: u
+        env:
+          COMPLETO: ${{ steps.base.outputs.completo }}
+          CAMBIOS: ${{ steps.f.outputs.changes || '[]' }}
+        run: |
+          todas='["shell","mf-sso","mf-admin","mf-academico","mf-biblioteca","bff","auth-svc","bio-svc","admin-svc","academico-svc","biblioteca-svc","biblioteca-web","edge-proxy"]'
+          c="$CAMBIOS"; [ "$COMPLETO" = "true" ] && c="$todas"
+          # biblioteca-web se reconstruye junto con biblioteca-svc
+          cambiadas=$(jq -c --argjson t "$todas" --argjson c "$c" \
+            '[ $t[] | select(. as $k | ($c | index($k)) or ($k == "biblioteca-web" and ($c | index("biblioteca-svc")))) ]')
+          echo "cambiadas=$cambiadas" >> "$GITHUB_OUTPUT"
+          echo "todas=$todas" >> "$GITHUB_OUTPUT"
+          echo "Construir: $cambiadas"
+
+  build:
+    needs: changes
+    if: ${{ needs.changes.outputs.cambiadas != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { img: "${{ fromJSON(needs.changes.outputs.cambiadas) }}" }
+    env: { REGISTRY: "${{ needs.changes.outputs.registry }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - id: ctx
+        env: { IMG: "${{ matrix.img }}" }
+        run: |
+          case "$IMG" in
+            edge-proxy)     { echo "ctx=infra/edge"; echo "file=infra/edge/Dockerfile"; echo "target="; } >> "$GITHUB_OUTPUT";;
+            biblioteca-web) { echo "ctx=services/biblioteca-svc"; echo "file=services/biblioteca-svc/Dockerfile.web"; echo "target="; } >> "$GITHUB_OUTPUT";;
+            *) p=$(jq -r --arg u "$IMG" '.[$u].path' .github/unidades.json)
+               c=$(jq -r --arg u "$IMG" '.[$u].context // .[$u].path' .github/unidades.json)
+               { echo "ctx=$c"; echo "file=$p/Dockerfile"; echo "target=runtime"; } >> "$GITHUB_OUTPUT";;
+          esac
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.ctx.outputs.ctx }}
+          file: ${{ steps.ctx.outputs.file }}
+          target: ${{ steps.ctx.outputs.target }}
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ matrix.img }}:${{ env.SHA }}
+          labels: org.opencontainers.image.revision=${{ env.SHA }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.img }}
+
+  # Las imágenes que NO cambiaron desde el último despliegue bueno se re-etiquetan (sin reconstruir)
+  # con el SHA nuevo. Así un solo SHA describe el sistema completo y el rollback es "volver al SHA anterior".
+  etiquetar:
+    needs: [changes, build]
+    if: ${{ always() && needs.changes.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    env: { REGISTRY: "${{ needs.changes.outputs.registry }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Re-etiquetar no cambiadas desde :main (último desplegado con éxito)
+        env: { CAMBIADAS: "${{ needs.changes.outputs.cambiadas }}", TODAS: "${{ needs.changes.outputs.todas }}" }
+        run: |
+          for img in $(jq -r --argjson c "$CAMBIADAS" '.[] | select(. as $k | $c | index($k) | not)' <<<"$TODAS"); do
+            docker buildx imagetools create -t "$REGISTRY/$img:$SHA" "$REGISTRY/$img:main"
+          done
+      - name: Paquete de infra del commit
+        uses: docker/build-push-action@v7
+        with:
+          context: infra
+          file: infra/bundle/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/infra-bundle:${{ env.SHA }}
+
+  deploy:
+    needs: etiquetar
+    runs-on: ubuntu-latest
+    environment: production            # secretos + (opcional) aprobación manual
+    steps:
+      - name: Desplegar por SSH (la clave solo puede ejecutar ssh-entrada.sh)
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          KNOWN: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY"   > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts          # nunca StrictHostKeyChecking=no
+          # shellcheck disable=SC2029  # el SHA se expande a propósito en el cliente
+          ssh -o BatchMode=yes -o ConnectTimeout=20 deploy@"$HOST" "deploy $SHA"
+
+  # Solo si el deploy fue bien: :main y la etiqueta git "produccion" pasan a este SHA
+  promover:
+    needs: [changes, deploy]
+    runs-on: ubuntu-latest
+    permissions: { contents: write, packages: write }
+    env: { REGISTRY: "${{ needs.changes.outputs.registry }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - env: { TODAS: "${{ needs.changes.outputs.todas }}" }
+        run: |
+          for img in $(jq -r '.[]' <<<"$TODAS"); do
+            docker buildx imagetools create -t "$REGISTRY/$img:main" "$REGISTRY/$img:$SHA"
+          done
+      - run: |
+          git tag -f produccion "$SHA"
+          git push -f origin refs/tags/produccion

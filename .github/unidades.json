@@ -1,0 +1,46 @@
+{
+  "shell": {
+    "path": "apps/shell",
+    "context": "apps/shell"
+  },
+  "mf-sso": {
+    "path": "apps/mf-sso",
+    "context": "apps/mf-sso"
+  },
+  "mf-admin": {
+    "path": "apps/mf-admin",
+    "context": "apps/mf-admin"
+  },
+  "mf-academico": {
+    "path": "apps/mf-academico",
+    "context": "apps/mf-academico"
+  },
+  "mf-biblioteca": {
+    "path": "apps/mf-biblioteca",
+    "context": "apps/mf-biblioteca"
+  },
+  "bff": {
+    "path": "services/bff",
+    "context": "services/bff"
+  },
+  "auth-svc": {
+    "path": "services/auth-svc",
+    "context": "services/auth-svc"
+  },
+  "bio-svc": {
+    "path": "services/bio-svc",
+    "context": "services/bio-svc"
+  },
+  "admin-svc": {
+    "path": "services/admin-svc",
+    "context": "services/admin-svc"
+  },
+  "academico-svc": {
+    "path": "services/academico-svc",
+    "context": "services/academico-svc"
+  },
+  "biblioteca-svc": {
+    "path": "services/biblioteca-svc",
+    "context": "services/biblioteca-svc"
+  }
+}

@@ -1,0 +1,6 @@
+# Override de producción. El VPS NO compila: solo descarga ${REGISTRY}/*:${TAG}.
+# Uso (lo hace infra/vps/bin/deploy.sh):
+#   docker compose --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
+services:
+  edge-proxy:
+    environment: { SITE_ADDRESS: "${DOMINIO}", ACME_EMAIL: "${ACME_EMAIL}" }
