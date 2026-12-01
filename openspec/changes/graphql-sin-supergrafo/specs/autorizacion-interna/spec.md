@@ -5,7 +5,7 @@ Fuente: ADR-0011, decisiones D2, D5 y D7, diagramas 4 y 5 (flujo F14).
 ## ADDED Requirements
 
 ### Requisito: Enrutamiento GraphQL por módulo en el `bff`
-El `bff` DEBE exponer solo `POST /graphql/admin`, `POST /graphql/academico` y `POST /graphql/biblioteca`; DEBE validar cada operación contra `contracts/graphql/<módulo>.graphql` antes de emitir el token interno, y DEBE reenviar al servicio solo `query`, `variables` y `operationName` con `Authorization: Bearer` y `X-Request-Id`.
+El `bff` DEBE exponer solo `POST /graphql/admin`, `POST /graphql/academico` y `POST /graphql/biblioteca`; DEBE validar cada operación contra `contracts/graphql/<módulo>.graphql` antes de emitir el token interno, y DEBE reenviar al servicio solo `query`, `variables` y `operationName` con las cabeceras de una lista blanca: `Authorization: Bearer` emitido por el `bff`, `X-Request-Id` y `Content-Type`; cualquier otra cabecera del navegador se descarta.
 
 #### Scenario: [TOK-012] Módulo desconocido devuelve 404 sin emitir token
 - **Nivel**: servicio
@@ -31,9 +31,12 @@ El `bff` DEBE exponer solo `POST /graphql/admin`, `POST /graphql/academico` y `P
 #### Scenario: [TOK-015] La petición reenviada no lleva credenciales del navegador
 - **Nivel**: servicio
 - **GIVEN** una petición válida a `POST /graphql/academico` con cookie `__Host-sid` y `X-CSRF-Token`
+- **AND** el navegador añade además `Authorization: Bearer <token-del-navegador>` y `X-User-Id: <uuid-ajeno>`
 - **WHEN** el `bff` la reenvía a `academico-svc`
-- **THEN** la petición recibida por `academico-svc` no contiene las cabeceras `Cookie` ni `X-CSRF-Token`
-- **AND** contiene `Authorization: Bearer` con un token `aud=academico-svc`, `X-Request-Id` y un cuerpo con solo `query`, `variables` y `operationName`
+- **THEN** la petición recibida por `academico-svc` lleva solo cabeceras de la lista blanca: `Authorization` emitido por el `bff`, `X-Request-Id` y `Content-Type`
+- **AND** su `Authorization` es un token emitido por el `bff` con `aud=academico-svc`, distinto del `Authorization` enviado por el navegador
+- **AND** no contiene `X-User-Id`, `Cookie` ni `X-CSRF-Token`
+- **AND** su cuerpo lleva solo `query`, `variables` y `operationName`
 
 ## MODIFIED Requirements
 
@@ -43,7 +46,9 @@ El `bff` DEBE exponer solo `POST /graphql/admin`, `POST /graphql/academico` y `P
 #### Scenario: [TOK-001] Cada servicio recibe su propia audiencia
 - **Nivel**: servicio
 - **WHEN** el `bff` reenvía una operación de `/graphql/biblioteca` a `biblioteca-svc` y otra de `/graphql/academico` a `academico-svc`
-- **THEN** cada uno recibe un token distinto con `aud` igual a su nombre
+- **AND** reenvía una segunda operación de `/graphql/academico` a `academico-svc`
+- **THEN** cada servicio recibe un token distinto con `aud` igual a su nombre, y `aud` es una cadena, no un arreglo
+- **AND** los dos tokens recibidos por `academico-svc` tienen `jti` distintos
 
 ### Requisito: Autorización por rol y propiedad
 (Sin cambios en el texto del requisito.)
