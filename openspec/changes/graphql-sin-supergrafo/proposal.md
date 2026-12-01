@@ -33,7 +33,7 @@ Van en `autorizacion-interna` porque los cuatro describen el salto `bff` → ser
 | ID | Capacidad | Cambio |
 |---|---|---|
 | AUT-002 | autenticacion | `POST /graphql` → `POST /graphql/<módulo>` |
-| TOK-001 | autorizacion-interna | «subgrafo» → «servicio»; el WHEN deja de suponer una operación que toca dos servicios (ya no existe) y pasa a dos operaciones, una por módulo. Se recoge también en el delta. |
+| TOK-001 | autorizacion-interna | «subgrafo» → «servicio»; el WHEN deja de suponer una operación que toca dos servicios (ya no existe) y pasa a dos operaciones, una por módulo, más una segunda llamada al mismo módulo; el THEN exige `aud` como cadena y `jti` distintos entre llamadas. Se recoge también en el delta. |
 | TOK-011 | autorizacion-interna | «subgrafo» → «servicio GraphQL de dominio» |
 | BIO-008 | biometria | `/graphql` → `/graphql/*`; «subgrafo» → «servicio» |
 | FE (requisito de mismo origen), FE-005 | composicion-frontend | `/graphql` → `/graphql/*` |

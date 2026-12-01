@@ -11,7 +11,9 @@ El `bff` DEBE emitir por cada llamada un JWT ES256 con `typ=at+jwt`, `aud` únic
 #### Scenario: [TOK-001] Cada servicio recibe su propia audiencia
 - **Nivel**: servicio
 - **WHEN** el `bff` reenvía una operación de `/graphql/biblioteca` a `biblioteca-svc` y otra de `/graphql/academico` a `academico-svc`
-- **THEN** cada uno recibe un token distinto con `aud` igual a su nombre
+- **AND** reenvía una segunda operación de `/graphql/academico` a `academico-svc`
+- **THEN** cada servicio recibe un token distinto con `aud` igual a su nombre, y `aud` es una cadena, no un arreglo
+- **AND** los dos tokens recibidos por `academico-svc` tienen `jti` distintos
 
 #### Scenario: [TOK-002] Vida máxima de 300 segundos
 - **Nivel**: servicio

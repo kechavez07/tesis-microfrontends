@@ -18,8 +18,8 @@ La decisión, sus alternativas y consecuencias están en `docs/adr/ADR-0011-grap
 2. Sesión y CSRF (D1, D3).
 3. Módulo por la ruta; desconocido → 404 (`TOK-012`).
 4. Parseo y validación contra el SDL del módulo; límites; introspección rechazada en producción (`TOK-013`, `TOK-014`).
-5. Token interno con `aud` del servicio destino (D5; `TOK-001`, `TOK-002`).
-6. Reenvío de `query`, `variables`, `operationName` con `Authorization: Bearer` y `X-Request-Id`; sin `Cookie` ni `X-CSRF-Token` (`TOK-015`).
+5. Token interno por llamada con `aud` del servicio destino como cadena (no arreglo) y `jti` nuevo en cada llamada (D5; `TOK-001`, `TOK-002`).
+6. Reenvío de `query`, `variables`, `operationName` con cabeceras de lista blanca: `Authorization: Bearer` emitido por el `bff`, `X-Request-Id` y `Content-Type`; se descarta todo lo demás que envíe el navegador (`Cookie`, `X-CSRF-Token`, `Authorization`, `X-User-Id`…) (`TOK-015`).
 
 ## Contratos
 
