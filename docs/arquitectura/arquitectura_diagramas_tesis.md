@@ -11,12 +11,12 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | ID | Decisión | Consecuencia en los diagramas |
 |---|---|---|
 | D1 | **BFF único con cookie de sesión** `__Host-sid` (HttpOnly, Secure, SameSite=Strict, Path=/). Ningún token llega al navegador (RFC 10017 / BCP 212, OWASP Micro Frontend Security). | El navegador solo transporta la cookie opaca; el JWT existe únicamente detrás del BFF. |
-| D2 | **Mismo origen por rutas**: `/` shell, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql`. | Un solo dominio, un solo certificado TLS, sin CORS con credenciales. |
+| D2 | **Mismo origen por rutas**: `/` shell, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql/{admin,academico,biblioteca}`. | Un solo dominio, un solo certificado TLS, sin CORS con credenciales. |
 | D3 | **Contrato de llamada del shell**: `authFetch` / cliente GraphQL con `credentials: 'include'` + cabecera `X-CSRF-Token`. Angular usa un `HttpInterceptor` equivalente (apollo-angular). | El interceptor existe como contrato, no como portador de token. |
 | D4 | **Logout y multipestaña** con `BroadcastChannel('auth')`. | Evento `session:ended` del shell hacia todos los MFE y pestañas. |
 | D5 | **Tokens internos por servicio**: el BFF no reenvía la identidad del usuario tal cual; emite por cada llamada un JWT ES256, `typ=at+jwt`, vida ≤ 5 min y `aud` único del servicio destino. | Cada backend valida `alg`, `iss`, `aud`, `typ`, `exp` contra el JWKS interno del BFF y autoriza por rol (fallo cerrado). |
 | D6 | **Red interna Docker**: solo el proxy inverso publica puertos (443/80→443). Backends, bases de datos y servicio biométrico sin puertos publicados. Zero Trust reducido y declarado (NIST SP 800-207A: REC-4/REC-5 cubiertos, REC-2/REC-3 parciales, REC-1 mTLS no cubierto). | Límites de confianza explícitos; mTLS y service mesh como trabajo futuro. |
-| D7 | **GraphQL**: el BFF integra el gateway GraphQL (propuesta: Hive Gateway, MIT) y emite el token interno en el hook de salida hacia cada subgrafo. Plan B: BFF sin supergrafo, enrutando a un endpoint GraphQL por módulo. La seguridad no depende del router (no se usan `@authenticated`/`@requiresScopes`). | `/graphql` es el único endpoint de datos de negocio. |
+| D7 | **GraphQL sin supergrafo (ADR-0011)**: cada servicio de dominio expone su propio esquema GraphQL; no hay federación ni gateway de composición. El BFF publica un endpoint por módulo (`/graphql/admin`, `/graphql/academico`, `/graphql/biblioteca`), valida la operación contra el SDL del módulo (`contracts/graphql/<módulo>.graphql`), aplica límites de profundidad y complejidad, emite el token interno con el `aud` de ese servicio y reenvía la operación. La seguridad no depende de directivas GraphQL (no se usan `@authenticated`/`@requiresScopes`). | `/graphql/*` es el único prefijo de datos de negocio; cada MFE habla solo con el endpoint de su módulo. |
 | D8 | **La imagen facial no viaja por GraphQL**: endpoint binario `multipart/form-data` dedicado `/bff/auth/face/*`. | Flujo biométrico separado del plano de datos de negocio. |
 | D9 | **Biometría como segundo factor, decidido en el servidor**: contraseña (Argon2id) → sesión pendiente → reto de liveness con nonce de un solo uso → PAD pasivo (Silent-Face) + reto activo aleatorio → comparación ArcFace (DeepFace) → cookie de sesión solo tras ambos factores. Alternativa no biométrica TOTP. Plan B si S3 es no-go: AWS Face Liveness solo para detección de vida. | El cliente (MediaPipe) solo guía al usuario; nunca decide. |
 | D10 | **Plantillas biométricas**: solo embeddings cifrados AES-256-GCM, nunca imágenes; consentimiento explícito y revocable (LOPDP Ecuador). | Servicio biométrico aislado en su propio segmento de red y su propia base de datos. |
@@ -35,12 +35,12 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | `mf-academico` | MFE académico | React |
 | `mf-biblioteca` | MFE de biblioteca y reservas | Angular |
 | `edge-proxy` | Terminación TLS, HSTS, cabeceras de seguridad, enrutamiento por ruta, rate limiting de borde | Caddy / Nginx |
-| `bff` | Sesión, CSRF, emisión de tokens internos, JWKS, gateway GraphQL, endpoint biométrico binario | NestJS + Hive Gateway |
+| `bff` | Sesión, CSRF, emisión de tokens internos, JWKS, enrutador GraphQL por módulo, endpoint biométrico binario | NestJS |
 | `auth-svc` | Identidad, contraseña, TOTP, roles, contadores de intentos, consentimiento | FastAPI |
 | `bio-svc` | Retos de liveness, PAD, extracción y comparación de embeddings, plantillas cifradas | FastAPI + DeepFace (ArcFace) + Silent-Face |
-| `admin-svc` | Subgrafo de administración | NestJS |
-| `academico-svc` | Subgrafo académico | Spring Boot (Spring for GraphQL) |
-| `biblioteca-svc` | Subgrafo de biblioteca | Laravel (Lighthouse) |
+| `admin-svc` | Servicio GraphQL de administración | NestJS |
+| `academico-svc` | Servicio GraphQL académico | Spring Boot (Spring for GraphQL) |
+| `biblioteca-svc` | Servicio GraphQL de biblioteca | Laravel (Lighthouse) |
 | `session-store` | Sesiones activas y pendientes, retos efímeros | Redis |
 | `auth-db`, `bio-db`, `admin-db`, `academico-db`, `biblioteca-db` | Almacenes por servicio | PostgreSQL |
 
@@ -91,7 +91,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 |---|---|---|
 | Z0 — Internet / Navegador | Usuario, navegador, `shell`, `mf-sso`, `mf-admin`, `mf-academico`, `mf-biblioteca` (código JS ejecutándose en el cliente) | No confiable. Todo MFE tiene los mismos privilegios que el shell (OWASP). |
 | Z1 — Borde (DMZ) | `edge-proxy`, servidores de activos estáticos de los MFE, servidor Next.js de `mf-admin` | Semi-confiable. Único punto con puertos publicados. |
-| Z2 — Aplicación (red interna) | `bff` (con gateway GraphQL), `session-store`, `auth-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc` | Confiable condicionada: cada servicio valida token interno con `aud` propio. |
+| Z2 — Aplicación (red interna) | `bff` (con enrutador GraphQL por módulo), `session-store`, `auth-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc` | Confiable condicionada: cada servicio valida token interno con `aud` propio. |
 | Z3 — Enclave biométrico (red interna aislada) | `bio-svc`, `bio-db` | Máxima sensibilidad. Solo `auth-svc` puede alcanzarlo. |
 | Z4 — Datos (red interna) | `auth-db`, `admin-db`, `academico-db`, `biblioteca-db` | Cada base solo accesible por su servicio dueño. |
 
@@ -105,13 +105,13 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | `mf-academico` | Z0 | React | Cursos, matrículas, calificaciones. |
 | `mf-biblioteca` | Z0 | Angular + apollo-angular + `HttpInterceptor` | Catálogo, préstamos, reservas. |
 | `edge-proxy` | Z1 | Caddy / Nginx | TLS, HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy: camera=(self)`, enrutamiento por prefijo, límite de tamaño de cuerpo, rate limiting por IP. |
-| `bff` | Z2 | NestJS + Hive Gateway | Sesión (Redis), validación CSRF (token sincronizador + verificación de `Origin`), emisión de tokens internos ES256 por `aud`, publicación de JWKS interno, composición GraphQL, límites de profundidad/complejidad, introspección deshabilitada en producción, endpoint binario `/bff/auth/face/*`. |
+| `bff` | Z2 | NestJS | Sesión (Redis), validación CSRF (token sincronizador + verificación de `Origin`), emisión de tokens internos ES256 por `aud`, publicación de JWKS interno, enrutamiento GraphQL por módulo con validación contra el SDL del módulo, límites de profundidad/complejidad, introspección bloqueada en producción, endpoint binario `/bff/auth/face/*`. |
 | `session-store` | Z2 | Redis (AUTH, sin puerto publicado) | Sesiones activas, sesiones pendientes de rostro, TTL de inactividad y absoluto. |
 | `auth-svc` | Z2 | FastAPI | Usuarios, Argon2id, TOTP, roles y permisos, contadores de intentos y bloqueos, consentimiento, orquestación del segundo factor hacia `bio-svc`, emisión de aserción de autenticación al `bff`. |
 | `bio-svc` | Z3 | FastAPI + DeepFace (ArcFace) + Silent-Face | Generación de retos con nonce, PAD pasivo, verificación del reto activo, control de calidad, extracción de embedding, comparación 1:1, unicidad 1:N en enrolamiento, cifrado/descifrado AES-256-GCM de plantillas. Las imágenes viven solo en memoria. |
-| `admin-svc` | Z2 | NestJS (subgrafo) | Lógica administrativa; para cambios de usuarios/roles consume `auth-svc` vía `bff`. |
-| `academico-svc` | Z2 | Spring Boot + Spring for GraphQL + Spring Security Resource Server | Subgrafo académico. |
-| `biblioteca-svc` | Z2 | Laravel + Lighthouse | Subgrafo biblioteca. |
+| `admin-svc` | Z2 | NestJS (GraphQL propio) | Lógica administrativa; para cambios de usuarios/roles consume `auth-svc` vía `bff`. |
+| `academico-svc` | Z2 | Spring Boot + Spring for GraphQL + Spring Security Resource Server | Esquema GraphQL académico. |
+| `biblioteca-svc` | Z2 | Laravel + Lighthouse | Esquema GraphQL de biblioteca. |
 | `auth-db` / `bio-db` / `admin-db` / `academico-db` / `biblioteca-db` | Z3/Z4 | PostgreSQL | Un almacén por servicio; credenciales distintas por servicio. |
 
 **Relaciones (etiquetar cada flecha con protocolo y credencial)**
@@ -123,7 +123,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | `edge-proxy` → `bff` | HTTP interno | Reenvía cookie y cabeceras; añade `X-Request-Id` (correlation ID) |
 | `bff` → `session-store` | RESP (Redis) | Contraseña de Redis |
 | `bff` → `auth-svc` | HTTP/JSON y `multipart/form-data` (rostro) | JWT interno `aud=auth-svc` |
-| `bff` (gateway) → `admin-svc` / `academico-svc` / `biblioteca-svc` | GraphQL sobre HTTP POST | JWT interno con `aud` del subgrafo, ≤ 5 min |
+| `bff` (enrutador por módulo) → `admin-svc` / `academico-svc` / `biblioteca-svc` | GraphQL sobre HTTP POST, un endpoint por servicio | JWT interno con `aud` del servicio destino, ≤ 5 min |
 | Backends → `bff` `/internal/jwks.json` | HTTP interno | Descarga y caché del JWKS (rotación por `kid`) |
 | `auth-svc` → `bio-svc` | HTTP/`multipart` interno | JWT interno `aud=bio-svc`; único cliente permitido |
 | Cada servicio → su base de datos | Protocolo PostgreSQL | Usuario de BD propio, mínimo privilegio |
@@ -196,19 +196,19 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 **Propósito.** Mostrar cómo un microfrontend (caso: Biblioteca en Angular) realiza una operación autenticada sin conocer ningún token, y cómo el backend valida la identidad. Es la respuesta directa al riesgo de propagación de sesión en microfrontends heterogéneos.
 
 **Participantes**
-Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesión + gateway GraphQL) · `session-store` · `biblioteca-svc` (Laravel) · `biblioteca-db`
+Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesión + enrutador GraphQL) · `session-store` · `biblioteca-svc` (Laravel) · `biblioteca-db`
 
 **Mensajes — flujo principal (consulta "mis préstamos")**
 
 1. Usuario → `mf-biblioteca`: abre "Mis préstamos".
 2. `mf-biblioteca` → `HttpInterceptor` / apollo-angular: construye la operación `query MisPrestamos`.
 3. Interceptor: obtiene `csrfToken` del contrato del shell (`window.__shell.getCsrfToken()` o evento) y añade `X-CSRF-Token`; `withCredentials: true`.
-4. `mf-biblioteca` → `edge-proxy`: `POST /graphql` (JSON, `Content-Type: application/json`), la cookie `__Host-sid` la adjunta el navegador.
+4. `mf-biblioteca` → `edge-proxy`: `POST /graphql/biblioteca` (JSON, `Content-Type: application/json`), la cookie `__Host-sid` la adjunta el navegador.
 5. `edge-proxy` → `bff`: reenvío + `X-Request-Id`.
 6. `bff`: verifica `Origin` igual al origen propio, método POST, `Content-Type` JSON (bloquea CSRF de peticiones "simples").
 7. `bff` → `session-store`: busca `sid`; comprueba `estado=ACTIVA`, inactividad y expiración absoluta; renueva TTL de inactividad (expiración deslizante).
 8. `bff`: compara `X-CSRF-Token` con `csrf_secret` de la sesión (comparación en tiempo constante).
-9. `bff` (gateway): valida la operación (profundidad, complejidad, persisted query si aplica) y planifica la ejecución → subgrafo `biblioteca`.
+9. `bff`: resuelve el módulo por la ruta (`biblioteca`; módulo desconocido → 404), valida la operación contra `contracts/graphql/biblioteca.graphql`, aplica profundidad y complejidad, rechaza introspección en producción y persisted query si aplica.
 10. `bff`: emite JWT interno ES256 `{iss: bff, sub, roles, aud: biblioteca-svc, typ: at+jwt, iat, exp: +300 s, jti, kid}`.
 11. `bff` → `biblioteca-svc`: `POST /graphql` con `Authorization: Bearer <token interno>` y `X-Request-Id`.
 12. `biblioteca-svc`: middleware valida firma con JWKS en caché (refresca si el `kid` es desconocido), lista blanca de `alg` (ES256), `iss`, `aud = biblioteca-svc`, `typ`, `exp`; fallo cerrado.
@@ -221,10 +221,10 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 
 | Condición | Comportamiento |
 |---|---|
-| Sesión expirada o revocada | `bff` responde **HTTP 401** (convención fijada: el gateway no devuelve 200 con `UNAUTHENTICATED`). El interceptor notifica al `shell`; el `shell` publica `session:ended` por `BroadcastChannel`; todas las pestañas y MFE limpian estado y redirigen a `/sso`. |
-| CSRF inválido u `Origin` ajeno | 403; auditoría; sin llamada al subgrafo. |
-| Token interno rechazado por el subgrafo | 401 interno → `bff` devuelve 502/500 genérico y registra el evento; nunca se reintenta con otra `aud`. |
-| Rol insuficiente | 403 desde el subgrafo propagado como error GraphQL `FORBIDDEN`. |
+| Sesión expirada o revocada | `bff` responde **HTTP 401** (convención fijada: el `bff` no devuelve 200 con `UNAUTHENTICATED`). El interceptor notifica al `shell`; el `shell` publica `session:ended` por `BroadcastChannel`; todas las pestañas y MFE limpian estado y redirigen a `/sso`. |
+| CSRF inválido u `Origin` ajeno | 403; auditoría; sin llamada al servicio de dominio. |
+| Token interno rechazado por el servicio | 401 interno → `bff` devuelve 502/500 genérico y registra el evento; nunca se reintenta con otra `aud`. |
+| Rol insuficiente | 403 desde el servicio propagado como error GraphQL `FORBIDDEN`. |
 | Logout (cualquier MFE) | `POST /bff/auth/logout` → `bff` elimina la sesión en Redis, marca `revocada_en` y expira la cookie → `session:ended` por `BroadcastChannel`. |
 
 **Variantes por stack (nota lateral del diagrama)**
@@ -235,7 +235,7 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 | Next.js (`mf-admin`) | Cliente: igual que React. SSR: el servidor Next.js reenvía la cookie entrante al `bff` por red interna. |
 | Angular (`mf-biblioteca`) | `HttpInterceptor` (`withCredentials` + cabecera) usado por apollo-angular. |
 
-**Qué debe verse.** El token interno nace y muere detrás del `bff`; el navegador solo envía la cookie opaca y el token anti-CSRF; el subgrafo nunca confía en el gateway por posición de red sino por la validación del token.
+**Qué debe verse.** El token interno nace y muere detrás del `bff`; el navegador solo envía la cookie opaca y el token anti-CSRF; el servicio de dominio nunca confía en el `bff` por posición de red sino por la validación del token; cada MFE solo alcanza el endpoint de su propio módulo.
 
 ---
 
@@ -263,7 +263,7 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 E1 Usuario · E2 Servidor SMTP · E3 AWS Face Liveness (condicional)
 
 **Procesos**
-P1 Navegador (`shell` + MFE) · P2 `edge-proxy` · P3 `bff` (sesión, CSRF, emisor de tokens, gateway) · P4 `auth-svc` · P5 `bio-svc` · P6 Subgrafos de dominio (`admin-svc`, `academico-svc`, `biblioteca-svc`)
+P1 Navegador (`shell` + MFE) · P2 `edge-proxy` · P3 `bff` (sesión, CSRF, emisor de tokens, enrutador GraphQL) · P4 `auth-svc` · P5 `bio-svc` · P6 Servicios GraphQL de dominio (`admin-svc`, `academico-svc`, `biblioteca-svc`)
 
 **Almacenes de datos**
 D1 `session-store` (Redis) · D2 `auth-db` · D3 `bio-db` · D4 Bases de dominio · D5 Registro de auditoría · D6 Docker secrets (claves A8, credenciales)
@@ -285,7 +285,7 @@ D1 `session-store` (Redis) · D2 `auth-db` · D3 `bio-db` · D4 Bases de dominio
 | F11 | P4 → P3 | Aserción de autenticación | — |
 | F12 | P3 → P1 | A5 (Set-Cookie) | **TB2 → TB1** |
 | F13 | D6 → P3 | Clave privada ES256 | — |
-| F14 | P3 → P6 | A6 (`aud` del subgrafo), operación GraphQL | — |
+| F14 | P3 → P6 | A6 (`aud` del servicio), operación GraphQL validada contra su SDL | — |
 | F15 | P6 ↔ D4 | Datos de negocio | **TB4** |
 | F16 | P3, P4, P5, P6 → D5 | Eventos con `correlation_id`, sin A1–A9 | — |
 | F17 | P4 → E2 | Notificaciones sin datos sensibles | **TB5 Interno → Externo** |
@@ -414,7 +414,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 | PENDIENTE_ROSTRO | `__Host-presid` | Solo `/bff/auth/face/challenge` y `/bff/auth/face/verify` | Redis `presess:*` (300 s) |
 | PENDIENTE_TOTP | `__Host-presid` | Solo `/bff/auth/totp` | Redis `presess:*` (300 s) |
 | BLOQUEO_TEMPORAL | `__Host-presid` | Ninguno hasta `bloqueado_hasta` | `estado_bloqueo` |
-| ACTIVA | `__Host-sid` | `/graphql`, `/bff/session`, `/bff/auth/logout`, enrolamiento | Redis `sess:*` |
+| ACTIVA | `__Host-sid` | `/graphql/*`, `/bff/session`, `/bff/auth/logout`, enrolamiento | Redis `sess:*` |
 | EXPIRADA | Cookie inválida | Ninguno → redirección a `/sso` | Registro en `sesion` |
 | REVOCADA | Cookie inválida | Ninguno → redirección a `/sso` | Registro en `sesion` |
 | BIOMETRÍA_DESHABILITADA | — (estado de cuenta) | Solo ruta TOTP + reenrolamiento | `estado_bloqueo` |
@@ -455,7 +455,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 SPA React + Vite (localStorage con JWT) → HTTP plano `localhost:8000` → API FastAPI monolítica (17 endpoints, 6 sin autenticación) → Firestore (`users`) + sistema de archivos local (`facial_data/` con JPEG) ; YOLOv8n como "liveness"; MediaPipe desde CDN `@latest`; parpadeo decidido en el cliente; Swagger expuesto.
 
 **Vista "Después" — Arquitectura propuesta**
-Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CSRF, tokens internos, gateway GraphQL) → `auth-svc` / subgrafos → `bio-svc` aislado → bases por servicio; plantillas cifradas; Docker Compose con redes internas.
+Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CSRF, tokens internos, GraphQL por módulo) → `auth-svc` / servicios GraphQL de dominio → `bio-svc` aislado → bases por servicio; plantillas cifradas; Docker Compose con redes internas.
 
 **Tabla de cambios (anotar cada cambio en el diagrama con su número de hallazgo)**
 
@@ -531,7 +531,6 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 
 | Pendiente | Diagramas afectados | Cuándo se resuelve |
 |---|---|---|
-| Federación GraphQL completa vs BFF sin supergrafo (plan B) | 2, 4, 10 | Spike S1/S2 con go/no-go |
 | Mecanismo de carga de remotos y compatibilidad de Next.js | 2, 4 | Spike S2 (Next.js + Angular) |
 | `auth-svc` como proveedor OIDC estándar o aserción propietaria al `bff` | 3 | Antes de S2 |
 | Umbral τ de ArcFace y resultado de PAD | 3, 7 | Go/no-go al final de S3 |
