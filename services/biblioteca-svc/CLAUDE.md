@@ -1,4 +1,4 @@
-# biblioteca-svc — subgrafo de biblioteca
+# biblioteca-svc — servicio GraphQL de biblioteca
 
 **Stack:** PHP 8.3 + Laravel 11 + Lighthouse (GraphQL) + `web-token/jwt-framework` o `firebase/php-jwt` + PostgreSQL (`biblioteca-db`).
 **Subagente:** `php-biblioteca`. **Contratos:** `contracts/graphql/biblioteca.graphql`, `contracts/token-interno/contrato.md` (`aud=biblioteca-svc`).
