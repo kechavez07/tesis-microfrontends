@@ -94,7 +94,7 @@ if tiene docker && docker compose version >/dev/null 2>&1; then
   docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml config --format json 2>/dev/null > "$T/c.json" \
     && python3 scripts/ci_compose.py --verificar "$T/c.json" >/dev/null && ok "PLT-001/003/004/007" || mal "ci_compose.py"
   if docker info >/dev/null 2>&1; then
-    docker run --rm -e SITE_ADDRESS=localhost -e ACME_EMAIL=a@b.c -v "$PWD/infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+    docker run --rm -e SITE_ADDRESS=localhost -e ACME_EMAIL=a@b.c -v "$PWD/infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9-alpine \
       caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && ok "Caddyfile válido" || mal "Caddyfile inválido"
   else omit "Caddyfile (docker sin daemon)"; fi
   rm -rf "$T"

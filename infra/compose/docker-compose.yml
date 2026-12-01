@@ -14,7 +14,7 @@ x-svc: &svc
   logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
 
 x-pg: &pg
-  image: postgres:16-alpine
+  image: postgres:16.16-alpine
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
   healthcheck: { test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"], interval: 5s, retries: 20 }
@@ -61,7 +61,7 @@ services:
 
   session-store:
     <<: *svc
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\" --save '' --appendonly no"]
     secrets: [redis_password]
     networks: [net-app]

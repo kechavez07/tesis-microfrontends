@@ -50,12 +50,12 @@ jobs:
         unidad: ${{ fromJSON(needs.changes.outputs.unidades) }}
     services:
       postgres:                       # BD real y desechable; las migraciones corren desde cero
-        image: postgres:16-alpine
+        image: postgres:16.16-alpine
         env: { POSTGRES_USER: test, POSTGRES_PASSWORD: test, POSTGRES_DB: test }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U test" --health-interval 5s --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v7
