@@ -42,10 +42,6 @@ class TestSecretosAdr0012(unittest.TestCase):
             if nombre != "bff":
                 self.assertNotIn(PUBLICA, montados, nombre)
 
-    def test_la_privada_solo_en_auth_svc_y_la_publica_solo_en_bff(self):
-        self.assertNotIn(PUBLICA, self.s["auth-svc"].get("secrets", []))
-        self.assertNotIn(CLAVE, self.s["bff"].get("secrets", []))
-
     def test_readme_documenta_el_par_y_la_rotacion_manual(self):
         r = (RAIZ / "infra/secrets/README.md").read_text()
         self.assertIn("auth_assertion_signing_key.pem", r)
