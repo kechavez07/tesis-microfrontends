@@ -56,7 +56,7 @@ El borde DEBE añadir las cabeceras de seguridad, y producción NO DEBE exponer 
 
 #### Scenario: [PLT-009] Introspección y Swagger deshabilitados
 - **Nivel**: aceptacion
-- **WHEN** se envía una consulta `__schema` a `/graphql` o se pide `/docs` u `/openapi.json`
+- **WHEN** se envía una consulta `__schema` a cualquier `/graphql/<módulo>` o se pide `/docs` u `/openapi.json`
 - **THEN** la introspección se rechaza y las rutas de documentación devuelven 404
 
 #### Scenario: [PLT-010] Logs sin datos sensibles

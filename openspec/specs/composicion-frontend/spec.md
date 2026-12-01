@@ -6,7 +6,7 @@ Composición de cuatro microfrontends heterogéneos (React, Next.js, Angular) ba
 ## Requisitos
 
 ### Requisito: Mismo origen por rutas
-El sistema DEBE servir shell, MFE, `/bff/*` y `/graphql` desde un único origen.
+El sistema DEBE servir shell, MFE, `/bff/*` y `/graphql/*` desde un único origen.
 
 #### Scenario: [FE-001] Todas las rutas comparten origen
 - **Nivel**: aceptacion
@@ -38,7 +38,7 @@ Cada MFE DEBE hacer sus llamadas mediante el contrato del shell, con `credential
 #### Scenario: [FE-005] Ningún MFE llama a un backend directamente
 - **Nivel**: aceptacion
 - **WHEN** se registran todas las peticiones de red durante un recorrido completo
-- **THEN** solo hay peticiones a activos estáticos, `/bff/*` y `/graphql`
+- **THEN** solo hay peticiones a activos estáticos, `/bff/*` y `/graphql/*`
 
 ### Requisito: Cámara solo en el MFE de SSO
 El sistema DEBE limitar el uso de la cámara al propio origen y al flujo de `mf-sso`.

@@ -19,7 +19,7 @@ El sistema DEBE crear solo una sesión pendiente tras una contraseña válida y 
 #### Scenario: [AUT-002] La sesión pendiente no accede a datos
 - **Nivel**: aceptacion
 - **GIVEN** un navegador con solo `__Host-presid`
-- **WHEN** llama a `POST /graphql` o `GET /bff/session`
+- **WHEN** llama a `POST /graphql/<módulo>` o `GET /bff/session`
 - **THEN** recibe 401
 
 #### Scenario: [AUT-003] Sin biometría el siguiente factor es TOTP

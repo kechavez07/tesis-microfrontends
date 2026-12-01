@@ -27,13 +27,13 @@ type SessionEvent =
 
 - Canal `BroadcastChannel('auth')`. Solo transporta eventos, nunca credenciales.
 - Al recibir `session:ended`, cada MFE limpia su estado en memoria y cachés de Apollo; el shell redirige a `/sso`.
-- Toda llamada de datos usa `POST /graphql` con `Content-Type: application/json`.
-- 401 del `bff` significa "sesión terminada" (el gateway nunca devuelve 200 con `UNAUTHENTICATED`). 403 significa "CSRF u Origin inválido" o "rol insuficiente".
+- Toda llamada de datos usa `POST /graphql/<módulo>` (`admin`, `academico` o `biblioteca`) con `Content-Type: application/json`. Cada MFE usa solo el endpoint de su módulo; no hay consultas entre módulos (ADR-0011). Un módulo desconocido devuelve 404.
+- 401 del `bff` significa "sesión terminada" (el `bff` nunca devuelve 200 con `UNAUTHENTICATED`). 403 significa "CSRF u Origin inválido" o "rol insuficiente".
 
 ## Adaptadores por stack
 
 | Stack | Cómo se cumple el contrato |
 |---|---|
-| React (`shell`, `mf-sso`, `mf-academico`) | Apollo `HttpLink({ uri: '/graphql', credentials: 'include' })` + `setContext` que añade `X-CSRF-Token` + `onError` que ante 401 llama a `logout`/emite `session:ended`. |
+| React (`shell`, `mf-sso`, `mf-academico`) | `packages/graphql-client` recibe el módulo como parámetro y construye ``HttpLink({ uri: `/graphql/${modulo}`, credentials: 'include' })`` + `setContext` que añade `X-CSRF-Token` + `onError` que ante 401 llama a `logout`/emite `session:ended`. |
 | Next.js (`mf-admin`) | Cliente igual que React. En SSR, el servidor reenvía la cookie entrante al `bff` por `net-app`; nunca la guarda ni la registra. |
 | Angular (`mf-biblioteca`) | `HttpInterceptor` funcional con `withCredentials: true` y cabecera `X-CSRF-Token`, usado por apollo-angular; ante 401 emite `session:ended`. |
