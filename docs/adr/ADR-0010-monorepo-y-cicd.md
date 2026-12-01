@@ -1,7 +1,8 @@
 # ADR-0010 — Monorepo con contrato de Makefile, CI por unidad afectada y CD por SHA
 
-- Estado: propuesto
+- Estado: aceptado
 - Fecha: 2026-11-29
+- Nota: Se mantiene Node 22 LTS; la major 26 se ignora en Dependabot hasta que sea LTS activa.
 
 ## Contexto
 Plataforma con 5 microfrontends y 6 servicios en 5 lenguajes, un solo autor, despliegue en un VPS con Docker Compose.
