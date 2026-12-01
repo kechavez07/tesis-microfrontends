@@ -13,7 +13,6 @@ class TestConfigurarGithub(unittest.TestCase):
         self.texto = SCRIPT.read_text()
 
     def test_fija_el_titulo_y_el_cuerpo_del_squash_con_gh_api(self):
-        self.assertRegex(self.texto, r'gh api -X PATCH "repos/\$REPO"[^\n]*(\\\n[^\n]*)*')
         llamada = re.search(r'gh api -X PATCH "repos/\$REPO"(?:[^\n]*\\\n)*[^\n]*', self.texto)
         self.assertIsNotNone(llamada, "falta gh api -X PATCH")
         self.assertIn("squash_merge_commit_title=PR_TITLE", llamada.group(0))
