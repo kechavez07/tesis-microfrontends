@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       unidades: ${{ steps.u.outputs.lista }}
+      cambios: ${{ steps.f.outputs.changes }}
     steps:
       - uses: actions/checkout@v7
       - id: f
@@ -49,12 +50,12 @@ jobs:
         unidad: ${{ fromJSON(needs.changes.outputs.unidades) }}
     services:
       postgres:                       # BD real y desechable; las migraciones corren desde cero
-        image: postgres:16-alpine
+        image: postgres:16.16-alpine
         env: { POSTGRES_USER: test, POSTGRES_PASSWORD: test, POSTGRES_DB: test }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U test" --health-interval 5s --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v7
@@ -117,6 +118,31 @@ jobs:
       - env: { BASE: "origin/${{ github.base_ref }}", UNIDADES: "${{ needs.changes.outputs.unidades }}" }
         run: bash scripts/ci_migraciones_sobre_base.sh "$BASE" "$UNIDADES"
 
+  # El borde no tiene scaffold de aplicación: se construye la imagen real y se valida el Caddyfile
+  # dentro de ella, para que un error de sintaxis falle en el PR y no en el despliegue a main.
+  borde:
+    needs: changes
+    if: ${{ contains(needs.changes.outputs.cambios, 'edge-proxy') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Imagen del edge-proxy
+        uses: docker/build-push-action@v7
+        with:
+          context: infra/edge
+          file: infra/edge/Dockerfile
+          tags: local/edge-proxy:ci
+          load: true
+          cache-from: type=gha,scope=edge-proxy
+          cache-to: type=gha,scope=edge-proxy,mode=max
+      - name: caddy validate dentro de la imagen
+        run: |
+          docker run --rm -e SITE_ADDRESS=localhost -e ACME_EMAIL=ci@example.com local/edge-proxy:ci \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Pruebas estáticas del borde
+        run: python3 -B -m unittest discover infra/tests
+
   # D6 y escenarios PLT-001, PLT-003, PLT-004, PLT-007 sobre la configuración real de producción
   compose-valido:
     runs-on: ubuntu-latest
@@ -162,7 +188,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, trazabilidad, unidad, migraciones-sobre-base, compose-valido, aceptacion]
+    needs: [changes, trazabilidad, unidad, migraciones-sobre-base, borde, compose-valido, aceptacion]
     runs-on: ubuntu-latest
     steps:
       - env: { NEEDS: "${{ toJSON(needs) }}" }

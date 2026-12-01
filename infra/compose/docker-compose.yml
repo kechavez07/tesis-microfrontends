@@ -14,7 +14,7 @@ x-svc: &svc
   logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
 
 x-pg: &pg
-  image: postgres:16-alpine
+  image: postgres:16.16-alpine
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
   healthcheck: { test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"], interval: 5s, retries: 20 }
@@ -50,9 +50,10 @@ services:
     <<: *svc
     image: ${REGISTRY}/bff:${TAG}
     networks: [net-edge, net-app]
-    secrets: [jwt_signing_key, redis_password]
+    secrets: [jwt_signing_key, redis_password, auth_assertion_public_key]
     environment:
       JWT_SIGNING_KEY_FILE: /run/secrets/jwt_signing_key
+      AUTH_ASSERTION_PUBLIC_KEY_FILE: /run/secrets/auth_assertion_public_key   # verifica la aserción de auth-svc (ADR-0012)
       REDIS_PASSWORD_FILE: /run/secrets/redis_password
       GRAPHQL_INTROSPECTION: "false"
     depends_on:
@@ -61,7 +62,7 @@ services:
 
   session-store:
     <<: *svc
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\" --save '' --appendonly no"]
     secrets: [redis_password]
     networks: [net-app]
@@ -71,8 +72,8 @@ services:
     <<: *svc
     image: ${REGISTRY}/auth-svc:${TAG}
     networks: [net-app, net-bio, net-data-auth, net-egress]
-    secrets: [auth_db_password, totp_key, smtp_password]
-    environment: { DB_HOST: auth-db, DB_PORT: "5432", DB_NAME: auth, DB_USER: auth, DB_PASSWORD_FILE: /run/secrets/auth_db_password }
+    secrets: [auth_db_password, totp_key, smtp_password, auth_assertion_signing_key]
+    environment: { DB_HOST: auth-db, DB_PORT: "5432", DB_NAME: auth, DB_USER: auth, DB_PASSWORD_FILE: /run/secrets/auth_db_password, AUTH_ASSERTION_SIGNING_KEY_FILE: /run/secrets/auth_assertion_signing_key }
     depends_on: { auth-db: { condition: service_healthy }, bio-svc: { condition: service_healthy } }
 
   bio-svc:
@@ -187,6 +188,8 @@ volumes: { pg-auth: {}, pg-bio: {}, pg-admin: {}, pg-academico: {}, pg-bibliotec
 secrets:
   jwt_signing_key:        { file: "${SECRETS_DIR}/jwt_signing_key.pem" }
   jwt_public_key:         { file: "${SECRETS_DIR}/jwt_public_key.pem" }
+  auth_assertion_signing_key: { file: "${SECRETS_DIR}/auth_assertion_signing_key.pem" }   # ADR-0012: solo auth-svc
+  auth_assertion_public_key:  { file: "${SECRETS_DIR}/auth_assertion_public_key.pem" }    # ADR-0012: solo bff
   template_key:           { file: "${SECRETS_DIR}/template_key" }
   totp_key:               { file: "${SECRETS_DIR}/totp_key" }
   redis_password:         { file: "${SECRETS_DIR}/redis_password" }

@@ -36,7 +36,7 @@
 			header_up X-Request-Id {http.request.uuid}
 		}
 	}
-	handle /graphql {
+	handle /graphql/* {
 		reverse_proxy bff:3000 {
 			header_up X-Request-Id {http.request.uuid}
 		}

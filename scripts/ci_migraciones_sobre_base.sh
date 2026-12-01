@@ -9,7 +9,7 @@ for u in $(jq -r '.[] | select(endswith("-svc"))' <<<"$UNIDADES"); do
   manifiesto "$BASE_REF" || { echo "$u no tiene código en $BASE_REF, se omite"; continue; }
   manifiesto HEAD || { echo "$u aún no tiene código, se omite"; continue; }
   net="mig-$u"; docker network create "$net" >/dev/null
-  docker run -d --rm --name "pg-$u" --network "$net" -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:16-alpine >/dev/null
+  docker run -d --rm --name "pg-$u" --network "$net" -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:16.16-alpine >/dev/null
   until docker exec "pg-$u" pg_isready -U test >/dev/null 2>&1; do sleep 1; done
   tmp=$(mktemp -d); git archive "$BASE_REF" "$p" | tar -x -C "$tmp"
   docker build -q --target test -t "base/$u" "$tmp/$p" >/dev/null

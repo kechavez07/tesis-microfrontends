@@ -11,6 +11,8 @@ mkdir -p "$D"; chmod 700 "$D"
 gen() { [ -f "$D/$1" ] || { eval "$2" > "$D/$1"; chmod 644 "$D/$1"; echo "creado $1"; }; }
 gen jwt_signing_key.pem "openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt"
 gen jwt_public_key.pem  "openssl pkey -in '$D/jwt_signing_key.pem' -pubout"   # para bio-svc (no alcanza el JWKS)
+gen auth_assertion_signing_key.pem "openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt"   # ADR-0012: auth-svc firma la aserción
+gen auth_assertion_public_key.pem  "openssl pkey -in '$D/auth_assertion_signing_key.pem' -pubout"                          # ADR-0012: bff la verifica
 gen template_key "openssl rand -base64 32"
 gen totp_key "openssl rand -base64 32"
 for s in redis_password smtp_password auth_db_password bio_db_password admin_db_password academico_db_password biblioteca_db_password; do

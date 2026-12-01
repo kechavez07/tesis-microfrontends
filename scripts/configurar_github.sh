@@ -25,6 +25,7 @@ fi
 git ls-remote --exit-code --heads origin develop >/dev/null || { echo "ERROR: no existe origin/develop"; exit 1; }
 gh repo edit "$REPO" --default-branch develop --delete-branch-on-merge \
   --enable-squash-merge --enable-merge-commit --enable-rebase-merge=false >/dev/null
+gh api -X PATCH "repos/$REPO" -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
 echo "  rama por defecto develop · borrar rama al fusionar · squash (develop) y merge commit (main)"
 
 # --- Etiquetas -------------------------------------------------------------
