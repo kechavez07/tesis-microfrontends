@@ -4,6 +4,7 @@
 #   --estricto  también falla si falta alguna herramienta opcional (actionlint, shellcheck, docker).
 # Salida: una línea ✓/✗/– por comprobación y código 1 si alguna falló.
 set -uo pipefail
+export PYTHONDONTWRITEBYTECODE=1   # ni los hooks ni los scripts dejan __pycache__ en el árbol
 cd "$(git rev-parse --show-toplevel)" || exit 2
 ESTRICTO="${1:-}"
 fallos=0; omitidos=0
@@ -47,7 +48,9 @@ if yaml:
         except Exception as e: print("   ", f, e); bad += 1
 sys.exit(1 if bad else 0)
 PY
-for f in .claude/hooks/*.py scripts/*.py; do python3 -m py_compile "$f" 2>/dev/null || mal "python no compila: $f"; done
+for f in .claude/hooks/*.py scripts/*.py; do   # compile() en memoria: py_compile escribiría un .pyc
+  python3 -B -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f" 2>/dev/null || mal "python no compila: $f"
+done
 ok "hooks y scripts Python compilan"
 python3 - <<'PY' && ok "frontmatter de agentes y reglas" || mal "frontmatter inválido en .claude/"
 import glob, re, sys
