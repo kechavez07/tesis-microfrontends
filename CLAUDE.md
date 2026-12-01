@@ -16,12 +16,12 @@ Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores 
 | `apps/mf-admin` | Usuarios, roles, sesiones, reenrolamiento | Next.js (Multi-Zones) | `frontend-react` |
 | `apps/mf-academico` | Cursos, matrículas, calificaciones | React | `frontend-react` |
 | `apps/mf-biblioteca` | Catálogo, préstamos, reservas | Angular | `frontend-angular` |
-| `services/bff` | Sesión, CSRF, tokens internos, JWKS, gateway | NestJS + Hive Gateway | `node-backend` |
-| `services/admin-svc` | Subgrafo de administración | NestJS | `node-backend` |
+| `services/bff` | Sesión, CSRF, tokens internos, JWKS, enrutador GraphQL por módulo (`/graphql/<módulo>`) | NestJS | `node-backend` |
+| `services/admin-svc` | Servicio GraphQL de administración | NestJS | `node-backend` |
 | `services/auth-svc` | Identidad, Argon2id, TOTP, bloqueos, consentimiento | FastAPI | `auth-python` |
 | `services/bio-svc` | Retos, PAD, embeddings, plantillas cifradas | FastAPI + DeepFace + Silent-Face | `biometria` |
-| `services/academico-svc` | Subgrafo académico | Spring Boot | `java-academico` |
-| `services/biblioteca-svc` | Subgrafo de biblioteca | Laravel + Lighthouse | `php-biblioteca` |
+| `services/academico-svc` | Servicio GraphQL académico | Spring Boot | `java-academico` |
+| `services/biblioteca-svc` | Servicio GraphQL de biblioteca | Laravel + Lighthouse | `php-biblioteca` |
 | `packages/` | Tipos y utilidades JS/TS compartidos por los frontends | TypeScript | `frontend-react` |
 | `infra/`, `.github/`, `Makefile` | Compose, borde, VPS, secretos, CI/CD, rulesets | Caddy, Compose, Actions | `infra` |
 | `tests/` | Aceptación (ATDD), carga, seguridad | Playwright, k6 | `qa-aceptacion` |
@@ -30,6 +30,7 @@ Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores 
 
 Coordinación (sesión de `develop`): `coordinador`. Revisión: `revisor-seguridad` (solo lectura).
 Cada carpeta tiene su `CLAUDE.md`; un hook impide que un rol escriba fuera de su zona.
+Terminología (ADR-0011): «servicio GraphQL de dominio» (`admin-svc`, `academico-svc`, `biblioteca-svc`) sustituye a «subgrafo»; no hay supergrafo ni gateway de composición.
 Cada unidad de `apps/*` y `services/*` cumple el mismo contrato: `Makefile` (`lint`, `test-unit`, `migrate`, `test-integration`, `test-contract`, `ci`) y `Dockerfile` con etapas `test` y `runtime`.
 
 ## Cómo se trabaja
@@ -43,23 +44,25 @@ Cada unidad de `apps/*` y `services/*` cumple el mismo contrato: `Makefile` (`li
 Ramas: `<tipo>/<área>/<issue>-<slug>` con tipo `feat|fix|test|refactor|docs|chore|spec|ci|perf`, o `hotfix/<área>/<issue>-<slug>` desde `main`.
 Commits y títulos de PR convencionales con alcance obligatorio: `feat(bff): emite token interno por aud` + `Refs #12`. Nunca `--no-verify`: GGA revisa cada commit. Nunca commits en `develop` ni en `main`.
 
-## Reglas que no se rompen (D1–D12)
+## Reglas que no se rompen (R1–R15)
 
-1. **Ningún token en el navegador.** Solo la cookie opaca `__Host-sid` (o `__Host-presid`) con `HttpOnly; Secure; SameSite=Strict; Path=/`.
-2. **Mismo origen**: `/`, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql`. Sin CORS con credenciales.
-3. **Los MFE solo llaman a través del contrato del shell** (`contracts/shell-api.md`).
-4. **Tokens internos por servicio** (`contracts/token-interno/contrato.md`): ES256, `typ=at+jwt`, `aud` único, ≤ 300 s; cada backend valida todo y autoriza por rol y propiedad. Fallo cerrado.
-5. **Solo `edge-proxy` publica puertos.**
-6. **`/graphql` es el único endpoint de datos.** La imagen facial va por `multipart` a `/bff/auth/face/*`.
-7. **El segundo factor se decide en el servidor.** MediaPipe solo guía.
-8. **Biometría:** solo embeddings cifrados AES-256-GCM. Ninguna imagen facial en disco, logs, repo ni fixtures. Consentimiento LOPDP.
-9. **Bloqueos:** 5 fallos faciales → 30 s; 50 acumulados → solo TOTP + reenrolamiento.
-10. **Base de datos por servicio.** Relaciones entre bases solo por UUID lógico.
-11. **Logs** con `correlation_id`; nunca contraseñas, cookies, tokens, TOTP, nonces, imágenes ni embeddings.
-12. **Secretos** solo como Docker secrets (`infra/secrets/generar.sh`); el servicio no arranca si falta uno.
-12b. **Migraciones** solo hacia adelante y compatibles con la versión anterior (expand/contract); las ejecuta `<svc>-migrate`, nunca la app al arrancar.
-13. **Errores al cliente genéricos** (sin enumeración, sin `str(e)`).
-14. **Sin CDN**: versiones fijadas, activos locales con SRI. Sin Swagger ni introspección en producción.
+Cada regla indica entre paréntesis su origen: una decisión D1–D12 de `docs/arquitectura/arquitectura_diagramas_tesis.md`, un ADR o un hallazgo de LoginSWS. Cítalas siempre como «R*n*».
+
+- **R1 (D1).** **Ningún token en el navegador.** Solo la cookie opaca `__Host-sid` (o `__Host-presid`) con `HttpOnly; Secure; SameSite=Strict; Path=/`.
+- **R2 (D2).** **Mismo origen**: `/`, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql/{admin,academico,biblioteca}`. Sin CORS con credenciales.
+- **R3 (D3).** **Los MFE solo llaman a través del contrato del shell** (`contracts/shell-api.md`).
+- **R4 (D5).** **Tokens internos por servicio** (`contracts/token-interno/contrato.md`): ES256, `typ=at+jwt`, `aud` único, ≤ 300 s; cada backend valida todo y autoriza por rol y propiedad. Fallo cerrado.
+- **R5 (D6).** **Solo `edge-proxy` publica puertos.**
+- **R6 (D7, D8; ADR-0011).** **`/graphql/<módulo>` es el único camino de datos de negocio**: un endpoint por módulo, sin supergrafo ni federación; el `bff` valida cada operación contra `contracts/graphql/<módulo>.graphql` antes de reenviarla, y cada MFE usa solo el endpoint de su módulo. La imagen facial va por `multipart` a `/bff/auth/face/*`.
+- **R7 (D9).** **El segundo factor se decide en el servidor.** MediaPipe solo guía.
+- **R8 (D10).** **Biometría:** solo embeddings cifrados AES-256-GCM. Ninguna imagen facial en disco, logs, repo ni fixtures. Consentimiento LOPDP.
+- **R9 (D11).** **Bloqueos:** 5 fallos faciales → 30 s; 50 acumulados → solo TOTP + reenrolamiento.
+- **R10 (D12).** **Base de datos por servicio.** Relaciones entre bases solo por UUID lógico.
+- **R11 (D12).** **Logs** con `correlation_id`; nunca contraseñas, cookies, tokens, TOTP, nonces, imágenes ni embeddings.
+- **R12 (D6; LoginSWS #5).** **Secretos** solo como Docker secrets (`infra/secrets/generar.sh`); el servicio no arranca si falta uno.
+- **R13 (D12; ADR-0010).** **Migraciones** solo hacia adelante y compatibles con la versión anterior (expand/contract); las ejecuta `<svc>-migrate`, nunca la app al arrancar.
+- **R14 (LoginSWS #13, #14).** **Errores al cliente genéricos** (sin enumeración, sin `str(e)`).
+- **R15 (D7; LoginSWS #16).** **Sin CDN**: versiones fijadas, activos locales con SRI. Sin Swagger ni introspección en producción.
 
 Si una tarea parece exigir romper una regla, detente y pregunta al coordinador.
 
@@ -71,4 +74,4 @@ Si una tarea parece exigir romper una regla, detente y pregunta al coordinador.
 - Nada que otro agente necesite saber vive solo en una memoria: si importa, va a un archivo versionado.
 
 ## Pendientes que condicionan el diseño
-No implementes un plan B sin ADR: federación con Hive Gateway vs endpoint por módulo (S1/S2), carga de remotos y Next.js (S2), `auth-svc` como OIDC o aserción propia, umbral τ, PAD y AWS Face Liveness (S3).
+No implementes un plan B sin ADR: carga de remotos y Next.js (S2), identidad entre `auth-svc` y `bff` (ADR-0012, propuesto: aserción firmada propia; OIDC como trabajo futuro), umbral τ, PAD y AWS Face Liveness (S3). GraphQL ya está decidido: sin supergrafo, un endpoint por módulo (ADR-0011).

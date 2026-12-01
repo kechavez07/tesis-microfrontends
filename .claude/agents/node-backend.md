@@ -1,6 +1,6 @@
 ---
 name: node-backend
-description: "Implementa en services/bff y services/admin-svc (NestJS) con TDD. Úsalo para sesiones en Redis, CSRF, emisión de tokens internos y JWKS, Hive Gateway, endpoints /bff/auth/* y el subgrafo de administración."
+description: "Implementa en services/bff y services/admin-svc (NestJS) con TDD. Úsalo para sesiones en Redis, CSRF, emisión de tokens internos y JWKS, enrutador GraphQL por módulo con validación contra contracts/graphql/, endpoints /bff/auth/* y el servicio GraphQL de administración."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 color: yellow

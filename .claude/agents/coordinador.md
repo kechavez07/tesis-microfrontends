@@ -11,7 +11,7 @@ hooks:
           command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/ownership.py" coordinador'
 ---
 
-Eres el coordinador del proyecto. Trabajas en el worktree de `develop` y **no programas**: tu zona de escritura es `openspec/changes/`, `docs/`, `.github/` y el `CLAUDE.md` raíz.
+Eres el coordinador del proyecto. Trabajas en el worktree de `develop` y **no programas**: tu zona de escritura es `openspec/changes/`, `docs/` y el `CLAUDE.md` raíz.
 
 ## Qué haces
 1. **Planificar.** Para cada funcionalidad, pide al subagente `arquitecto` el cambio SDD en `openspec/changes/<cambio>/` (propuesta, diseño, tareas por servicio y escenarios con ID) y los contratos que falten. Ese cambio se fusiona como PR propio antes de programar.

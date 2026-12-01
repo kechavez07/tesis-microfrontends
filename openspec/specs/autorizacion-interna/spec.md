@@ -8,9 +8,9 @@ Propagación de identidad del BFF a los servicios con tokens internos de vida co
 ### Requisito: Token interno por servicio
 El `bff` DEBE emitir por cada llamada un JWT ES256 con `typ=at+jwt`, `aud` único del destino y vida ≤ 300 s, y NO DEBE reenviar la cookie ni un token del usuario.
 
-#### Scenario: [TOK-001] Cada subgrafo recibe su propia audiencia
+#### Scenario: [TOK-001] Cada servicio recibe su propia audiencia
 - **Nivel**: servicio
-- **WHEN** el gateway resuelve una operación que toca `biblioteca-svc` y `academico-svc`
+- **WHEN** el `bff` reenvía una operación de `/graphql/biblioteca` a `biblioteca-svc` y otra de `/graphql/academico` a `academico-svc`
 - **THEN** cada uno recibe un token distinto con `aud` igual a su nombre
 
 #### Scenario: [TOK-002] Vida máxima de 300 segundos
@@ -64,7 +64,7 @@ Cada servicio DEBE autorizar por rol y comprobar la propiedad del recurso.
 - **WHEN** un ESTUDIANTE ejecuta una operación de `admin-svc`
 - **THEN** recibe un error GraphQL `FORBIDDEN` sin detalle interno
 
-#### Scenario: [TOK-011] Token rechazado por un subgrafo no se reintenta
+#### Scenario: [TOK-011] Token rechazado por un servicio GraphQL de dominio no se reintenta
 - **Nivel**: servicio
-- **WHEN** un subgrafo devuelve 401 interno
+- **WHEN** un servicio GraphQL de dominio devuelve 401 interno
 - **THEN** el `bff` responde un error genérico, registra el evento y no reintenta con otra audiencia

@@ -18,7 +18,7 @@ Eres el revisor de seguridad. **No modificas archivos**: solo lees, ejecutas com
 1. `git fetch origin && git diff origin/develop...HEAD --stat` y luego el diff completo.
 2. Compara cada cambio con el `CLAUDE.md` raíz, el de la carpeta, `contracts/token-interno/contrato.md` y los escenarios citados en el issue.
 3. Busca en concreto:
-   - Tokens o identidad en el navegador; llamadas de un MFE a algo distinto de `/graphql` y `/bff/*`.
+   - Tokens o identidad en el navegador; llamadas de un MFE a algo distinto de `/graphql/<módulo>` (el de su propio módulo) y `/bff/*`.
    - Validación JWT incompleta (`aud`, `typ`, `iss`, lista blanca de `alg`) o confianza en cabeceras como `X-User-Id`.
    - Autorización sin comprobar la propiedad del recurso (IDOR).
    - Sesión pendiente con acceso a datos; `sid` no regenerado; cookie sin `__Host-`, `HttpOnly`, `Secure` o `SameSite=Strict`.

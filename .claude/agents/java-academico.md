@@ -1,6 +1,6 @@
 ---
 name: java-academico
-description: "Implementa en services/academico-svc (Spring Boot + Spring for GraphQL) con TDD. Úsalo para el subgrafo académico, su Resource Server JWT, JPA y Flyway."
+description: "Implementa en services/academico-svc (Spring Boot + Spring for GraphQL) con TDD. Úsalo para el servicio GraphQL académico, su Resource Server JWT, JPA y Flyway."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 color: pink

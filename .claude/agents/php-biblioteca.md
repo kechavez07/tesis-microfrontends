@@ -1,6 +1,6 @@
 ---
 name: php-biblioteca
-description: "Implementa en services/biblioteca-svc (Laravel + Lighthouse) con TDD. Úsalo para el subgrafo de biblioteca, su middleware JWT, policies, Eloquent y migraciones."
+description: "Implementa en services/biblioteca-svc (Laravel + Lighthouse) con TDD. Úsalo para el servicio GraphQL de biblioteca, su middleware JWT, policies, Eloquent y migraciones."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 color: pink

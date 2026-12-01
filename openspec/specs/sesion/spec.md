@@ -24,12 +24,12 @@ El sistema DEBE usar solo `__Host-sid` (o `__Host-presid`) con `HttpOnly; Secure
 - **THEN** el identificador nuevo es distinto del de la presesión y la presesión deja de existir en Redis
 
 ### Requisito: Protección CSRF
-El sistema DEBE exigir `X-CSRF-Token` igual al secreto de la sesión, `Origin` propio y `Content-Type: application/json` en operaciones de `/graphql` y `/bff/*` que cambian estado.
+El sistema DEBE exigir `X-CSRF-Token` igual al secreto de la sesión, `Origin` propio y `Content-Type: application/json` en operaciones de `/graphql/*` y `/bff/*` que cambian estado.
 
 #### Scenario: [SES-004] Falta de token CSRF devuelve 403
 - **Nivel**: aceptacion
-- **WHEN** una petición `POST /graphql` con cookie válida no incluye `X-CSRF-Token`
-- **THEN** responde 403 y no llama a ningún subgrafo
+- **WHEN** una petición `POST /graphql/<módulo>` con cookie válida no incluye `X-CSRF-Token`
+- **THEN** responde 403 y no llama a ningún servicio
 
 #### Scenario: [SES-005] Origin ajeno devuelve 403
 - **Nivel**: servicio

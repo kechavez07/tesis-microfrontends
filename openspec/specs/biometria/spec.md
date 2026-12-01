@@ -52,8 +52,8 @@ El sistema DEBE ejecutar PAD pasivo, verificación del gesto activo, control de 
 
 #### Scenario: [BIO-008] Las imágenes no viajan por GraphQL
 - **Nivel**: aceptacion
-- **WHEN** se intenta enviar una imagen como variable de una operación en `/graphql`
-- **THEN** el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún subgrafo
+- **WHEN** se intenta enviar una imagen como variable de una operación en `/graphql/*`
+- **THEN** el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún servicio
 
 ### Requisito: Límite de intentos
 El sistema DEBE bloquear 30 s tras 5 fallos faciales consecutivos y deshabilitar la biometría tras 50 fallos acumulados.

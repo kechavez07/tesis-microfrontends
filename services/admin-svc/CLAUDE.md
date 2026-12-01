@@ -1,6 +1,6 @@
-# admin-svc — subgrafo de administración
+# admin-svc — servicio GraphQL de administración
 
-**Stack:** NestJS + GraphQL (subgrafo) + PostgreSQL (`admin-db`).
+**Stack:** NestJS + GraphQL (esquema propio, sin federación) + PostgreSQL (`admin-db`).
 **Subagente:** `node-backend`. **Contratos:** `contracts/graphql/admin.graphql`, `contracts/token-interno/contrato.md` (`aud=admin-svc`).
 **Redes:** `net-app`, `net-data-admin`.
 

@@ -53,25 +53,25 @@ DUMP_EXT = re.compile(r"\.(npy|npz|pkl|pickle|pt|onnx)$", re.I)
 CONTENT_RULES = [
     # (regex, mensaje, aplica_a(path) -> bool)
     (re.compile(r"(local|session)Storage[^\n]{0,80}(token|jwt|bearer|access|auth|sid)", re.I),
-     "credenciales en localStorage/sessionStorage (regla 1: ningún token en el navegador)",
+     "credenciales en localStorage/sessionStorage (R1: ningún token en el navegador)",
      lambda p: not p.endswith(".md")),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-     "clave privada en el código (regla 12: solo Docker secrets)",
+     "clave privada en el código (R12: solo Docker secrets)",
      lambda p: True),
     (re.compile(r"https?://(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|esm\.run)", re.I),
-     "dependencia desde CDN (regla 14: activos locales con versión fijada y SRI)",
+     "dependencia desde CDN (R15: activos locales con versión fijada y SRI)",
      lambda p: p.startswith("apps/") and not p.endswith(".md")),
     (re.compile(r"algorithms?\s*[=:]\s*\[?[^\]\n]{0,40}['\"](none|HS256|HS384|HS512)['\"]", re.I),
      "algoritmo JWT no permitido (contracts/token-interno/contrato.md: solo ES256)",
      lambda p: p.startswith("services/") and not is_test(p)),
     (re.compile(r"(SECRET_KEY|JWT_SECRET|SECRET|PASSWORD|API_KEY)\s*[:=]\s*['\"][^'\"\s]{4,}['\"]"),
-     "secreto con valor literal (regla 12; hallazgo #5 de LoginSWS). Léelo de /run/secrets/*",
+     "secreto con valor literal (R12; hallazgo #5 de LoginSWS). Léelo de /run/secrets/*",
      lambda p: (p.startswith("services/") or p.startswith("apps/")) and not is_test(p) and not p.endswith(".md")),
     (re.compile(r"cv2\.imwrite|\.save\(\s*['\"f]|imageio\.(v\d\.)?imwrite|tempfile\.|NamedTemporaryFile"),
-     "escritura de imágenes o archivos temporales en bio-svc (regla 8: imágenes solo en memoria)",
+     "escritura de imágenes o archivos temporales en bio-svc (R8: imágenes solo en memoria)",
      lambda p: p.startswith("services/bio-svc/") and p.endswith(".py")),
     (re.compile(r"docs_url\s*=\s*['\"]/"),
-     "Swagger expuesto (regla 14; hallazgo #16). Usa docs_url=None en producción o condiciónalo al entorno",
+     "Swagger expuesto (R15; hallazgo #16). Usa docs_url=None en producción o condiciónalo al entorno",
      lambda p: p.startswith("services/") and p.endswith(".py") and not is_test(p)),
 ]
 
@@ -101,10 +101,10 @@ def check_files(data: dict) -> None:
             block(f"no se escribe en {p}: {why}.")
 
     if IMAGE_EXT.search(p) and BIO_DIR.search(p):
-        block(f"{p}: no se guardan imágenes en servicios ni en carpetas faciales (reglas 8 y D10).")
+        block(f"{p}: no se guardan imágenes en servicios ni en carpetas faciales (R8, D10).")
 
     if p.startswith("services/bio-svc/") and DUMP_EXT.search(p) and not p.startswith("services/bio-svc/models/"):
-        block(f"{p}: volcados de arrays/embeddings no se escriben al repo (regla 8). "
+        block(f"{p}: volcados de arrays/embeddings no se escriben al repo (R8). "
               "Los pesos de modelos van en services/bio-svc/models/ y se versionan aparte.")
 
     text = new_text(tool, ti)

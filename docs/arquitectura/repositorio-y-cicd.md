@@ -15,7 +15,7 @@ tesis-microfrontends/
 │   ├── mf-academico/           React
 │   └── mf-biblioteca/          Angular + apollo-angular
 ├── services/                   Código que se ejecuta en el SERVIDOR (Z2/Z3)
-│   ├── bff/                    NestJS + Hive Gateway · sesión, CSRF, tokens internos, JWKS
+│   ├── bff/                    NestJS · sesión, CSRF, tokens internos, JWKS, enrutador GraphQL por módulo
 │   ├── auth-svc/               FastAPI · migrations/ (Alembic)
 │   ├── bio-svc/                FastAPI + DeepFace · migrations/ (Alembic) · models/manifest.sha256
 │   ├── admin-svc/              NestJS · migrations/ (node-pg-migrate)
@@ -27,7 +27,7 @@ tesis-microfrontends/
 │   ├── eslint-config/
 │   └── tsconfig/
 ├── contracts/                  Fuente de verdad entre equipos (ya existe)
-│   ├── graphql/                SDL de cada subgrafo
+│   ├── graphql/                SDL de cada servicio GraphQL de dominio
 │   ├── pact/                   Pacts generados por el BFF (consumidor) y verificados por cada servicio
 │   └── token-interno/          contrato.md: claims, alg, aud por servicio (excepción bio-svc)
 ├── openspec/                   SDD: capacidades y escenarios (ya existe)
@@ -248,7 +248,7 @@ respaldos en ≤ 14 días. Declara ese plazo en el texto de consentimiento y en 
 
 ## 7. Pendientes
 
-- Si en S1/S2 se elige el plan B (sin supergrafo), cambia solo `services/bff` y `contracts/graphql/`; el CI no cambia.
+- GraphQL sin supergrafo ya es la decisión (ADR-0011): el `bff` enruta a un endpoint por módulo y empaqueta los SDL de `contracts/graphql/`; el CI no cambia.
 - Si en S3 se activa AWS Face Liveness, añade `net-egress` a `bio-svc` en el compose y documenta la transferencia.
 - Un PR creado con `GITHUB_TOKEN` (el backmerge) **no dispara workflows**. Pulsa "Update branch" en el PR (lo
   exige `develop` de todos modos) o ciérralo y ábrelo; o usa un token de GitHub App en `backmerge.yml`.

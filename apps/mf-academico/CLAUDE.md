@@ -7,8 +7,8 @@
 Cursos, matrículas y calificaciones para `ESTUDIANTE` y `DOCENTE`.
 
 ## Reglas locales
-- Todas las operaciones por `/graphql` con el cliente del shell. Nunca llamadas directas a `academico-svc`.
-- La UI oculta acciones por rol, pero la autorización real es del subgrafo.
+- Todas las operaciones por `/graphql/academico` con el cliente del shell. Nunca llamadas directas a `academico-svc`.
+- La UI oculta acciones por rol, pero la autorización real es de `academico-svc`.
 - Limpiar la caché de Apollo con `session:ended`.
 
 ## Comandos
