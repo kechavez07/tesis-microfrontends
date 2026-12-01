@@ -532,6 +532,6 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 | Pendiente | Diagramas afectados | Cuándo se resuelve |
 |---|---|---|
 | Mecanismo de carga de remotos y compatibilidad de Next.js | 2, 4 | Spike S2 (Next.js + Angular) |
-| `auth-svc` como proveedor OIDC estándar o aserción propietaria al `bff` | 3 | Antes de S2 |
+| ~~`auth-svc` como proveedor OIDC estándar o aserción propietaria al `bff`~~ **Resuelto:** aserción propia firmada ES256, ver `docs/adr/ADR-0012-identidad-auth-svc-bff.md` | 3 | Resuelto (ADR-0012, aceptado 2026-12-01) |
 | Umbral τ de ArcFace y resultado de PAD | 3, 7 | Go/no-go al final de S3 |
 | Activación del plan B AWS Face Liveness | 1, 5, 10 | Go/no-go al final de S3 |

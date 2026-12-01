@@ -74,4 +74,4 @@ Si una tarea parece exigir romper una regla, detente y pregunta al coordinador.
 - Nada que otro agente necesite saber vive solo en una memoria: si importa, va a un archivo versionado.
 
 ## Pendientes que condicionan el diseño
-No implementes un plan B sin ADR: carga de remotos y Next.js (S2), identidad entre `auth-svc` y `bff` (ADR-0012, propuesto: aserción firmada propia; OIDC como trabajo futuro), umbral τ, PAD y AWS Face Liveness (S3). GraphQL ya está decidido: sin supergrafo, un endpoint por módulo (ADR-0011).
+No implementes un plan B sin ADR: carga de remotos y Next.js (S2), umbral τ, PAD y AWS Face Liveness (S3). Ya decididos: GraphQL sin supergrafo, un endpoint por módulo (ADR-0011); identidad entre `auth-svc` y `bff` por aserción firmada propia con clave en Docker secrets, OIDC como trabajo futuro (ADR-0012).
