@@ -11,6 +11,23 @@ from pathlib import Path
 PROJECT = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
 
 
+def invoked_by_gga() -> bool:
+    """True si algún proceso ancestro es GGA (revisión pre-commit con `claude --print`)."""
+    pid = os.getppid()
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                argv = [a.decode(errors="ignore") for a in fh.read().split(b"\0") if a]
+            with open(f"/proc/{pid}/stat") as fh:
+                pid_next = int(fh.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if any(os.path.basename(a) == "gga" for a in argv[:2]):
+            return True
+        pid = pid_next
+    return False
+
+
 def git(*args: str) -> str:
     try:
         return subprocess.run(["git", "-C", str(PROJECT), *args], capture_output=True,
@@ -20,6 +37,8 @@ def git(*args: str) -> str:
 
 
 def main() -> None:
+    if invoked_by_gga():
+        return
     branch = git("branch", "--show-current") or "(HEAD separado)"
     lines = [f"[contexto tesis] Rama actual: {branch}"]
 

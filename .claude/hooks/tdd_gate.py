@@ -26,6 +26,23 @@ NOT_LOGIC = re.compile(r"(\.config\.|(^|/)(migrations|alembic/versions|database/
 AREA = re.compile(r"^((?:apps|services)/[^/]+)/")
 
 
+def invoked_by_gga() -> bool:
+    """True si algún proceso ancestro es GGA (revisión pre-commit con `claude --print`)."""
+    pid = os.getppid()
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                argv = [a.decode(errors="ignore") for a in fh.read().split(b"\0") if a]
+            with open(f"/proc/{pid}/stat") as fh:
+                pid_next = int(fh.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if any(os.path.basename(a) == "gga" for a in argv[:2]):
+            return True
+        pid = pid_next
+    return False
+
+
 def git(*args: str) -> str:
     try:
         r = subprocess.run(["git", "-C", PROJECT, *args], capture_output=True, text=True, timeout=10)
@@ -51,7 +68,7 @@ def main() -> None:
         data = json.load(sys.stdin)
     except Exception:
         data = {}
-    if data.get("stop_hook_active"):
+    if data.get("stop_hook_active") or invoked_by_gga():
         return
     branch = git("branch", "--show-current").strip()
     if branch in {"main", "master", "develop", ""}:

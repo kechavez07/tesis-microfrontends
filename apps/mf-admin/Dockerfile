@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS deps
 WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
 COPY package*.json ./
 RUN npm ci
 
@@ -15,7 +16,7 @@ RUN npm run build          # next.config: output: 'standalone', basePath: '/admi
 
 FROM node:22-slim AS runtime
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
+ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
