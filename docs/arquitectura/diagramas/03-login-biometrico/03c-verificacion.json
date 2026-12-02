@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Login biométrico 03c — Verificación facial y emisión de sesión (pasos 19–28)",
+    "output": "diagramas/03-login-biometrico/03c-verificacion.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Llamada"
+        },
+        "security": {
+          "label": "Token interno o aserción firmada"
+        },
+        "emphasis": {
+          "label": "★ Emisión de cookie destacada (paso 26)"
+        },
+        "return": {
+          "label": "Respuesta"
+        },
+        "dashed": {
+          "label": "Rama alternativa (alt de la tabla)"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "mf-sso",
+      "type": "frontend",
+      "label": "mf-sso (shell)",
+      "sublabel": "React"
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy/Nginx *"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS"
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis *"
+    },
+    {
+      "id": "auth-svc",
+      "type": "backend",
+      "label": "auth-svc",
+      "sublabel": "FastAPI"
+    },
+    {
+      "id": "bio-svc",
+      "type": "backend",
+      "label": "bio-svc",
+      "sublabel": "FastAPI + ArcFace"
+    },
+    {
+      "id": "auth-db",
+      "type": "database",
+      "label": "auth-db",
+      "sublabel": "PostgreSQL *"
+    },
+    {
+      "id": "bio-db",
+      "type": "database",
+      "label": "bio-db",
+      "sublabel": "PostgreSQL *"
+    }
+  ],
+  "segments": [
+    {
+      "from": 146,
+      "to": 674,
+      "label": "[nonce válido] · análisis en bio-svc"
+    },
+    {
+      "from": 682,
+      "to": 855,
+      "label": "alt [PAD fallido o gesto no coincide]"
+    },
+    {
+      "from": 863,
+      "to": 944,
+      "label": "alt [rostro no coincide]"
+    },
+    {
+      "from": 952,
+      "to": 1033,
+      "label": "alt [5 fallos consecutivos]"
+    },
+    {
+      "from": 1041,
+      "to": 1168,
+      "label": "alt [50 fallos acumulados]"
+    },
+    {
+      "from": 1176,
+      "to": 1588,
+      "label": "[éxito: PAD, reto y match correctos] · sesión"
+    },
+    {
+      "from": 1596,
+      "to": 1727,
+      "label": "★ Paso 26 · primera credencial con acceso a datos"
+    },
+    {
+      "from": 1735,
+      "to": 1965,
+      "label": "Arranque del shell"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "bio-db",
+      "to": "bio-svc",
+      "y": 172,
+      "label": "↩ nonce válido y consumido (18)",
+      "variant": "return",
+      "note": "19 · bio-svc (interno): control de calidad (un solo rostro, pose, iluminación, resolución) → PAD pasivo Silent-Face por fotograma → verificación del gesto activo a través de la secuencia → selección del mejor fotograma → embedding ArcFace (512-D)"
+    },
+    {
+      "id": "m02",
+      "from": "bio-svc",
+      "to": "bio-db",
+      "y": 381,
+      "label": "20 · leer plantilla cifrada"
+    },
+    {
+      "id": "m03",
+      "from": "bio-db",
+      "to": "bio-svc",
+      "y": 411,
+      "label": "↩ plantilla cifrada",
+      "variant": "return",
+      "note": "20 · descifrado AES-256-GCM en memoria con la clave del Docker secret (key_id, AAD = usuario_id‖version_modelo) · 21 · bio-svc (interno): similitud coseno contra umbral τ calibrado en S3 [pendiente D9]; descarta fotogramas y embedding de la memoria"
+    },
+    {
+      "id": "m04",
+      "from": "bio-svc",
+      "to": "auth-svc",
+      "y": 631,
+      "label": "22 · {pad_ok, reto_ok, match, puntaje}",
+      "variant": "return",
+      "note": "nunca el embedding ni imágenes"
+    },
+    {
+      "id": "m05",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 708,
+      "label": "alt · intento FALLO_PAD",
+      "variant": "dashed"
+    },
+    {
+      "id": "m06",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 738,
+      "label": "alt · «verificación no superada»",
+      "variant": "dashed",
+      "note": "respuesta genérica; no se revela qué control falló"
+    },
+    {
+      "id": "m07",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 807,
+      "label": "alt · «verificación no superada»",
+      "variant": "dashed"
+    },
+    {
+      "id": "m08",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 837,
+      "label": "alt · «verificación no superada»",
+      "variant": "dashed"
+    },
+    {
+      "id": "m09",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 889,
+      "label": "alt · intento FALLO_MATCH",
+      "variant": "dashed",
+      "note": "incrementa fallos_consecutivos y fallos_acumulados"
+    },
+    {
+      "id": "m10",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 978,
+      "label": "alt · bloqueado_hasta = ahora + 30 s",
+      "variant": "dashed",
+      "note": "nueva solicitud de reto rechazada hasta entonces (paso 12, 03b)"
+    },
+    {
+      "id": "m11",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 1067,
+      "label": "alt · biometria_deshabilitada = true",
+      "variant": "dashed",
+      "note": "notificación SMTP (SMTP no es participante de la sección 3); el siguiente login exige TOTP y reenrolamiento asistido por administrador"
+    },
+    {
+      "id": "m12",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 1202,
+      "label": "23 · registrar intento FACE",
+      "note": "reinicia contadores consecutivos; registra auditoría"
+    },
+    {
+      "id": "m13",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 1271,
+      "label": "24 · aserción JWT ES256",
+      "variant": "security",
+      "note": "typ=auth-assertion+jwt, aud=bff, vida ≤ 60 s, jti de un solo uso, amr = pwd + (face | otp)"
+    },
+    {
+      "id": "m13b",
+      "from": "bff",
+      "to": "session-store",
+      "y": 1375,
+      "label": "24 · SET jti:<jti> 1 NX EX <exp − ahora>",
+      "note": "el bff verifica la aserción con auth_assertion_public_key y consume el jti antes de crear la sesión"
+    },
+    {
+      "id": "m14",
+      "from": "bff",
+      "to": "session-store",
+      "y": 1490,
+      "label": "25 · eliminar presesión, crear sesión",
+      "note": "identificador regenerado (prevención de fijación de sesión), estado=ACTIVA, roles, csrf_secret, TTL inactividad 15 min, absoluto 8 h"
+    },
+    {
+      "id": "m15",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1631,
+      "label": "26 · Set-Cookie: __Host-sid",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m16",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 1661,
+      "label": "26 · Set-Cookie: __Host-sid",
+      "variant": "emphasis",
+      "note": "HttpOnly, Secure, SameSite=Strict, Path=/ · Set-Cookie: __Host-presid=; Max-Age=0"
+    },
+    {
+      "id": "m17",
+      "from": "mf-sso",
+      "to": "edge-proxy",
+      "y": 1761,
+      "label": "27 · GET /bff/session",
+      "note": "emitido por el shell"
+    },
+    {
+      "id": "m18",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 1816,
+      "label": "27 · reenvía + X-Request-Id"
+    },
+    {
+      "id": "m19",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1846,
+      "label": "27 · {perfil, roles, csrfToken}",
+      "variant": "return"
+    },
+    {
+      "id": "m20",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 1876,
+      "label": "27 · {perfil, roles, csrfToken}",
+      "variant": "return",
+      "note": "guardado solo en memoria · 28 · shell (interno): carga los MFE permitidos por rol y publica session:started por BroadcastChannel"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "★ Paso 26: sesión solo tras ambos factores",
+      "items": [
+        "Hasta el paso 26 el navegador no posee ninguna credencial con acceso a datos",
+        "Paso 25 regenera el identificador de sesión (anti fijación) antes de emitir __Host-sid"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Paso 24 — aserción auth-svc → bff (ADR-0012)",
+      "items": [
+        "El bff valida, en orden y con fallo cerrado: firma ES256 con auth_assertion_public_key, typ=auth-assertion+jwt, iss=auth-svc, aud=bff, exp − iat ≤ 60 s, amr con los dos factores",
+        "Después consume el jti con SET NX EX: si ya existía, la aserción se rechaza como repetición",
+        "Un amr con un solo factor → error genérico (R14), sin sesión",
+        "La aserción nunca llega al navegador (D1)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "El embedding nunca sale de bio-svc",
+      "items": [
+        "Pasos 19 y 21 son internos de bio-svc: el schema no admite auto-mensajes, se muestran como notas sobre las respuestas de bio-db",
+        "Paso 22 devuelve solo {pad_ok, reto_ok, match, puntaje}",
+        "Umbral τ y resultado de PAD pendientes del spike S3 (D9)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "* Tecnología propuesta",
+      "items": [
+        "Caddy/Nginx, Redis, PostgreSQL y React + Vite del shell están marcados como propuesta en la sección 0",
+        "Navegador ↔ bff siempre pasa por edge-proxy (relaciones de la sección 2)",
+        "mf-sso se ejecuta dentro del shell; los pasos 27–28 los emite el shell desde esa misma columna"
+      ]
+    }
+  ]
+}

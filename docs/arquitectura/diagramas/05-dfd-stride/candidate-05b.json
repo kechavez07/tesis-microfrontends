@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "DFD STRIDE — 05b Negocio, auditoría y externos (F14–F17)",
+    "output": "diagramas/05-dfd-stride/05b-negocio-auditoria.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "Activos A1–A9"
+        },
+        "default": {
+          "label": "Sin A1–A9"
+        },
+        "database": {
+          "label": "Almacén"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Enclave biométrico"
+    },
+    {
+      "label": "Aplicación"
+    },
+    {
+      "label": "Externos"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "p5",
+      "type": "backend",
+      "label": "P5 bio-svc",
+      "sublabel": "FastAPI",
+      "stage": 0,
+      "row": 2
+    },
+    {
+      "id": "p4",
+      "type": "backend",
+      "label": "P4 auth-svc",
+      "sublabel": "FastAPI",
+      "stage": 1,
+      "row": 0
+    },
+    {
+      "id": "p3",
+      "type": "backend",
+      "label": "P3 bff",
+      "sublabel": "enrutador GraphQL",
+      "stage": 1,
+      "row": 1
+    },
+    {
+      "id": "d5",
+      "type": "database",
+      "label": "D5 Auditoría",
+      "sublabel": "registro",
+      "stage": 1,
+      "row": 2
+    },
+    {
+      "id": "p6",
+      "type": "backend",
+      "label": "P6 Servicios",
+      "sublabel": "GraphQL de dominio",
+      "stage": 1,
+      "row": 3
+    },
+    {
+      "id": "d4",
+      "type": "database",
+      "label": "D4 Bases dominio",
+      "sublabel": "PostgreSQL",
+      "tag": "datos · TB4",
+      "stage": 1,
+      "row": 4
+    },
+    {
+      "id": "e2",
+      "type": "external",
+      "label": "E2 Servidor SMTP",
+      "stage": 2,
+      "row": 0
+    }
+  ],
+  "flows": [
+    {
+      "id": "f14",
+      "from": "p3",
+      "to": "p6",
+      "label": "F14 · A6 + operación GraphQL",
+      "classification": "operación validada contra su SDL",
+      "variant": "security"
+    },
+    {
+      "id": "f15",
+      "from": "p6",
+      "to": "d4",
+      "label": "F15 ↔ datos de negocio",
+      "classification": "cruza TB4"
+    },
+    {
+      "id": "f16-p3",
+      "from": "p3",
+      "to": "d5",
+      "label": "F16 · eventos",
+      "classification": "correlation_id, sin A1–A9"
+    },
+    {
+      "id": "f16-p4",
+      "from": "p4",
+      "to": "d5",
+      "label": "F16 · eventos",
+      "classification": "correlation_id, sin A1–A9"
+    },
+    {
+      "id": "f16-p5",
+      "from": "p5",
+      "to": "d5",
+      "label": "F16 · eventos",
+      "classification": "correlation_id, sin A1–A9"
+    },
+    {
+      "id": "f16-p6",
+      "from": "p6",
+      "to": "d5",
+      "label": "F16 · eventos",
+      "classification": "correlation_id, sin A1–A9"
+    },
+    {
+      "id": "f17",
+      "from": "p4",
+      "to": "e2",
+      "label": "F17 · notificaciones",
+      "classification": "sin sensibles · TB5"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Límites de confianza (cómo leerlos)",
+      "items": [
+        "TB3 Aplicación ↔ Enclave biométrico: entre las columnas Enclave y Aplicación",
+        "TB4 Aplicación ↔ Datos: franja inferior de Aplicación, D4 etiquetada «datos · TB4» (F15)",
+        "TB5 Sistema ↔ Externos: entre Aplicación y Externos (F17)",
+        "TB1 y TB2 no intervienen en F14–F17 (ver 05a)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Elementos (detalle de nodos)",
+      "items": [
+        "P3 bff: sesión, CSRF, emisor de tokens, enrutador GraphQL",
+        "P4 auth-svc: FastAPI · P5 bio-svc: FastAPI + DeepFace (ArcFace) + Silent-Face",
+        "P6 Servicios GraphQL de dominio: admin-svc, academico-svc, biblioteca-svc",
+        "D4 Bases de dominio: admin-db, academico-db, biblioteca-db (PostgreSQL, propuesta)",
+        "D5 Registro de auditoría · E2 Servidor SMTP: entidad externa"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Flujos F14–F17 (activo · límite)",
+      "items": [
+        "F14 P3 → P6: A6 (aud del servicio), operación validada contra su SDL · —",
+        "F15 P6 ↔ D4: datos de negocio · TB4",
+        "F16 P3, P4, P5, P6 → D5: eventos con correlation_id, sin A1–A9 · —",
+        "F17 P4 → E2: notificaciones sin datos sensibles · TB5 Interno → Externo"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · A6 / P6",
+      "items": [
+        "Amenazas: S reutilización lateral de token; E escalamiento por rol",
+        "Controles: aud por servicio, vida ≤ 5 min, validación estricta de claims, autorización por rol y propiedad"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Viene de 05a",
+      "items": [
+        "F1–F13, F18, activos A1–A9 y STRIDE de F2 / P1, P3, F5–F7, P5 / D3, P4 y D6 están en 05a"
+      ]
+    }
+  ]
+}

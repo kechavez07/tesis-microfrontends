@@ -1,0 +1,812 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Modelo de datos — auth-db y bio-db",
+    "output": "diagramas/06-modelo-datos/06-modelo-datos.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "identidad",
+        "label": "Identidad y credenciales",
+        "focus": [
+          "usuario",
+          "credencial_password",
+          "factor_totp",
+          "estado_bloqueo"
+        ],
+        "note": "usuario es el centro de auth-db: contraseña 1:1, TOTP 1:0..1 y contadores de bloqueo 1:1."
+      },
+      {
+        "id": "autorizacion",
+        "label": "Roles y permisos",
+        "focus": [
+          "usuario",
+          "usuario_rol",
+          "rol",
+          "rol_permiso",
+          "permiso"
+        ],
+        "note": "Dos relaciones N:M resueltas con tablas puente de PK compuesta."
+      },
+      {
+        "id": "registro",
+        "label": "Sesión, intentos y consentimiento",
+        "focus": [
+          "usuario",
+          "sesion",
+          "intento_autenticacion",
+          "consentimiento_biometrico",
+          "auditoria"
+        ],
+        "note": "Intentos y consentimiento son entidades propias; auditoria es solo inserción."
+      },
+      {
+        "id": "frontera",
+        "label": "Frontera con bio-db",
+        "focus": [
+          "usuario",
+          "plantilla_biometrica",
+          "reto_liveness",
+          "clave_cifrado"
+        ],
+        "note": "Las líneas discontinuas son referencias lógicas por usuario_ref, no claves foráneas físicas."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 64
+  },
+  "entities": [
+    {
+      "id": "permiso",
+      "label": "permiso",
+      "tag": "auth-db · autorización",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INT",
+          "key": "pk"
+        },
+        {
+          "name": "codigo",
+          "type": "VARCHAR · ejemplo en tarjeta",
+          "key": "uk"
+        }
+      ],
+      "width": 280
+    },
+    {
+      "id": "rol",
+      "label": "rol",
+      "tag": "auth-db · autorización",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "SMALLINT",
+          "key": "pk"
+        },
+        {
+          "name": "codigo",
+          "type": "ENUM(…) · valores en tarjeta",
+          "key": "uk"
+        },
+        {
+          "name": "descripcion",
+          "type": "TEXT"
+        }
+      ],
+      "width": 280
+    },
+    {
+      "id": "auditoria",
+      "label": "auditoria",
+      "tag": "auth-db · consentimiento y auditoría",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "key": "pk"
+        },
+        {
+          "name": "correlation_id",
+          "type": "UUID"
+        },
+        {
+          "name": "actor_id",
+          "type": "UUID NULL"
+        },
+        {
+          "name": "accion",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "recurso",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "resultado",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "servicio",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "creado_en",
+          "type": "TIMESTAMPTZ"
+        }
+      ]
+    },
+    {
+      "id": "rol_permiso",
+      "label": "rol_permiso",
+      "tag": "auth-db · autorización",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "rol_id",
+          "type": "SMALLINT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "rol.id"
+        },
+        {
+          "name": "permiso_id",
+          "type": "INT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "permiso.id"
+        }
+      ]
+    },
+    {
+      "id": "usuario_rol",
+      "label": "usuario_rol",
+      "tag": "auth-db · autorización",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "usuario.id"
+        },
+        {
+          "name": "rol_id",
+          "type": "SMALLINT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "rol.id"
+        },
+        {
+          "name": "asignado_por",
+          "type": "UUID"
+        },
+        {
+          "name": "asignado_en",
+          "type": "TIMESTAMPTZ"
+        }
+      ]
+    },
+    {
+      "id": "consentimiento_biometrico",
+      "label": "consentimiento_biometrico",
+      "tag": "auth-db · consentimiento y auditoría",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": "fk",
+          "references": "usuario.id"
+        },
+        {
+          "name": "version_texto",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "finalidad",
+          "type": "TEXT"
+        },
+        {
+          "name": "otorgado_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "revocado_en",
+          "type": "TIMESTAMPTZ NULL"
+        },
+        {
+          "name": "ip",
+          "type": "INET"
+        },
+        {
+          "name": "evidencia_hash",
+          "type": "CHAR(64)"
+        }
+      ]
+    },
+    {
+      "id": "credencial_password",
+      "label": "credencial_password",
+      "tag": "auth-db · identidad",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "usuario.id"
+        },
+        {
+          "name": "hash",
+          "type": "TEXT · Argon2id"
+        },
+        {
+          "name": "cambiado_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "debe_cambiar",
+          "type": "BOOLEAN"
+        }
+      ]
+    },
+    {
+      "id": "usuario",
+      "label": "usuario",
+      "tag": "auth-db · identidad",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "email",
+          "type": "CITEXT",
+          "key": "uk"
+        },
+        {
+          "name": "nombre_completo",
+          "type": "VARCHAR(150)"
+        },
+        {
+          "name": "estado",
+          "type": "ENUM(ACTIVO, SUSPENDIDO, BLOQUEADO)"
+        },
+        {
+          "name": "creado_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "actualizado_en",
+          "type": "TIMESTAMPTZ"
+        }
+      ],
+      "width": 325
+    },
+    {
+      "id": "estado_bloqueo",
+      "label": "estado_bloqueo",
+      "tag": "auth-db · identidad",
+      "row": 2,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "usuario.id"
+        },
+        {
+          "name": "fallos_password",
+          "type": "INT"
+        },
+        {
+          "name": "fallos_rostro_consecutivos",
+          "type": "INT"
+        },
+        {
+          "name": "fallos_rostro_acumulados",
+          "type": "INT"
+        },
+        {
+          "name": "bloqueado_hasta",
+          "type": "TIMESTAMPTZ NULL"
+        },
+        {
+          "name": "biometria_deshabilitada",
+          "type": "BOOLEAN"
+        }
+      ],
+      "width": 285
+    },
+    {
+      "id": "factor_totp",
+      "label": "factor_totp",
+      "tag": "auth-db · factores y sesión",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": [
+            "fk",
+            "uk"
+          ],
+          "references": "usuario.id"
+        },
+        {
+          "name": "secreto_cifrado",
+          "type": "BYTEA"
+        },
+        {
+          "name": "key_id",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "activado_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "ultimo_paso_usado",
+          "type": "BIGINT"
+        }
+      ]
+    },
+    {
+      "id": "sesion",
+      "label": "sesion",
+      "tag": "auth-db · factores y sesión",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_id",
+          "type": "UUID",
+          "key": "fk",
+          "references": "usuario.id"
+        },
+        {
+          "name": "sid_hash",
+          "type": "CHAR(64)"
+        },
+        {
+          "name": "estado",
+          "type": "ENUM(…) · valores en tarjeta"
+        },
+        {
+          "name": "amr",
+          "type": "TEXT[]"
+        },
+        {
+          "name": "ip",
+          "type": "INET"
+        },
+        {
+          "name": "user_agent_hash",
+          "type": "CHAR(64)"
+        },
+        {
+          "name": "creada_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "ultima_actividad",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "expira_absoluta",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "revocada_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "motivo_revocacion",
+          "type": "VARCHAR"
+        }
+      ],
+      "width": 280
+    },
+    {
+      "id": "intento_autenticacion",
+      "label": "intento_autenticacion",
+      "tag": "auth-db · factores y sesión",
+      "row": 2,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "BIGSERIAL",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_id",
+          "type": "UUID NULL",
+          "key": "fk",
+          "references": "usuario.id"
+        },
+        {
+          "name": "factor",
+          "type": "ENUM(PASSWORD, FACE, TOTP)"
+        },
+        {
+          "name": "resultado",
+          "type": "ENUM(…) · valores en tarjeta"
+        },
+        {
+          "name": "puntaje_match",
+          "type": "NUMERIC(5,4) NULL"
+        },
+        {
+          "name": "ip",
+          "type": "INET"
+        },
+        {
+          "name": "correlation_id",
+          "type": "UUID"
+        },
+        {
+          "name": "creado_en",
+          "type": "TIMESTAMPTZ"
+        }
+      ],
+      "width": 300
+    },
+    {
+      "id": "reto_liveness",
+      "label": "reto_liveness",
+      "tag": "bio-db (dueño: bio-svc)",
+      "row": 0,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_ref",
+          "type": "UUID · ref. lógica"
+        },
+        {
+          "name": "presesion_ref",
+          "type": "UUID"
+        },
+        {
+          "name": "nonce_hash",
+          "type": "CHAR(64)",
+          "key": "uk"
+        },
+        {
+          "name": "gesto",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "emitido_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "expira_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "consumido_en",
+          "type": "TIMESTAMPTZ NULL"
+        },
+        {
+          "name": "resultado",
+          "type": "VARCHAR NULL"
+        }
+      ],
+      "width": 250
+    },
+    {
+      "id": "plantilla_biometrica",
+      "label": "plantilla_biometrica",
+      "tag": "bio-db (dueño: bio-svc)",
+      "row": 1,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "key": "pk"
+        },
+        {
+          "name": "usuario_ref",
+          "type": "UUID · ref. lógica"
+        },
+        {
+          "name": "embedding_cifrado",
+          "type": "BYTEA · incluye tag GCM"
+        },
+        {
+          "name": "iv",
+          "type": "BYTEA(12)"
+        },
+        {
+          "name": "key_id",
+          "type": "VARCHAR",
+          "key": "fk",
+          "references": "clave_cifrado.key_id"
+        },
+        {
+          "name": "modelo",
+          "type": "VARCHAR · ArcFace"
+        },
+        {
+          "name": "version_modelo",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "dimension",
+          "type": "SMALLINT · 512"
+        },
+        {
+          "name": "calidad",
+          "type": "NUMERIC"
+        },
+        {
+          "name": "estado",
+          "type": "ENUM(ACTIVA, REVOCADA)"
+        },
+        {
+          "name": "creada_en",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "revocada_en",
+          "type": "TIMESTAMPTZ"
+        }
+      ],
+      "width": 320
+    },
+    {
+      "id": "clave_cifrado",
+      "label": "clave_cifrado",
+      "tag": "bio-db (dueño: bio-svc)",
+      "row": 2,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "key_id",
+          "type": "VARCHAR",
+          "key": "pk"
+        },
+        {
+          "name": "algoritmo",
+          "type": "sin tipo · AES-256-GCM"
+        },
+        {
+          "name": "estado",
+          "type": "ENUM(ACTIVA, SOLO_DESCIFRADO, RETIRADA)"
+        },
+        {
+          "name": "creada_en",
+          "type": "sin tipo"
+        },
+        {
+          "name": "retirada_en",
+          "type": "sin tipo"
+        }
+      ],
+      "width": 350
+    }
+  ],
+  "relationships": [
+    {
+      "id": "usuario_credencial",
+      "from": "usuario",
+      "to": "credencial_password",
+      "fromCardinality": "one",
+      "toCardinality": "one"
+    },
+    {
+      "id": "usuario_totp",
+      "from": "usuario",
+      "to": "factor_totp",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "toOptional": true
+    },
+    {
+      "id": "usuario_usuario_rol",
+      "from": "usuario",
+      "to": "usuario_rol",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "label": "usuario N:M rol"
+    },
+    {
+      "id": "rol_usuario_rol",
+      "from": "rol",
+      "to": "usuario_rol",
+      "fromCardinality": "one",
+      "toCardinality": "many"
+    },
+    {
+      "id": "rol_rol_permiso",
+      "from": "rol",
+      "to": "rol_permiso",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "label": "rol N:M permiso"
+    },
+    {
+      "id": "permiso_rol_permiso",
+      "from": "permiso",
+      "to": "rol_permiso",
+      "fromCardinality": "one",
+      "toCardinality": "many"
+    },
+    {
+      "id": "usuario_sesion",
+      "from": "usuario",
+      "to": "sesion",
+      "fromCardinality": "one",
+      "toCardinality": "many"
+    },
+    {
+      "id": "usuario_intento",
+      "from": "usuario",
+      "to": "intento_autenticacion",
+      "fromCardinality": "one",
+      "fromOptional": true,
+      "toCardinality": "many"
+    },
+    {
+      "id": "usuario_bloqueo",
+      "from": "usuario",
+      "to": "estado_bloqueo",
+      "fromCardinality": "one",
+      "toCardinality": "one"
+    },
+    {
+      "id": "usuario_consentimiento",
+      "from": "usuario",
+      "to": "consentimiento_biometrico",
+      "fromCardinality": "one",
+      "toCardinality": "many"
+    },
+    {
+      "id": "usuario_plantilla_logica",
+      "from": "usuario",
+      "to": "plantilla_biometrica",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "toOptional": true,
+      "identifying": false,
+      "label": "ref. lógica · 1:0..1 activa"
+    },
+    {
+      "id": "usuario_reto_logica",
+      "from": "usuario",
+      "to": "reto_liveness",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "identifying": false,
+      "label": "ref. lógica · 1:N"
+    },
+    {
+      "id": "plantilla_clave",
+      "from": "plantilla_biometrica",
+      "to": "clave_cifrado",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Referencias lógicas entre bases (línea discontinua)",
+      "items": [
+        "plantilla_biometrica.usuario_ref → usuario.id: 1—0..1 plantilla activa.",
+        "reto_liveness.usuario_ref → usuario.id: 1—N.",
+        "Identificador compartido entre auth-db y bio-db, sin clave foránea física ni joins entre bases.",
+        "Las líneas continuas son claves foráneas físicas dentro de una misma base."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Valores ENUM y ejemplos de columnas",
+      "items": [
+        "rol.codigo: ENUM(ESTUDIANTE, DOCENTE, ADMIN, BIBLIOTECARIO).",
+        "sesion.estado: ENUM(PENDIENTE_ROSTRO, PENDIENTE_TOTP, ACTIVA, EXPIRADA, REVOCADA).",
+        "intento_autenticacion.resultado: ENUM(OK, FALLO_CREDENCIAL, FALLO_MATCH, FALLO_PAD, NONCE_INVALIDO, BLOQUEADO).",
+        "permiso.codigo: VARCHAR, p. ej. biblioteca:prestamo:crear.",
+        "clave_cifrado: algoritmo (AES-256-GCM), creada_en y retirada_en no tienen tipo SQL en la especificación."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "session-store (Redis, dueño: bff) — no relacional",
+      "items": [
+        "sess:{sid_hash} → {usuario_id, roles, estado, amr, csrf_secret, creada_en, expira_absoluta} · TTL inactividad 900 s deslizante, tope absoluto 8 h.",
+        "presess:{presid_hash} → {usuario_ref, siguiente_factor, creada_en} · TTL 300 s.",
+        "user_sessions:{usuario_id} → conjunto de sid_hash · para revocación masiva (cambio de contraseña, acción de admin).",
+        "jti:<jti> → 1 · TTL = exp − ahora · jti de la aserción de auth-svc, consumido con SET NX antes de crear la sesión (ADR-0012).",
+        "El estado autoritativo de la sesión en tiempo real vive aquí; la tabla sesion es su registro de auditoría."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "clave_firma (metadatos de firma, dueño: bff)",
+      "items": [
+        "kid · alg (ES256) · jwk_publica JSONB · estado ENUM(PUBLICADA, FIRMANDO, RETIRADA) · activada_en · retirada_en.",
+        "La clave privada vive en Docker secret."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Restricciones e índices",
+      "items": [
+        "credencial_password.hash: Argon2id, parámetros embebidos.",
+        "sesion: índice (usuario_id, estado). intento_autenticacion: índice (usuario_id, creado_en); usuario_id nullable para intentos sobre cuentas inexistentes.",
+        "factor_totp: usuario_id UNIQUE; ultimo_paso_usado evita replay.",
+        "plantilla_biometrica: índice parcial UNIQUE (usuario_ref) WHERE estado='ACTIVA'; tag GCM incluido en embedding_cifrado; AAD = usuario_ref‖version_modelo.",
+        "reto_liveness: consumo atómico UPDATE … WHERE consumido_en IS NULL AND expira_en > now().",
+        "clave_cifrado: solo metadatos; el material está en Docker secret. auditoria: solo inserción (append-only)."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Qué deja visible el modelo",
+      "items": [
+        "Dueños: auth-db → auth-svc; bio-db → bio-svc. Cada servicio es dueño exclusivo de su almacén.",
+        "Ninguna columna de imagen: solo embeddings cifrados AES-256-GCM.",
+        "Contadores (estado_bloqueo) e intentos (intento_autenticacion) son entidades propias.",
+        "Consentimiento versionado: 1:N con histórico de versiones."
+      ]
+    }
+  ]
+}

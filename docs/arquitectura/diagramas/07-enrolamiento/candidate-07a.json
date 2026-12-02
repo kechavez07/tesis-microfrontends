@@ -1,0 +1,105 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Enrolamiento biométrico — Pasos 1-7: acceso, consentimiento y captura",
+    "output": "diagramas/07-enrolamiento/07a-acceso-consentimiento-captura.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "usuario", "label": "Usuario" },
+    { "id": "mf-sso", "label": "mf-sso" },
+    { "id": "bff", "label": "bff" },
+    { "id": "auth-svc", "label": "auth-svc" },
+    { "id": "bio-svc", "label": "bio-svc" },
+    { "id": "admin", "label": "Administrador (solo excepciones)", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "ph-acceso", "label": "Autenticación previa", "fromCol": 0, "toCol": 1 },
+    { "id": "ph-consent", "label": "Consentimiento LOPDP + reto", "fromCol": 2, "toCol": 2, "variant": "security" },
+    { "id": "ph-captura", "label": "Captura, PAD y calidad", "fromCol": 3, "toCol": 5, "variant": "emphasis" }
+  ],
+  "groups": [
+    { "id": "g-pad", "label": "Pendiente S3 (D9): resultado PAD", "lane": "bio-svc", "fromCol": 3, "toCol": 3, "variant": "dashed" }
+  ],
+  "mainPath": ["s1", "s2", "s3", "d3", "s3reg", "s4", "s5", "s5bff", "s5auth", "s6", "d6", "s7", "d7", "next07b"],
+  "nodes": [
+    { "id": "s1", "lane": "usuario", "col": 0, "type": "external", "icon": "start", "label": "1 · Inicio", "sublabel": "creado por admin o importado", "tag": "pwd temporal · debe_cambiar" },
+    { "id": "s2", "lane": "usuario", "col": 1, "type": "security", "label": "2 · Autenticación previa", "sublabel": "contraseña + configura TOTP", "tag": "ACTIVA · amr pwd+otp" },
+    { "id": "tok", "lane": "admin", "col": 1, "type": "security", "label": "Token de enrolamiento", "sublabel": "un solo uso · vida 24 h" },
+    { "id": "s3", "lane": "mf-sso", "col": 1, "type": "frontend", "label": "3 · Consentimiento LOPDP", "sublabel": "texto versionado", "tag": "antes de toda captura" },
+    { "id": "d3", "lane": "mf-sso", "col": 2, "type": "security", "icon": "decision", "label": "¿Acepta?", "sublabel": "decisión del usuario" },
+    { "id": "fin3", "lane": "usuario", "col": 2, "type": "external", "icon": "stop", "label": "Fin sin biometría", "sublabel": "usa contraseña + TOTP" },
+    { "id": "s3reg", "lane": "auth-svc", "col": 2, "type": "database", "label": "3 · Registra consentimiento", "sublabel": "consentimiento_biometrico", "tag": "versión · IP · hash" },
+    { "id": "s4", "lane": "bio-svc", "col": 2, "type": "backend", "label": "4 · Genera reto", "sublabel": "bff → auth-svc → bio-svc", "tag": "nonce · 60 s (propuesta)" },
+    { "id": "s5", "lane": "mf-sso", "col": 3, "type": "frontend", "label": "5 · Captura", "sublabel": "N fotogramas siguiendo el gesto" },
+    { "id": "s5bff", "lane": "bff", "col": 3, "type": "backend", "label": "/bff/auth/face/enroll", "sublabel": "endpoint binario multipart" },
+    { "id": "s5auth", "lane": "auth-svc", "col": 3, "type": "backend", "label": "auth-svc reenvía", "sublabel": "único llamante de bio-svc" },
+    { "id": "s6", "lane": "bio-svc", "col": 3, "type": "security", "label": "6 · Reto y PAD", "sublabel": "consume nonce · PAD pasivo", "tag": "verifica el gesto" },
+    { "id": "d6", "lane": "auth-svc", "col": 4, "type": "security", "icon": "decision", "label": "¿Supera?", "sublabel": "No: registra intento" },
+    { "id": "fin6", "lane": "usuario", "col": 5, "type": "external", "icon": "stop", "label": "Fin con aviso", "sublabel": "3 intentos agotados" },
+    { "id": "s7", "lane": "bio-svc", "col": 4, "type": "backend", "label": "7 · Control de calidad", "sublabel": "1 rostro · pose · nitidez", "tag": "luz · distancia interocular" },
+    { "id": "d7", "lane": "bio-svc", "col": 5, "type": "security", "icon": "decision", "label": "¿Calidad suficiente?" },
+    { "id": "next07b", "lane": "auth-svc", "col": 5, "type": "external", "icon": "flag", "label": "Continúa en 07b", "sublabel": "paso 8 · extracción" }
+  ],
+  "edges": [
+    { "id": "e-s1-s2", "from": "s1", "to": "s2", "label": "inicia sesión", "variant": "default" },
+    { "id": "e-s2-s3", "from": "s2", "to": "s3", "label": "pwd + otp", "variant": "security" },
+    { "id": "e-tok-s3", "from": "tok", "to": "s3", "label": "o token de un solo uso", "variant": "security", "role": "branch" },
+    { "id": "e-s3-d3", "from": "s3", "to": "d3", "variant": "default" },
+    { "id": "e-d3-fin3", "from": "d3", "to": "fin3", "label": "No", "variant": "dashed", "role": "branch" },
+    { "id": "e-d3-s3reg", "from": "d3", "to": "s3reg", "label": "Sí", "variant": "emphasis" },
+    { "id": "e-s3reg-s4", "from": "s3reg", "to": "s4", "label": "solicita reto", "variant": "default" },
+    { "id": "e-s4-s5", "from": "s4", "to": "s5", "label": "reto + nonce", "variant": "default" },
+    { "id": "e-s5-bff", "from": "s5", "to": "s5bff", "label": "multipart", "variant": "emphasis" },
+    { "id": "e-bff-auth", "from": "s5bff", "to": "s5auth", "variant": "emphasis" },
+    { "id": "e-auth-s6", "from": "s5auth", "to": "s6", "variant": "emphasis" },
+    { "id": "e-s6-d6", "from": "s6", "to": "d6", "label": "resultado", "variant": "default" },
+    { "id": "e-d6-s5", "from": "d6", "to": "s5", "label": "No · reintento (máx. 3)", "variant": "dashed", "role": "return" },
+    { "id": "e-d6-fin6", "from": "d6", "to": "fin6", "label": "al agotar", "variant": "dashed", "role": "error" },
+    { "id": "e-d6-s7", "from": "d6", "to": "s7", "label": "Sí", "variant": "emphasis" },
+    { "id": "e-s7-d7", "from": "s7", "to": "d7", "variant": "default" },
+    { "id": "e-d7-s4", "from": "d7", "to": "s4", "label": "No · volver a 4 con guía", "variant": "dashed", "role": "return", "route": "bottom-channel" },
+    { "id": "e-d7-next", "from": "d7", "to": "next07b", "label": "Sí", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Paso 2 · Enrolamiento imposible sin autenticación previa",
+      "items": [
+        "Solo desde una sesión ACTIVA con amr que incluya pwd + otp",
+        "O con un token de enrolamiento de un solo uso emitido por el Administrador (vida 24 h)",
+        "TOTP queda configurado como factor de respaldo antes de enrolar"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Paso 3 · Texto de consentimiento LOPDP (versionado)",
+      "items": [
+        "Finalidad: autenticación · dato tratado: plantilla derivada, no imagen",
+        "Base legal: consentimiento explícito · plazo de conservación",
+        "Derecho de revocación y supresión · alternativa no biométrica disponible",
+        "Sí → auth-svc registra consentimiento_biometrico con versión, IP y hash de evidencia"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Decisiones 6 y 7",
+      "items": [
+        "6 · ¿Supera reto y PAD? No → registrar intento y reintento, máx. 3 por sesión de enrolamiento; al agotar, fin con aviso",
+        "7 · ¿Calidad suficiente? No → volver al paso 4 (nuevo reto) con guía al usuario",
+        "Calidad: un solo rostro, pose frontal dentro de tolerancia, nitidez, iluminación, distancia interocular mínima"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Propuestas y pendientes (trazo discontinuo / etiqueta)",
+      "items": [
+        "Vida del reto de liveness 60 s: tiempo propuesto en la sección 0",
+        "Resultado de PAD: pendiente go/no-go del spike S3 (D9)",
+        "Flujos de excepción (revocación, reenrolamiento, cambio de modelo): ver 07b"
+      ]
+    }
+  ]
+}

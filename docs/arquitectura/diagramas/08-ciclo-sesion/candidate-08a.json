@@ -1,0 +1,174 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Ciclo de vida de la sesión (a): autenticación de dos factores",
+    "output": "diagramas/08-ciclo-sesion/08a-autenticacion.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Estado de sesión inicial"
+        },
+        "active": {
+          "label": "Estado de sesión"
+        },
+        "waiting": {
+          "label": "Estado de sesión pendiente o en espera"
+        },
+        "neutral": {
+          "label": "Estado de sesión finalizada"
+        },
+        "failure": {
+          "label": "Estado de cuenta"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "anonimo",
+    "pendiente-totp",
+    "activa"
+  ],
+  "states": [
+    {
+      "id": "anonimo",
+      "type": "start",
+      "label": "ANÓNIMO",
+      "sublabel": "Credencial: ninguna",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "pendiente-rostro",
+      "type": "waiting",
+      "label": "PENDIENTE_ROSTRO",
+      "sublabel": "__Host-presid · presess:* (300 s)",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "pendiente-totp",
+      "type": "waiting",
+      "label": "PENDIENTE_TOTP",
+      "sublabel": "__Host-presid · presess:* (300 s)",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "activa",
+      "type": "active",
+      "label": "ACTIVA",
+      "sublabel": "__Host-sid · Redis sess:*",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "cuenta-bloqueada",
+      "type": "failure",
+      "label": "CUENTA_BLOQUEADA",
+      "sublabel": "Ninguno; requiere Administrador",
+      "tag": "estado de cuenta"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t01",
+      "from": "anonimo",
+      "to": "pendiente-rostro",
+      "label": "T1 · Contraseña válida"
+    },
+    {
+      "id": "t02",
+      "from": "anonimo",
+      "to": "pendiente-totp",
+      "label": "T2 · Contraseña válida"
+    },
+    {
+      "id": "t03",
+      "from": "anonimo",
+      "to": "anonimo",
+      "label": "T3 · Contraseña inválida"
+    },
+    {
+      "id": "t04",
+      "from": "pendiente-rostro",
+      "to": "activa",
+      "label": "T4 · Rostro verificado (nonce + PAD + gesto + match)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t05",
+      "from": "pendiente-totp",
+      "to": "activa",
+      "label": "T5 · TOTP válido y no reutilizado",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t09",
+      "from": "pendiente-rostro",
+      "to": "pendiente-totp",
+      "label": "T9 · Usuario elige alternativa"
+    },
+    {
+      "id": "t15a",
+      "from": "anonimo",
+      "to": "cuenta-bloqueada",
+      "label": "T15 · Administrador suspende o umbral de fallos_password",
+      "variant": "security"
+    },
+    {
+      "id": "t15b",
+      "from": "pendiente-rostro",
+      "to": "cuenta-bloqueada",
+      "label": "T15 · Administrador suspende o umbral de fallos_password",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Estados de sesión",
+      "items": [
+        "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
+        "PENDIENTE_ROSTRO — Credencial: __Host-presid · Acceso: solo /bff/auth/face/challenge y /bff/auth/face/verify · Almacén: Redis presess:* (300 s)",
+        "PENDIENTE_TOTP — Credencial: __Host-presid · Acceso: solo /bff/auth/totp · Almacén: Redis presess:* (300 s)",
+        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql/*, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Estados de cuenta",
+      "items": [
+        "CUENTA_BLOQUEADA — Credencial: — (estado de cuenta) · Acceso: ninguno; requiere Administrador · Almacén: usuario.estado",
+        "Cualquiera → CUENTA_BLOQUEADA: Administrador suspende o umbral de fallos_password"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Guardas / efectos (T1–T5, T9, T15)",
+      "items": [
+        "T1 ANÓNIMO → PENDIENTE_ROSTRO: biometría enrolada y no deshabilitada; crea presid",
+        "T2 ANÓNIMO → PENDIENTE_TOTP: sin plantilla, biometría deshabilitada o elección del usuario",
+        "T3 ANÓNIMO → ANÓNIMO: incrementa fallos_password; respuesta uniforme",
+        "T4 PENDIENTE_ROSTRO → ACTIVA: regenera identificador; amr=[pwd,face]; elimina presid",
+        "T5 PENDIENTE_TOTP → ACTIVA: regenera identificador; amr=[pwd,otp]",
+        "T9 PENDIENTE_ROSTRO → PENDIENTE_TOTP: mantiene presid",
+        "T15 Cualquiera → CUENTA_BLOQUEADA: revoca sesiones activas"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Qué debe verse",
+      "items": [
+        "No existe transición de ANÓNIMO a ACTIVA con un solo factor",
+        "Los estados pendientes tienen acceso restringido a sus endpoints"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Continúa en 08b y 08c",
+      "items": [
+        "08b: T6–T8, T10, T11 (fallos de rostro, BLOQUEO_TEMPORAL, BIOMETRÍA_DESHABILITADA, TTL de presesión)",
+        "08c: T12–T16 (ACTIVA, EXPIRADA, REVOCADA, CUENTA_BLOQUEADA)"
+      ]
+    }
+  ]
+}

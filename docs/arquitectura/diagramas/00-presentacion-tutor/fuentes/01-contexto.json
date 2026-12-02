@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contexto del sistema (C4 nivel 1)",
+    "output": "diagramas/01-contexto/01-contexto.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "estudiante", "type": "external", "icon": "person", "label": "Estudiante", "sublabel": "Rol: ESTUDIANTE", "pos": [40, 40], "size": [150, 60] },
+    { "id": "docente", "type": "external", "icon": "person", "label": "Docente", "sublabel": "Rol: DOCENTE", "pos": [40, 130], "size": [150, 60] },
+    { "id": "administrador", "type": "external", "icon": "person", "label": "Administrador", "sublabel": "Rol: ADMIN", "pos": [40, 220], "size": [150, 60] },
+    { "id": "bibliotecario", "type": "external", "icon": "person", "label": "Bibliotecario", "sublabel": "Rol: BIBLIOTECARIO", "pos": [40, 310], "size": [150, 60] },
+    { "id": "plataforma", "type": "backend", "label": "Plataforma Universitaria con SSO Biométrico", "sublabel": "Sistema en alcance · microfrontends", "tag": "Contraseña + rostro (alt. TOTP)", "pos": [710, 40], "size": [300, 330] },
+    { "id": "smtp", "type": "external", "label": "Servidor SMTP institucional", "sublabel": "Notificaciones de seguridad", "pos": [1420, 80], "size": [200, 64] },
+    { "id": "aws-liveness", "type": "cloud", "label": "AWS Rekognition Face Liveness", "sublabel": "Condicional · solo plan B", "tag": "Condicional", "pos": [1420, 250], "size": [200, 80] },
+    { "id": "usuario", "type": "external", "icon": "person", "label": "Usuario", "sublabel": "Cualquiera de los 4 roles", "pos": [40, 470], "size": [150, 60] },
+    { "id": "totp", "type": "external", "label": "Aplicación autenticadora TOTP", "sublabel": "Códigos RFC 6238", "pos": [550, 470], "size": [200, 60] },
+    { "id": "navegador", "type": "frontend", "label": "Navegador con cámara web", "sublabel": "HTTPS · getUserMedia", "pos": [790, 470], "size": [190, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Dispositivo del usuario", "wraps": ["totp", "navegador"] }
+  ],
+  "connections": [
+    { "id": "estudiante-plataforma", "from": "estudiante", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "docente-plataforma", "from": "docente", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "administrador-plataforma", "from": "administrador", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "bibliotecario-plataforma", "from": "bibliotecario", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "usuario-totp", "from": "usuario", "to": "totp", "label": "Lee el código de 6 dígitos cuando no usa biometría · Fuera de banda" },
+    { "id": "plataforma-smtp", "from": "plataforma", "to": "smtp", "label": "Notificaciones de eventos de seguridad · SMTP con STARTTLS, autenticado", "variant": "security" },
+    { "id": "plataforma-aws", "from": "plataforma", "to": "aws-liveness", "label": "Sesión de liveness (solo plan B) · HTTPS, credenciales IAM de mínimo privilegio", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Sistema en alcance", "items": [
+      "Aplicación web compuesta por microfrontends",
+      "Autenticación única de dos factores: contraseña + rostro, alternativa TOTP",
+      "Acceso por rol a administración, gestión académica y biblioteca"
+    ] },
+    { "dot": "cyan", "title": "Personas", "items": [
+      "Estudiante: consulta información académica, reserva y presta material bibliográfico",
+      "Docente: gestiona cursos, calificaciones y consulta biblioteca",
+      "Administrador: usuarios, roles, estado de cuentas, revocación de sesiones y reenrolamiento biométrico",
+      "Bibliotecario: catálogo, préstamos, devoluciones y reservas"
+    ] },
+    { "dot": "violet", "title": "Dispositivo del usuario", "items": [
+      "Navegador: contexto seguro (HTTPS) con WebRTC getUserMedia; ejecuta los microfrontends",
+      "App TOTP: factor alternativo no biométrico, sin conexión de red con la plataforma; relación indirecta a través del usuario"
+    ] },
+    { "dot": "slate", "title": "Servidor SMTP institucional", "items": [
+      "Bloqueo de cuenta, desactivación de biometría, cambio de contraseña, revocación de consentimiento"
+    ] },
+    { "dot": "amber", "title": "Condicional — plan B (línea discontinua)", "items": [
+      "AWS Face Liveness solo existe si el go/no-go de S3 resulta negativo",
+      "Solo detección de vida; comparación facial y plantillas permanecen locales",
+      "Transferencia internacional de dato biométrico: requiere consentimiento específico LOPDP"
+    ] }
+  ]
+}

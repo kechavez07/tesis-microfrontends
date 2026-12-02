@@ -1,0 +1,676 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Despliegue 10b — Secretos, volúmenes y endurecimiento",
+    "output": "diagramas/10-despliegue/10b-secretos-volumenes.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "Docker secret, certificado o proxy"
+        },
+        "cloud": {
+          "label": "Volumen con nombre"
+        },
+        "messagebus": {
+          "label": "Recolector de logs"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "logs",
+      "type": "messagebus",
+      "label": "Recolector de logs",
+      "sublabel": "stdout → driver de logs",
+      "pos": [
+        30,
+        40
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "tls-certs",
+      "type": "security",
+      "label": "certificados TLS",
+      "sublabel": "montados en edge-proxy",
+      "pos": [
+        230,
+        40
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy/Nginx (propuesta)",
+      "pos": [
+        770,
+        40
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "s-jwt",
+      "type": "security",
+      "label": "jwt_signing_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        140
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-redis",
+      "type": "security",
+      "label": "redis_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        216
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-totp",
+      "type": "security",
+      "label": "totp_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        444
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-auth-db",
+      "type": "security",
+      "label": "auth_db_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        520
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-smtp",
+      "type": "security",
+      "label": "smtp_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        596
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-template",
+      "type": "security",
+      "label": "template_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        748
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-bio-db",
+      "type": "security",
+      "label": "bio_db_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        824
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-admin-db",
+      "type": "security",
+      "label": "admin_db_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        976
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-academico-db",
+      "type": "security",
+      "label": "academico_db_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        1052
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-biblioteca-db",
+      "type": "security",
+      "label": "biblioteca_db_password",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        1128
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-assert-pub",
+      "type": "security",
+      "label": "auth_assertion_public_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        292
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-assert-sign",
+      "type": "security",
+      "label": "auth_assertion_signing_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        672
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "s-jwt-pub",
+      "type": "security",
+      "label": "jwt_public_key",
+      "sublabel": "Docker secret",
+      "pos": [
+        520,
+        900
+      ],
+      "size": [
+        170,
+        52
+      ]
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS · enrutador GraphQL por módulo",
+      "pos": [
+        770,
+        140
+      ],
+      "size": [
+        160,
+        204
+      ]
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis (propuesta)",
+      "pos": [
+        770,
+        368
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "auth-svc",
+      "type": "backend",
+      "label": "auth-svc",
+      "sublabel": "FastAPI",
+      "pos": [
+        770,
+        444
+      ],
+      "size": [
+        160,
+        280
+      ]
+    },
+    {
+      "id": "bio-svc",
+      "type": "backend",
+      "label": "bio-svc",
+      "sublabel": "FastAPI + DeepFace",
+      "pos": [
+        770,
+        748
+      ],
+      "size": [
+        160,
+        204
+      ]
+    },
+    {
+      "id": "admin-svc",
+      "type": "backend",
+      "label": "admin-svc",
+      "sublabel": "NestJS",
+      "pos": [
+        770,
+        976
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "academico-svc",
+      "type": "backend",
+      "label": "academico-svc",
+      "sublabel": "Spring Boot",
+      "pos": [
+        770,
+        1052
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "biblioteca-svc",
+      "type": "backend",
+      "label": "biblioteca-svc",
+      "sublabel": "Laravel",
+      "pos": [
+        770,
+        1128
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "auth-db",
+      "type": "database",
+      "label": "auth-db",
+      "sublabel": "PostgreSQL (propuesta)",
+      "pos": [
+        230,
+        520
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "bio-db",
+      "type": "database",
+      "label": "bio-db",
+      "sublabel": "PostgreSQL (propuesta)",
+      "pos": [
+        230,
+        824
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "admin-db",
+      "type": "database",
+      "label": "admin-db",
+      "sublabel": "PostgreSQL (propuesta)",
+      "pos": [
+        230,
+        976
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "academico-db",
+      "type": "database",
+      "label": "academico-db",
+      "sublabel": "PostgreSQL (propuesta)",
+      "pos": [
+        230,
+        1052
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "biblioteca-db",
+      "type": "database",
+      "label": "biblioteca-db",
+      "sublabel": "PostgreSQL (propuesta)",
+      "pos": [
+        230,
+        1128
+      ],
+      "size": [
+        150,
+        52
+      ]
+    },
+    {
+      "id": "pg-auth",
+      "type": "cloud",
+      "label": "pg-auth",
+      "sublabel": "volumen con nombre",
+      "pos": [
+        30,
+        520
+      ],
+      "size": [
+        130,
+        52
+      ]
+    },
+    {
+      "id": "pg-bio",
+      "type": "cloud",
+      "label": "pg-bio",
+      "sublabel": "volumen con nombre",
+      "pos": [
+        30,
+        824
+      ],
+      "size": [
+        130,
+        52
+      ]
+    },
+    {
+      "id": "pg-admin",
+      "type": "cloud",
+      "label": "pg-admin",
+      "sublabel": "volumen con nombre",
+      "pos": [
+        30,
+        976
+      ],
+      "size": [
+        130,
+        52
+      ]
+    },
+    {
+      "id": "pg-academico",
+      "type": "cloud",
+      "label": "pg-academico",
+      "sublabel": "volumen con nombre",
+      "pos": [
+        30,
+        1052
+      ],
+      "size": [
+        130,
+        52
+      ]
+    },
+    {
+      "id": "pg-biblioteca",
+      "type": "cloud",
+      "label": "pg-biblioteca",
+      "sublabel": "volumen con nombre",
+      "pos": [
+        30,
+        1128
+      ],
+      "size": [
+        130,
+        52
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Docker secrets · fuera de env y del repositorio",
+      "wraps": [
+        "s-jwt",
+        "s-redis",
+        "s-totp",
+        "s-auth-db",
+        "s-smtp",
+        "s-template",
+        "s-bio-db",
+        "s-admin-db",
+        "s-academico-db",
+        "s-biblioteca-db",
+        "s-assert-pub",
+        "s-assert-sign",
+        "s-jwt-pub"
+      ],
+      "pad": 14
+    }
+  ],
+  "connections": [
+    {
+      "id": "m-certs-edge",
+      "from": "tls-certs",
+      "to": "edge-proxy",
+      "label": "volumen / secreto"
+    },
+    {
+      "id": "m-jwt-bff",
+      "from": "s-jwt",
+      "to": "bff"
+    },
+    {
+      "id": "m-redis-bff",
+      "from": "s-redis",
+      "to": "bff"
+    },
+    {
+      "id": "m-redis-session",
+      "from": "s-redis",
+      "to": "session-store"
+    },
+    {
+      "id": "m-totp-auth",
+      "from": "s-totp",
+      "to": "auth-svc"
+    },
+    {
+      "id": "m-authdb-auth",
+      "from": "s-auth-db",
+      "to": "auth-svc"
+    },
+    {
+      "id": "m-smtp-auth",
+      "from": "s-smtp",
+      "to": "auth-svc"
+    },
+    {
+      "id": "m-authdb-db",
+      "from": "s-auth-db",
+      "to": "auth-db",
+      "label": "secret de contraseña"
+    },
+    {
+      "id": "m-template-bio",
+      "from": "s-template",
+      "to": "bio-svc"
+    },
+    {
+      "id": "m-biodb-bio",
+      "from": "s-bio-db",
+      "to": "bio-svc"
+    },
+    {
+      "id": "m-biodb-db",
+      "from": "s-bio-db",
+      "to": "bio-db",
+      "label": "secret de contraseña"
+    },
+    {
+      "id": "m-assertpub-bff",
+      "from": "s-assert-pub",
+      "to": "bff"
+    },
+    {
+      "id": "m-assertsign-auth",
+      "from": "s-assert-sign",
+      "to": "auth-svc"
+    },
+    {
+      "id": "m-jwtpub-bio",
+      "from": "s-jwt-pub",
+      "to": "bio-svc"
+    },
+    {
+      "id": "m-admindb-admin",
+      "from": "s-admin-db",
+      "to": "admin-svc"
+    },
+    {
+      "id": "m-admindb-db",
+      "from": "s-admin-db",
+      "to": "admin-db",
+      "label": "secret de contraseña"
+    },
+    {
+      "id": "m-acaddb-acad",
+      "from": "s-academico-db",
+      "to": "academico-svc"
+    },
+    {
+      "id": "m-acaddb-db",
+      "from": "s-academico-db",
+      "to": "academico-db",
+      "label": "secret de contraseña"
+    },
+    {
+      "id": "m-bibdb-bib",
+      "from": "s-biblioteca-db",
+      "to": "biblioteca-svc"
+    },
+    {
+      "id": "m-bibdb-db",
+      "from": "s-biblioteca-db",
+      "to": "biblioteca-db",
+      "label": "secret de contraseña"
+    },
+    {
+      "id": "v-auth",
+      "from": "auth-db",
+      "to": "pg-auth"
+    },
+    {
+      "id": "v-bio",
+      "from": "bio-db",
+      "to": "pg-bio"
+    },
+    {
+      "id": "v-admin",
+      "from": "admin-db",
+      "to": "pg-admin"
+    },
+    {
+      "id": "v-academico",
+      "from": "academico-db",
+      "to": "pg-academico"
+    },
+    {
+      "id": "v-biblioteca",
+      "from": "biblioteca-db",
+      "to": "pg-biblioteca"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Endurecimiento (tabla de servicios)",
+      "items": [
+        "edge-proxy: usuario no root, read_only · static-*: activos inmutables · mf-admin-next: NODE_ENV=production",
+        "bff: introspección off, límites de complejidad",
+        "session-store: requirepass, sin persistencia o AOF cifrado en disco del host",
+        "auth-svc: docs_url=None, DEBUG off, falla si falta secreto",
+        "bio-svc: sin escritura de imágenes, límites de CPU/memoria; pesos de modelos versionados en la imagen",
+        "academico-svc: audiences configurado en Resource Server · biblioteca-svc: APP_DEBUG=false · admin-svc: —",
+        "*-db: usuario de aplicación sin privilegios DDL"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Healthchecks y arranque",
+      "items": [
+        "Healthchecks con depends_on: condition: service_healthy",
+        "La especificación no enumera qué servicio depende de cuál: no se dibujan aristas de dependencia"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Logs y secretos",
+      "items": [
+        "Cada contenedor escribe a stdout → driver de logs, con correlation_id",
+        "Secretos solo como Docker secrets: nunca en variables de entorno ni en el repositorio",
+        "Secretos según infra/secrets/generar.sh; jwt_public_key: clave pública del token interno para bio-svc, que no alcanza el JWKS del bff",
+        "auth_assertion_signing_key (solo auth-svc) y auth_assertion_public_key (solo bff), ADR-0012: rotación manual de los dos a la vez",
+        "static-* y mf-admin-next no consumen secretos ni volúmenes (—)"
+      ]
+    }
+  ]
+}

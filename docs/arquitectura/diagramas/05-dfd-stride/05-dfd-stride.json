@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "DFD STRIDE — vista de conjunto (F1–F18)",
+    "subtitle": "Zonas de confianza y los cinco límites TB1–TB5. El detalle por flujo y las amenazas STRIDE están en 05a y 05b.",
+    "output": "diagramas/05-dfd-stride/05-dfd-stride.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "e1", "type": "external", "label": "E1 Usuario", "sublabel": "entidad externa", "pos": [40, 40], "size": [150, 64] },
+    { "id": "p1", "type": "frontend", "label": "P1 Navegador", "sublabel": "shell + MFE", "pos": [40, 240], "size": [150, 64] },
+    { "id": "p2", "type": "security", "label": "P2 edge-proxy", "sublabel": "Caddy / Nginx", "tag": "propuesta", "pos": [300, 240], "size": [150, 64] },
+    { "id": "d6", "type": "security", "label": "D6 Docker secrets", "sublabel": "claves A8, credenciales", "pos": [560, 40], "size": [150, 64] },
+    { "id": "p3", "type": "backend", "label": "P3 bff", "sublabel": "enrutador GraphQL", "pos": [560, 240], "size": [150, 64] },
+    { "id": "p6", "type": "backend", "label": "P6 Servicios", "sublabel": "GraphQL de dominio", "pos": [560, 440], "size": [150, 64] },
+    { "id": "d1", "type": "database", "label": "D1 session-store", "sublabel": "Redis", "tag": "propuesta", "pos": [840, 40], "size": [150, 64] },
+    { "id": "d5", "type": "database", "label": "D5 Registro", "sublabel": "de auditoría", "pos": [840, 240], "size": [150, 64] },
+    { "id": "p4", "type": "backend", "label": "P4 auth-svc", "sublabel": "FastAPI", "pos": [840, 440], "size": [150, 64] },
+    { "id": "d4", "type": "database", "label": "D4 Bases de dominio", "sublabel": "PostgreSQL", "pos": [560, 640], "size": [150, 64] },
+    { "id": "d2", "type": "database", "label": "D2 auth-db", "sublabel": "PostgreSQL", "pos": [840, 640], "size": [150, 64] },
+    { "id": "p5", "type": "backend", "label": "P5 bio-svc", "sublabel": "FastAPI + ArcFace", "pos": [1120, 440], "size": [150, 64] },
+    { "id": "d3", "type": "database", "label": "D3 bio-db", "sublabel": "plantillas A4", "pos": [1120, 640], "size": [150, 64] },
+    { "id": "e2", "type": "external", "label": "E2 Servidor SMTP", "sublabel": "entidad externa", "pos": [1400, 240], "size": [150, 64] },
+    { "id": "e3", "type": "external", "label": "E3 Face Liveness", "sublabel": "AWS · condicional", "tag": "plan B", "pos": [1400, 440], "size": [150, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Internet · dispositivo", "wraps": ["e1", "p1"] },
+    { "kind": "region", "label": "Borde", "wraps": ["p2"] },
+    { "kind": "security-group", "label": "Aplicación", "wraps": ["d6", "p3", "p6", "d1", "d5", "p4"] },
+    { "kind": "security-group", "label": "Datos", "wraps": ["d4", "d2"] },
+    { "kind": "security-group", "label": "Enclave biométrico", "wraps": ["p5", "d3"] },
+    { "kind": "region", "label": "Externos", "wraps": ["e2", "e3"] }
+  ],
+  "connections": [
+    { "id": "f1", "from": "e1", "to": "p1", "label": "F1 · A1 + cámara", "variant": "security" },
+    { "id": "f2", "from": "p1", "to": "p2", "label": "F2 · TB1 (TLS)", "variant": "security" },
+    { "id": "f3", "from": "p2", "to": "p3", "label": "F3 · TB2", "variant": "security" },
+    { "id": "f12", "from": "p3", "to": "p1", "label": "F12 · A5 · TB2 → TB1", "variant": "emphasis" },
+    { "id": "f4", "from": "p3", "to": "d1", "label": "F4 ↔ sesión" },
+    { "id": "f13", "from": "d6", "to": "p3", "label": "F13 · clave ES256", "variant": "security" },
+    { "id": "f5", "from": "p3", "to": "p4", "label": "F5 · A1, A2+A7, A6", "variant": "security" },
+    { "id": "f11", "from": "p4", "to": "p3", "label": "F11 · aserción firmada" },
+    { "id": "f14", "from": "p3", "to": "p6", "label": "F14 · A6 + operación", "variant": "security" },
+    { "id": "f15", "from": "p6", "to": "d4", "label": "F15 · TB4" },
+    { "id": "f6", "from": "p4", "to": "d2", "label": "F6 · TB4", "variant": "security" },
+    { "id": "f7", "from": "p4", "to": "p5", "label": "F7 · TB3", "variant": "security" },
+    { "id": "f10", "from": "p5", "to": "p4", "label": "F10 · decisión · TB3" },
+    { "id": "f8", "from": "p5", "to": "d3", "label": "F8 ↔ A4, A7", "variant": "security" },
+    { "id": "f9", "from": "d6", "to": "p5", "label": "F9 · clave AES-GCM", "variant": "security" },
+    { "id": "f16", "from": "p3", "to": "d5", "label": "F16 · eventos" },
+    { "id": "f17", "from": "p4", "to": "e2", "label": "F17 · TB5" },
+    { "id": "f18", "from": "p5", "to": "e3", "label": "F18 · A2 · TB5", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Límites de confianza", "items": [
+      "TB1 Internet ↔ Borde (F2; F12 de vuelta)",
+      "TB2 Borde ↔ Aplicación (F3; F12 de vuelta)",
+      "TB3 Aplicación ↔ Enclave biométrico (F7 entrada, F10 salida)",
+      "TB4 Aplicación ↔ Datos (F6, F15)",
+      "TB5 Sistema ↔ Externos (F17; F18 condicional)",
+      "Cada límite es el borde entre las dos zonas que nombra"
+    ] },
+    { "dot": "rose", "title": "F10: el embedding no sale del enclave", "items": [
+      "F10 = {pad_ok, reto_ok, match, puntaje}",
+      "A3 (embedding 512-D) no sale de TB3: solo vive en memoria de P5 y se descarta",
+      "D3 guarda solo A4, la plantilla cifrada AES-256-GCM"
+    ] },
+    { "dot": "violet", "title": "Flujos agrupados", "items": [
+      "F16: P3, P4, P5 y P6 → D5, eventos con correlation_id, sin A1–A9; se dibuja solo P3 → D5",
+      "F11: aserción firmada (typ distinto del token interno), ADR-0012",
+      "D6 alimenta P4 con auth_assertion_signing_key y P3 con auth_assertion_public_key (ADR-0012)",
+      "F14: A6 con el aud del servicio y operación validada contra su SDL (ADR-0011)"
+    ] },
+    { "dot": "amber", "title": "Activos A1–A9", "items": [
+      "A1 contraseña · A2 fotogramas · A3 embedding · A4 plantilla cifrada",
+      "A5 cookie __Host-sid / __Host-presid · A6 token interno · A7 nonce",
+      "A8 claves ES256 / AES-GCM · A9 secreto TOTP",
+      "A5 es el único activo que vuelve al navegador (F12)"
+    ] },
+    { "dot": "slate", "title": "Elementos", "items": [
+      "P3 bff: sesión, CSRF, emisor de tokens, enrutador GraphQL",
+      "P6 servicios GraphQL de dominio: admin-svc, academico-svc, biblioteca-svc",
+      "D4 bases de dominio: admin-db, academico-db, biblioteca-db",
+      "E3 AWS Face Liveness: solo si S3 es no-go (plan B, D9)"
+    ] }
+  ]
+}

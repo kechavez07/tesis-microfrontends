@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Login biométrico 03a — Contraseña y sesión pendiente (pasos 1–9)",
+    "output": "diagramas/03-login-biometrico/03a-contrasena.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Llamada"
+        },
+        "security": {
+          "label": "Llamada con token interno"
+        },
+        "emphasis": {
+          "label": "★ Emisión de cookie destacada (paso 9)"
+        },
+        "return": {
+          "label": "Respuesta"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "mf-sso",
+      "type": "frontend",
+      "label": "mf-sso (shell)",
+      "sublabel": "React"
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy/Nginx *"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS"
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis *"
+    },
+    {
+      "id": "auth-svc",
+      "type": "backend",
+      "label": "auth-svc",
+      "sublabel": "FastAPI"
+    },
+    {
+      "id": "bio-svc",
+      "type": "backend",
+      "label": "bio-svc",
+      "sublabel": "FastAPI + ArcFace"
+    },
+    {
+      "id": "auth-db",
+      "type": "database",
+      "label": "auth-db",
+      "sublabel": "PostgreSQL *"
+    },
+    {
+      "id": "bio-db",
+      "type": "database",
+      "label": "bio-db",
+      "sublabel": "PostgreSQL *"
+    }
+  ],
+  "segments": [
+    {
+      "from": 146,
+      "to": 289,
+      "label": "Petición de login"
+    },
+    {
+      "from": 297,
+      "to": 723,
+      "label": "Primer factor: contraseña"
+    },
+    {
+      "from": 731,
+      "to": 812,
+      "label": "Sesión pendiente"
+    },
+    {
+      "from": 820,
+      "to": 942,
+      "label": "★ Paso 9 · sin token de acceso"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "usuario",
+      "to": "mf-sso",
+      "y": 172,
+      "label": "1 · ingresa correo y contraseña"
+    },
+    {
+      "id": "m02",
+      "from": "mf-sso",
+      "to": "edge-proxy",
+      "y": 202,
+      "label": "2 · POST /bff/auth/password",
+      "note": "{email, password} · JSON, HTTPS, mismo origen"
+    },
+    {
+      "id": "m03",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 271,
+      "label": "2 · reenvía + X-Request-Id"
+    },
+    {
+      "id": "m04",
+      "from": "bff",
+      "to": "auth-svc",
+      "y": 323,
+      "label": "3 · verificar credencial",
+      "variant": "security",
+      "note": "token interno aud=auth-svc · X-Request-Id"
+    },
+    {
+      "id": "m05",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 380,
+      "label": "4 · leer usuario y estado",
+      "note": "usuario, hash Argon2id, estado de cuenta, contadores de bloqueo"
+    },
+    {
+      "id": "m06",
+      "from": "auth-db",
+      "to": "auth-svc",
+      "y": 457,
+      "label": "↩ datos de la cuenta",
+      "variant": "return",
+      "note": "5 · auth-svc (interno): verificación Argon2id en tiempo constante; cuenta bloqueada o contraseña fallida → respuesta genérica uniforme (sin enumeración)"
+    },
+    {
+      "id": "m07",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 600,
+      "label": "6 · registrar intento_autenticacion",
+      "note": "factor PASSWORD, resultado"
+    },
+    {
+      "id": "m08",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 657,
+      "label": "7 · {user_ref, siguiente_factor}",
+      "variant": "return",
+      "note": "FACE | TOTP · TOTP si la biometría está deshabilitada o no enrolada"
+    },
+    {
+      "id": "m09",
+      "from": "bff",
+      "to": "session-store",
+      "y": 757,
+      "label": "8 · crear sesión pendiente",
+      "note": "estado=PENDIENTE_ROSTRO, TTL 300 s, sin roles cargados"
+    },
+    {
+      "id": "m10",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 846,
+      "label": "9 · Set-Cookie: __Host-presid",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 876,
+      "label": "9 · Set-Cookie: __Host-presid",
+      "variant": "emphasis",
+      "note": "HttpOnly, Secure, SameSite=Strict, Max-Age=300 · NO se emite ningún token de acceso"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Primer factor en el servidor",
+      "items": [
+        "Pasos 3–6: auth-svc verifica Argon2id en tiempo constante y registra el intento PASSWORD en auth-db",
+        "Paso 5 es interno de auth-svc: el schema no admite auto-mensajes, se muestra como nota sobre la respuesta de auth-db"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "★ Paso 9: sin credencial de acceso",
+      "items": [
+        "Solo __Host-presid (Max-Age=300) ligada a la sesión PENDIENTE_ROSTRO sin roles",
+        "El navegador no posee ninguna credencial con acceso a datos hasta el paso 26 (03c)",
+        "siguiente_factor = FACE → 03b; TOTP → rama alt TOTP en 03b"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "* Tecnología propuesta",
+      "items": [
+        "Caddy/Nginx, Redis, PostgreSQL y React + Vite del shell están marcados como propuesta en la sección 0",
+        "Navegador ↔ bff siempre pasa por edge-proxy (relaciones de la sección 2)",
+        "mf-sso se ejecuta dentro del shell; los pasos 27–28 los emite el shell desde esa misma columna"
+      ]
+    }
+  ]
+}

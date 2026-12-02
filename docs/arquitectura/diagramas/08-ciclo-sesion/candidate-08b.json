@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Ciclo de vida de la sesión (b): fallos de rostro y bloqueos",
+    "output": "diagramas/08-ciclo-sesion/08b-fallos-bloqueos.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Estado de sesión inicial"
+        },
+        "active": {
+          "label": "Estado de sesión"
+        },
+        "waiting": {
+          "label": "Estado de sesión pendiente o en espera"
+        },
+        "neutral": {
+          "label": "Estado de sesión finalizada"
+        },
+        "failure": {
+          "label": "Estado de cuenta"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "pendiente-rostro",
+    "anonimo"
+  ],
+  "states": [
+    {
+      "id": "pendiente-rostro",
+      "type": "waiting",
+      "label": "PENDIENTE_ROSTRO",
+      "sublabel": "__Host-presid · presess:* (300 s)",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "bloqueo-temporal",
+      "type": "waiting",
+      "label": "BLOQUEO_TEMPORAL",
+      "sublabel": "__Host-presid · estado_bloqueo",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "pendiente-totp",
+      "type": "waiting",
+      "label": "PENDIENTE_TOTP",
+      "sublabel": "__Host-presid · presess:* (300 s)",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "anonimo",
+      "type": "start",
+      "label": "ANÓNIMO",
+      "sublabel": "Credencial: ninguna",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "biometria-deshabilitada",
+      "type": "failure",
+      "label": "BIOMETRÍA_DESHABILITADA",
+      "sublabel": "Solo ruta TOTP + reenrolamiento",
+      "tag": "estado de cuenta"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t07",
+      "from": "pendiente-rostro",
+      "to": "bloqueo-temporal",
+      "label": "T7 · 5.º fallo consecutivo",
+      "variant": "security"
+    },
+    {
+      "id": "t08",
+      "from": "bloqueo-temporal",
+      "to": "pendiente-rostro",
+      "label": "T8 · Transcurren 30 s y la presesión sigue vigente"
+    },
+    {
+      "id": "t06",
+      "from": "pendiente-rostro",
+      "to": "pendiente-rostro",
+      "label": "T6 · Fallo de rostro < 5 consecutivos"
+    },
+    {
+      "id": "t10a",
+      "from": "pendiente-rostro",
+      "to": "biometria-deshabilitada",
+      "label": "T10 · Fallo acumulado n.º 50",
+      "variant": "security"
+    },
+    {
+      "id": "t10b",
+      "from": "pendiente-totp",
+      "to": "biometria-deshabilitada",
+      "label": "T10 · Fallo acumulado n.º 50",
+      "variant": "security"
+    },
+    {
+      "id": "t11a",
+      "from": "pendiente-rostro",
+      "to": "anonimo",
+      "label": "T11 · TTL 300 s agotado",
+      "variant": "dashed"
+    },
+    {
+      "id": "t11b",
+      "from": "pendiente-totp",
+      "to": "anonimo",
+      "label": "T11 · TTL 300 s agotado",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Estados de sesión",
+      "items": [
+        "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
+        "PENDIENTE_ROSTRO — Credencial: __Host-presid · Acceso: solo /bff/auth/face/challenge y /bff/auth/face/verify · Almacén: Redis presess:* (300 s)",
+        "PENDIENTE_TOTP — Credencial: __Host-presid · Acceso: solo /bff/auth/totp · Almacén: Redis presess:* (300 s)",
+        "BLOQUEO_TEMPORAL — Credencial: __Host-presid · Acceso: ninguno hasta bloqueado_hasta · Almacén: estado_bloqueo"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Estados de cuenta",
+      "items": [
+        "BIOMETRÍA_DESHABILITADA — Credencial: — (estado de cuenta) · Acceso: solo ruta TOTP + reenrolamiento · Almacén: estado_bloqueo",
+        "Cualquier pendiente → BIOMETRÍA_DESHABILITADA: fallo acumulado n.º 50"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Límite de intentos (D11)",
+      "items": [
+        "5 fallos faciales consecutivos → espera de 30 s",
+        "50 fallos acumulados → biometría deshabilitada, acceso solo por TOTP y reenrolamiento"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Guardas / efectos (T6–T8, T10, T11)",
+      "items": [
+        "T6 PENDIENTE_ROSTRO → PENDIENTE_ROSTRO: incrementa contadores",
+        "T7 PENDIENTE_ROSTRO → BLOQUEO_TEMPORAL: bloqueado_hasta = +30 s",
+        "T8 BLOQUEO_TEMPORAL → PENDIENTE_ROSTRO: —",
+        "T10 Cualquier pendiente → BIOMETRÍA_DESHABILITADA: notificación SMTP; ruta solo TOTP",
+        "T11 Cualquier pendiente → ANÓNIMO: se elimina presid"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Qué debe verse",
+      "items": [
+        "El bloqueo afecta a la cuenta, no solo a la pestaña"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Línea discontinua: tiempos de sesión propuestos (sección 0)",
+      "items": [
+        "Tiempos de sesión propuestos: inactividad 15 min, vida absoluta 8 h, sesión pendiente 5 min",
+        "Redis como almacén de sesiones (propuesta)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Contexto",
+      "items": [
+        "PENDIENTE_ROSTRO y PENDIENTE_TOTP se alcanzan desde ANÓNIMO con contraseña válida (T1, T2 en 08a)"
+      ]
+    }
+  ]
+}
