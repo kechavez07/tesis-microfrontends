@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "5675017c-9d87-44ff-a7ed-dde3ffdd7f4b",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\01-contexto\\candidate.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\01-contexto\\01-contexto.html",
+  "specification": {
+    "sha256": "d9c29ac8caa6a15c1766b482279c349e7720117ee813702aaeb580b587f6fdde",
+    "bytes": 5080
+  },
+  "artifact": {
+    "sha256": "a2a7bbbd15e4c8b72d380f29182dd02f097bf5e143f432c472f5cfcb23c71068",
+    "bytes": 830841
+  }
+}

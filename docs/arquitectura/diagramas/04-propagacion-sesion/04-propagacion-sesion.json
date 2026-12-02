@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Propagación de sesión — Consulta \"Mis préstamos\" (mf-biblioteca)",
+    "output": "04-propagacion-sesion.html",
+    "locale": "es",
+    "quality_profile": "standard",
+    "viewBox": [1200, 700]
+  },
+  "participants": [
+    { "id": "usuario", "type": "external", "label": "Usuario" },
+    { "id": "mf-biblioteca", "type": "frontend", "label": "mf-biblioteca" },
+    { "id": "shell", "type": "frontend", "label": "shell" },
+    { "id": "edge-proxy", "type": "security", "label": "edge-proxy" },
+    { "id": "bff", "type": "backend", "label": "bff (gateway)" },
+    { "id": "session-store", "type": "database", "label": "session-store" },
+    { "id": "biblioteca-svc", "type": "backend", "label": "biblioteca-svc" },
+    { "id": "biblioteca-db", "type": "database", "label": "biblioteca-db" }
+  ],
+  "messages": [
+    { "id": "m1", "from": "usuario", "to": "mf-biblioteca", "y": 160, "label": "Paso 1-2: Abre \"Mis préstamos\", construye query", "variant": "default" },
+    { "id": "m3", "from": "mf-biblioteca", "to": "shell", "y": 190, "label": "Paso 3: getCsrfToken()", "variant": "default" },
+    { "id": "m4", "from": "shell", "to": "mf-biblioteca", "y": 220, "label": "csrfToken", "variant": "return" },
+    { "id": "m5", "from": "mf-biblioteca", "to": "edge-proxy", "y": 250, "label": "Paso 4: POST /graphql (cookie + X-CSRF-Token)", "variant": "emphasis" },
+    { "id": "m6", "from": "edge-proxy", "to": "bff", "y": 280, "label": "Paso 5: Reenvío + X-Request-Id", "variant": "default" },
+    { "id": "m8", "from": "bff", "to": "session-store", "y": 310, "label": "Paso 6-7: Verificar Origin + búscar sesión", "variant": "default" },
+    { "id": "m9", "from": "session-store", "to": "bff", "y": 340, "label": "{perfil, roles, csrf_secret}", "variant": "return" },
+    { "id": "m13", "from": "bff", "to": "biblioteca-svc", "y": 370, "label": "Paso 10-11: POST /graphql + JWT (aud=biblioteca-svc)", "variant": "security" },
+    { "id": "m16", "from": "biblioteca-svc", "to": "biblioteca-db", "y": 400, "label": "Paso 12-14: Validar JWT + autorizar + consulta", "variant": "default" },
+    { "id": "m17", "from": "biblioteca-db", "to": "biblioteca-svc", "y": 430, "label": "Resultados", "variant": "return" },
+    { "id": "m18", "from": "biblioteca-svc", "to": "bff", "y": 460, "label": "Paso 15: Respuesta GraphQL", "variant": "return" },
+    { "id": "m19", "from": "bff", "to": "mf-biblioteca", "y": 490, "label": "HTTP 200", "variant": "return" },
+    { "id": "m20", "from": "mf-biblioteca", "to": "usuario", "y": 520, "label": "Paso 16: Renderiza", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "mf-biblioteca", "from": 160, "to": 520, "type": "frontend" },
+    { "participant": "shell", "from": 190, "to": 220, "type": "frontend" },
+    { "participant": "edge-proxy", "from": 250, "to": 280, "type": "security" },
+    { "participant": "bff", "from": 280, "to": 490, "type": "backend" },
+    { "participant": "session-store", "from": 310, "to": 340, "type": "database" },
+    { "participant": "biblioteca-svc", "from": 370, "to": 460, "type": "backend" },
+    { "participant": "biblioteca-db", "from": 400, "to": 430, "type": "database" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Paso 1-5: Construcción de la consulta",
+      "items": [
+        "Usuario inicia desde mf-biblioteca",
+        "HttpInterceptor/apollo-angular obtiene CSRF token del shell",
+        "Navegador adjunta automáticamente cookie __Host-sid",
+        "Envío: POST /graphql con query, cookie, y X-CSRF-Token"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Paso 6-9: Validación en bff",
+      "items": [
+        "Verificación de Origin (mismo origen)",
+        "Búsqueda de sesión en Redis",
+        "Validación CSRF con tiempo constante",
+        "Validación de operación GraphQL (límites de profundidad/complejidad)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Paso 10-13: Token interno",
+      "items": [
+        "CRÍTICO: JWT interno emitido SOLO dentro del bff",
+        "Token ES256 con aud=biblioteca-svc, exp ≤ 300s",
+        "Navegador NUNCA ve este token",
+        "biblioteca-svc valida contra JWKS del bff"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Paso 14-16: Respuesta y renderizado",
+      "items": [
+        "biblioteca-svc consulta su propia base de datos",
+        "Autorización por rol + propiedad (prevención IDOR)",
+        "Respuesta GraphQL vuelve al mf-biblioteca sin JWT",
+        "Navegador sigue teniendo solo la cookie opaca"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Variantes por stack (Pasos 2-5)",
+      "items": [
+        "React: Apollo Client HttpLink + credentials:include + link de CSRF",
+        "Next.js: Cliente como React; SSR reenvía cookie por red interna",
+        "Angular: HttpInterceptor + withCredentials + cabecera X-CSRF-Token"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Fragmentos alt",
+      "items": [
+        "Sesión expirada: bff 401 → shell publica session:ended",
+        "CSRF inválido: bff 403, sin llamada al subgrafo",
+        "Token interno rechazado: bff 502/500 genérico",
+        "Rol insuficiente: biblioteca-svc 403 GraphQL FORBIDDEN",
+        "Logout: POST /bff/auth/logout → revoca sesión en Redis"
+      ]
+    }
+  ]
+}

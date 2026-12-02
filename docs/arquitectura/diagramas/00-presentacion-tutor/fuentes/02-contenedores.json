@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contenedores (C4 nivel 2) — Límites de confianza",
+    "output": "diagramas/02-contenedores/02-contenedores.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "mf-admin",
+      "type": "frontend",
+      "label": "mf-admin",
+      "sublabel": "Next.js · Multi-Zones",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "navegador",
+      "type": "external",
+      "icon": "person",
+      "label": "Usuario + navegador",
+      "sublabel": "Ejecuta shell y MFE",
+      "pos": [
+        230,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "shell",
+      "type": "frontend",
+      "label": "shell",
+      "sublabel": "React + Vite",
+      "tag": "Propuesta",
+      "pos": [
+        450,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "mf-sso",
+      "type": "frontend",
+      "label": "mf-sso",
+      "sublabel": "React + MediaPipe",
+      "pos": [
+        620,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "mf-academico",
+      "type": "frontend",
+      "label": "mf-academico",
+      "sublabel": "React",
+      "pos": [
+        790,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "mf-biblioteca",
+      "type": "frontend",
+      "label": "mf-biblioteca",
+      "sublabel": "Angular + apollo-angular",
+      "pos": [
+        960,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "mf-admin-servidor",
+      "type": "frontend",
+      "label": "mf-admin (servidor)",
+      "sublabel": "Next.js",
+      "pos": [
+        40,
+        260
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy / Nginx",
+      "tag": "Propuesta",
+      "pos": [
+        230,
+        255
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "activos",
+      "type": "cloud",
+      "label": "Activos estáticos",
+      "sublabel": "shell y MFE",
+      "pos": [
+        650,
+        260
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS + Hive Gateway",
+      "tag": "Hive Gateway: propuesta",
+      "pos": [
+        230,
+        480
+      ],
+      "size": [
+        150,
+        500
+      ]
+    },
+    {
+      "id": "admin-svc",
+      "type": "backend",
+      "label": "admin-svc",
+      "sublabel": "NestJS (subgrafo)",
+      "pos": [
+        690,
+        480
+      ],
+      "size": [
+        130,
+        90
+      ]
+    },
+    {
+      "id": "academico-svc",
+      "type": "backend",
+      "label": "academico-svc",
+      "sublabel": "Spring Boot (GraphQL)",
+      "pos": [
+        690,
+        610
+      ],
+      "size": [
+        130,
+        90
+      ]
+    },
+    {
+      "id": "biblioteca-svc",
+      "type": "backend",
+      "label": "biblioteca-svc",
+      "sublabel": "Laravel + Lighthouse",
+      "pos": [
+        690,
+        740
+      ],
+      "size": [
+        130,
+        90
+      ]
+    },
+    {
+      "id": "auth-svc",
+      "type": "backend",
+      "label": "auth-svc",
+      "sublabel": "FastAPI",
+      "pos": [
+        690,
+        870
+      ],
+      "size": [
+        130,
+        90
+      ]
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis",
+      "tag": "Propuesta",
+      "pos": [
+        230,
+        1060
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "admin-db",
+      "type": "database",
+      "label": "admin-db",
+      "sublabel": "PostgreSQL",
+      "tag": "Propuesta",
+      "pos": [
+        1060,
+        490
+      ],
+      "size": [
+        110,
+        70
+      ]
+    },
+    {
+      "id": "academico-db",
+      "type": "database",
+      "label": "academico-db",
+      "sublabel": "PostgreSQL",
+      "tag": "Propuesta",
+      "pos": [
+        1060,
+        620
+      ],
+      "size": [
+        110,
+        70
+      ]
+    },
+    {
+      "id": "biblioteca-db",
+      "type": "database",
+      "label": "biblioteca-db",
+      "sublabel": "PostgreSQL",
+      "tag": "Propuesta",
+      "pos": [
+        1060,
+        750
+      ],
+      "size": [
+        110,
+        70
+      ]
+    },
+    {
+      "id": "auth-db",
+      "type": "database",
+      "label": "auth-db",
+      "sublabel": "PostgreSQL",
+      "tag": "Propuesta",
+      "pos": [
+        1060,
+        880
+      ],
+      "size": [
+        110,
+        70
+      ]
+    },
+    {
+      "id": "smtp",
+      "type": "external",
+      "label": "Servidor SMTP",
+      "sublabel": "institucional",
+      "pos": [
+        1060,
+        1020
+      ],
+      "size": [
+        110,
+        60
+      ]
+    },
+    {
+      "id": "bio-svc",
+      "type": "backend",
+      "label": "bio-svc",
+      "sublabel": "FastAPI + DeepFace",
+      "tag": "ArcFace + Silent-Face",
+      "pos": [
+        690,
+        1230
+      ],
+      "size": [
+        130,
+        80
+      ]
+    },
+    {
+      "id": "bio-db",
+      "type": "database",
+      "label": "bio-db",
+      "sublabel": "PostgreSQL",
+      "tag": "Propuesta",
+      "pos": [
+        1060,
+        1235
+      ],
+      "size": [
+        110,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Z0 — Internet / Navegador (no confiable)",
+      "wraps": [
+        "mf-admin",
+        "navegador",
+        "shell",
+        "mf-sso",
+        "mf-academico",
+        "mf-biblioteca"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Z1 — Borde (DMZ, semi-confiable)",
+      "wraps": [
+        "mf-admin-servidor",
+        "edge-proxy",
+        "activos"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Z2 — Aplicación (red interna, confianza condicionada)",
+      "wraps": [
+        "bff",
+        "admin-svc",
+        "academico-svc",
+        "biblioteca-svc",
+        "auth-svc",
+        "session-store"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Z4 — Datos (red interna)",
+      "wraps": [
+        "admin-db",
+        "academico-db",
+        "biblioteca-db",
+        "auth-db"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Z3 — Enclave biométrico (red aislada)",
+      "wraps": [
+        "bio-svc",
+        "bio-db"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "navegador-edge",
+      "from": "navegador",
+      "to": "edge-proxy",
+      "label": "HTTPS 443 · cookie __Host-sid / __Host-presid + X-CSRF-Token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge-activos",
+      "from": "edge-proxy",
+      "to": "activos",
+      "label": "HTTP interno · estáticos inmutables con hash"
+    },
+    {
+      "id": "edge-bff",
+      "from": "edge-proxy",
+      "to": "bff",
+      "label": "HTTP interno · reenvía cookie + X-Request-Id",
+      "variant": "emphasis"
+    },
+    {
+      "id": "servidor-admin-bff",
+      "from": "mf-admin-servidor",
+      "to": "bff",
+      "label": "Si usa SSR: reenvía la cookie (red interna)",
+      "variant": "dashed"
+    },
+    {
+      "id": "bff-session",
+      "from": "bff",
+      "to": "session-store",
+      "label": "RESP · contraseña de Redis",
+      "variant": "security"
+    },
+    {
+      "id": "bff-admin",
+      "from": "bff",
+      "to": "admin-svc",
+      "label": "GraphQL/POST · JWT aud=admin-svc, ≤5 min"
+    },
+    {
+      "id": "admin-jwks",
+      "from": "admin-svc",
+      "to": "bff",
+      "label": "HTTP interno · /internal/jwks.json (caché, kid)",
+      "variant": "security"
+    },
+    {
+      "id": "bff-academico",
+      "from": "bff",
+      "to": "academico-svc",
+      "label": "GraphQL/POST · JWT aud=academico-svc, ≤5 min"
+    },
+    {
+      "id": "academico-jwks",
+      "from": "academico-svc",
+      "to": "bff",
+      "label": "HTTP interno · /internal/jwks.json (caché, kid)",
+      "variant": "security"
+    },
+    {
+      "id": "bff-biblioteca",
+      "from": "bff",
+      "to": "biblioteca-svc",
+      "label": "GraphQL/POST · JWT aud=biblioteca-svc, ≤5 min"
+    },
+    {
+      "id": "biblioteca-jwks",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "label": "HTTP interno · /internal/jwks.json (caché, kid)",
+      "variant": "security"
+    },
+    {
+      "id": "bff-auth",
+      "from": "bff",
+      "to": "auth-svc",
+      "label": "HTTP/JSON + multipart (rostro) · JWT aud=auth-svc",
+      "variant": "emphasis"
+    },
+    {
+      "id": "auth-jwks",
+      "from": "auth-svc",
+      "to": "bff",
+      "label": "HTTP interno · /internal/jwks.json (caché, kid)",
+      "variant": "security"
+    },
+    {
+      "id": "admin-db-sql",
+      "from": "admin-svc",
+      "to": "admin-db",
+      "label": "PostgreSQL · usuario propio, mínimo privilegio"
+    },
+    {
+      "id": "academico-db-sql",
+      "from": "academico-svc",
+      "to": "academico-db",
+      "label": "PostgreSQL · usuario propio, mínimo privilegio"
+    },
+    {
+      "id": "biblioteca-db-sql",
+      "from": "biblioteca-svc",
+      "to": "biblioteca-db",
+      "label": "PostgreSQL · usuario propio, mínimo privilegio"
+    },
+    {
+      "id": "auth-db-sql",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "label": "PostgreSQL · usuario propio, mínimo privilegio"
+    },
+    {
+      "id": "auth-smtp",
+      "from": "auth-svc",
+      "to": "smtp",
+      "label": "SMTP STARTTLS · credencial Docker secret"
+    },
+    {
+      "id": "auth-bio",
+      "from": "auth-svc",
+      "to": "bio-svc",
+      "label": "HTTP/multipart interno · JWT aud=bio-svc, único cliente",
+      "variant": "security"
+    },
+    {
+      "id": "bio-db-sql",
+      "from": "bio-svc",
+      "to": "bio-db",
+      "label": "PostgreSQL · usuario propio, mínimo privilegio",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Z0 — Internet / Navegador",
+      "items": [
+        "No confiable: todo MFE tiene los mismos privilegios que el shell (OWASP)",
+        "shell: carga remotos por ruta y rol, expone authFetch y cliente GraphQL, guarda perfil y token anti-CSRF en memoria (nunca un JWT), publica eventos por BroadcastChannel",
+        "mf-sso: contraseña/TOTP, consentimiento y captura de fotogramas; MediaPipe Tasks Vision (WASM local, versión fijada, SRI) solo da retroalimentación, no decide",
+        "mf-biblioteca usa HttpInterceptor; ningún MFE apunta directamente a un backend"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Z1 — Borde (DMZ)",
+      "items": [
+        "Único punto con puertos publicados",
+        "edge-proxy: TLS, HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy: camera=(self), enrutamiento por prefijo, límite de cuerpo, rate limiting por IP",
+        "Cookie __Host-presid solo durante el login; __Host-sid después",
+        "Condicional (discontinua): mf-admin con SSR reenvía la cookie al bff por red interna"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Z2 — Aplicación",
+      "items": [
+        "bff: sesión en Redis, CSRF (token sincronizador + Origin), tokens internos ES256 por aud, JWKS interno, composición GraphQL con límites de profundidad/complejidad, sin introspección en producción, endpoint binario /bff/auth/face/*",
+        "Cada backend descarga y cachea el JWKS del bff (rotación por kid) y valida su aud propio",
+        "auth-svc: Argon2id, TOTP, roles, contadores de intentos, consentimiento, orquesta el segundo factor y emite aserción al bff",
+        "admin-svc consume auth-svc vía bff; academico-svc: Spring Boot + Spring for GraphQL + Resource Server"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Z3 — Enclave biométrico",
+      "items": [
+        "Máxima sensibilidad: solo auth-svc alcanza bio-svc",
+        "bio-svc: retos con nonce, PAD pasivo, reto activo, calidad, embedding, 1:1 y unicidad 1:N, AES-256-GCM de plantillas",
+        "Las imágenes viven solo en memoria"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Z4 — Datos",
+      "items": [
+        "Un almacén por servicio con credenciales distintas",
+        "Cada base solo accesible por su servicio dueño",
+        "SMTP: credencial como Docker secret"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Propuestas y plan B",
+      "items": [
+        "Propuesta: React + Vite, Caddy/Nginx, Redis, PostgreSQL, Hive Gateway, Next.js Multi-Zones",
+        "Plan B GraphQL (D7): bff sin supergrafo, un endpoint GraphQL por módulo",
+        "El flujo biométrico (multipart) va separado del plano GraphQL"
+      ]
+    }
+  ]
+}

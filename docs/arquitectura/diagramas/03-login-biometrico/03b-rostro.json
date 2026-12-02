@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Login biométrico 03b — Reto de liveness y envío de fotogramas (pasos 10–18)",
+    "output": "diagramas/03-login-biometrico/03b-rostro.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Llamada"
+        },
+        "security": {
+          "label": "Llamada con token interno"
+        },
+        "return": {
+          "label": "Respuesta"
+        },
+        "dashed": {
+          "label": "Rama alternativa (alt de la tabla)"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "mf-sso",
+      "type": "frontend",
+      "label": "mf-sso (shell)",
+      "sublabel": "React"
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy/Nginx *"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS"
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis *"
+    },
+    {
+      "id": "auth-svc",
+      "type": "backend",
+      "label": "auth-svc",
+      "sublabel": "FastAPI"
+    },
+    {
+      "id": "bio-svc",
+      "type": "backend",
+      "label": "bio-svc",
+      "sublabel": "FastAPI + ArcFace"
+    },
+    {
+      "id": "auth-db",
+      "type": "database",
+      "label": "auth-db",
+      "sublabel": "PostgreSQL *"
+    },
+    {
+      "id": "bio-db",
+      "type": "database",
+      "label": "bio-db",
+      "sublabel": "PostgreSQL *"
+    }
+  ],
+  "segments": [
+    {
+      "from": 146,
+      "to": 326,
+      "label": "alt [siguiente_factor = TOTP] · sustituye 10–22"
+    },
+    {
+      "from": 334,
+      "to": 465,
+      "label": "[siguiente_factor = FACE] · solicitud de reto"
+    },
+    {
+      "from": 473,
+      "to": 591,
+      "label": "alt [sesión pendiente expirada > 300 s]"
+    },
+    {
+      "from": 599,
+      "to": 698,
+      "label": "[presesión válida] · petición del reto"
+    },
+    {
+      "from": 706,
+      "to": 849,
+      "label": "alt [5 fallos consecutivos: antes de bloqueado_hasta]"
+    },
+    {
+      "from": 857,
+      "to": 1170,
+      "label": "[sin bloqueo] · emisión del reto"
+    },
+    {
+      "from": 1178,
+      "to": 1293,
+      "label": "Guía en el cliente (solo UX)"
+    },
+    {
+      "from": 1321,
+      "to": 1684,
+      "label": "Envío de fotogramas y consumo del nonce"
+    },
+    {
+      "from": 1692,
+      "to": 1925,
+      "label": "alt [nonce inválido, expirado o reutilizado]"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "mf-sso",
+      "to": "edge-proxy",
+      "y": 172,
+      "label": "alt TOTP · POST /bff/auth/totp",
+      "variant": "dashed",
+      "note": "con __Host-presid"
+    },
+    {
+      "id": "m02",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 218,
+      "label": "alt TOTP · reenvía + X-Request-Id",
+      "variant": "dashed"
+    },
+    {
+      "id": "m03",
+      "from": "bff",
+      "to": "auth-svc",
+      "y": 248,
+      "label": "alt TOTP · validar código",
+      "variant": "dashed",
+      "note": "auth-svc valida RFC 6238 con ventana ±1 paso y anti-replay → amr: [\"pwd\",\"otp\"]; continúa en el paso 23 (03c)"
+    },
+    {
+      "id": "m04",
+      "from": "mf-sso",
+      "to": "edge-proxy",
+      "y": 360,
+      "label": "10 · POST /bff/auth/face/challenge",
+      "note": "con cookie __Host-presid"
+    },
+    {
+      "id": "m05",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 417,
+      "label": "10 · reenvía + X-Request-Id"
+    },
+    {
+      "id": "m06",
+      "from": "bff",
+      "to": "session-store",
+      "y": 447,
+      "label": "11 · validar sesión pendiente"
+    },
+    {
+      "id": "m07",
+      "from": "session-store",
+      "to": "bff",
+      "y": 499,
+      "label": "alt · presesión expirada",
+      "variant": "dashed"
+    },
+    {
+      "id": "m08",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 529,
+      "label": "alt · 401",
+      "variant": "dashed"
+    },
+    {
+      "id": "m09",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 559,
+      "label": "alt · 401",
+      "variant": "dashed",
+      "note": "volver al paso 1 (03a)"
+    },
+    {
+      "id": "m10",
+      "from": "session-store",
+      "to": "bff",
+      "y": 625,
+      "label": "↩ presesión válida",
+      "variant": "return"
+    },
+    {
+      "id": "m11",
+      "from": "bff",
+      "to": "auth-svc",
+      "y": 655,
+      "label": "12 · solicitar reto (user_ref)",
+      "variant": "security",
+      "note": "token interno aud=auth-svc"
+    },
+    {
+      "id": "m12",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 732,
+      "label": "alt · solicitud de reto rechazada",
+      "variant": "dashed",
+      "note": "hasta bloqueado_hasta = ahora + 30 s (fijado en 03c)"
+    },
+    {
+      "id": "m13",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 801,
+      "label": "alt · reto rechazado",
+      "variant": "dashed"
+    },
+    {
+      "id": "m14",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 831,
+      "label": "alt · reto rechazado",
+      "variant": "dashed"
+    },
+    {
+      "id": "m15",
+      "from": "auth-svc",
+      "to": "bio-svc",
+      "y": 883,
+      "label": "12 · solicitar reto (user_ref)",
+      "variant": "security",
+      "note": "token interno aud=bio-svc (único cliente de bio-svc)"
+    },
+    {
+      "id": "m16",
+      "from": "bio-svc",
+      "to": "bio-db",
+      "y": 952,
+      "label": "13 · persistir reto_liveness",
+      "note": "{nonce_hash, gesto aleatorio (p. ej. girar a la izquierda + parpadear), expira_en = +60 s, presesion_ref}"
+    },
+    {
+      "id": "m17",
+      "from": "bio-svc",
+      "to": "auth-svc",
+      "y": 1062,
+      "label": "14 · {challenge_id, nonce, instrucción, expira_en}",
+      "variant": "return"
+    },
+    {
+      "id": "m18",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 1092,
+      "label": "14 · reenvía el reto",
+      "variant": "return"
+    },
+    {
+      "id": "m19",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1122,
+      "label": "14 · reenvía el reto",
+      "variant": "return"
+    },
+    {
+      "id": "m20",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 1152,
+      "label": "14 · reenvía el reto",
+      "variant": "return"
+    },
+    {
+      "id": "m21",
+      "from": "mf-sso",
+      "to": "usuario",
+      "y": 1204,
+      "label": "15 · muestra la instrucción",
+      "note": "MediaPipe guía encuadre y gesto (solo UX, no decide); captura N fotogramas JPEG (p. ej. 8–15) durante la ventana del reto"
+    },
+    {
+      "id": "m22",
+      "from": "mf-sso",
+      "to": "edge-proxy",
+      "y": 1347,
+      "label": "16 · POST /bff/auth/face/verify",
+      "note": "multipart/form-data {challenge_id, nonce, frames[]} · edge-proxy valida tamaño máximo"
+    },
+    {
+      "id": "m23",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 1435,
+      "label": "16 · reenvía + X-Request-Id",
+      "note": "bff valida tamaño máximo"
+    },
+    {
+      "id": "m24",
+      "from": "bff",
+      "to": "auth-svc",
+      "y": 1492,
+      "label": "17 · reenvío binario",
+      "variant": "security",
+      "note": "token interno aud=auth-svc"
+    },
+    {
+      "id": "m25",
+      "from": "auth-svc",
+      "to": "bio-svc",
+      "y": 1549,
+      "label": "17 · reenvío binario",
+      "variant": "security",
+      "note": "token interno aud=bio-svc"
+    },
+    {
+      "id": "m26",
+      "from": "bio-svc",
+      "to": "bio-db",
+      "y": 1606,
+      "label": "18 · validar y consumir nonce",
+      "note": "existe, pertenece al usuario y a la presesión, no expirado, no consumido → marcado consumido atómicamente"
+    },
+    {
+      "id": "m27",
+      "from": "bio-db",
+      "to": "bio-svc",
+      "y": 1718,
+      "label": "alt · nonce rechazado",
+      "variant": "dashed"
+    },
+    {
+      "id": "m28",
+      "from": "bio-svc",
+      "to": "auth-svc",
+      "y": 1748,
+      "label": "alt · nonce inválido",
+      "variant": "dashed"
+    },
+    {
+      "id": "m29",
+      "from": "auth-svc",
+      "to": "auth-db",
+      "y": 1778,
+      "label": "alt · intento NONCE_INVALIDO",
+      "variant": "dashed",
+      "note": "auditoría NONCE_INVALIDO; cuenta como intento fallido"
+    },
+    {
+      "id": "m30",
+      "from": "auth-svc",
+      "to": "bff",
+      "y": 1847,
+      "label": "alt · rechazo",
+      "variant": "dashed"
+    },
+    {
+      "id": "m31",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1877,
+      "label": "alt · 409 genérico",
+      "variant": "dashed"
+    },
+    {
+      "id": "m32",
+      "from": "edge-proxy",
+      "to": "mf-sso",
+      "y": 1907,
+      "label": "alt · 409 genérico",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Nonce emitido y consumido en el servidor",
+      "items": [
+        "Paso 13: bio-svc persiste el reto con nonce_hash y expira_en = +60 s",
+        "Paso 18: consumo atómico en bio-db; el cliente nunca decide",
+        "[nonce válido] → continúa en 03c (pasos 19–28)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Ruta obligatoria bff → auth-svc → bio-svc",
+      "items": [
+        "bio-svc solo recibe llamadas de auth-svc; ninguna respuesta va directa al navegador",
+        "Pasos 12, 14 y 17 se dibujan salto a salto",
+        "Paso 15 es interno de mf-sso: se muestra en la nota del mensaje al Usuario"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "* Tecnología propuesta",
+      "items": [
+        "Caddy/Nginx, Redis, PostgreSQL y React + Vite del shell están marcados como propuesta en la sección 0",
+        "Navegador ↔ bff siempre pasa por edge-proxy (relaciones de la sección 2)",
+        "mf-sso se ejecuta dentro del shell; los pasos 27–28 los emite el shell desde esa misma columna"
+      ]
+    }
+  ]
+}

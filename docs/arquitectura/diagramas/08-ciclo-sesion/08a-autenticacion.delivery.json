@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "35909f92-8be8-48ae-a667-37457cce8616",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\08-ciclo-sesion\\candidate-08a.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\08-ciclo-sesion\\08a-autenticacion.html",
+  "specification": {
+    "sha256": "69e035946a13d5c7b5594aa4fe3101e1e0b27c0e52aed98a2394da4857c36402",
+    "bytes": 5237
+  },
+  "artifact": {
+    "sha256": "695e1d2670cc29219e37f2536060ce52026408b3412e15df998ddbb7c735fca0",
+    "bytes": 822947
+  }
+}

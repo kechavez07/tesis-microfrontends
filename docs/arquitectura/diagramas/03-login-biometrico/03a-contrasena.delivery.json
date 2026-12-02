@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "95f36c56-0770-4058-bee9-ea0038483f0f",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03a-contrasena.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03a-contrasena.html",
+  "specification": {
+    "sha256": "f1996bf42ad8b7fdf8a450715e69a56796ef98709aa93ca1db31904e673dd0b0",
+    "bytes": 5690
+  },
+  "artifact": {
+    "sha256": "2495722da9ffc0d2ae8be783e04f447c636e9d6f41b0570822c9e5b70bf87f10",
+    "bytes": 827310
+  }
+}

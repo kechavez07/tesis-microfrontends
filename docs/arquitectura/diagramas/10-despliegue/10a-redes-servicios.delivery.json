@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "9f9fc1ed-731f-483c-862b-5bf722e82582",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\10-despliegue\\candidate-10a.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\10-despliegue\\10a-redes-servicios.html",
+  "specification": {
+    "sha256": "94acc52ec2ce8b25d2ecc3d5498b67e7066bb6e31ba04f09676f7f0dcc05ba75",
+    "bytes": 12257
+  },
+  "artifact": {
+    "sha256": "b9458d9fd8c010ffb5f90515b4450dc4b7f5d2f665b0765cd4b197f014e52210",
+    "bytes": 868511
+  }
+}

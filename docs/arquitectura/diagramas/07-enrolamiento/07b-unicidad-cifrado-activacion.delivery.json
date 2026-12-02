@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d23bd86b-5621-41f1-bbec-45edc99ad477",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\07-enrolamiento\\candidate-07b.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\07-enrolamiento\\07b-unicidad-cifrado-activacion.html",
+  "specification": {
+    "sha256": "3cffaa0a34b996e88471a84a0f82b384f8ec304cc1284b09143dfa9d9dc88191",
+    "bytes": 6833
+  },
+  "artifact": {
+    "sha256": "0bd521c8164c3a13b0b4286246e615d7d66d93fb6cd437d11d61d26df13db02d",
+    "bytes": 831133
+  }
+}

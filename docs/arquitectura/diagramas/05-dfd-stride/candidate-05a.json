@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "DFD STRIDE — 05a Autenticación (F1–F13, F18)",
+    "output": "diagramas/05-dfd-stride/05a-autenticacion.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "Activos A1–A9"
+        },
+        "emphasis": {
+          "label": "A5 de vuelta"
+        },
+        "dashed": {
+          "label": "Condicional (D9)"
+        },
+        "default": {
+          "label": "Sin A1–A9"
+        },
+        "database": {
+          "label": "Almacén"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Internet · dispositivo"
+    },
+    {
+      "label": "Borde"
+    },
+    {
+      "label": "Aplicación"
+    },
+    {
+      "label": "Enclave biométrico"
+    },
+    {
+      "label": "Externos"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "e1",
+      "type": "external",
+      "icon": "person",
+      "label": "E1 Usuario",
+      "stage": 0,
+      "row": 1
+    },
+    {
+      "id": "p1",
+      "type": "frontend",
+      "label": "P1 Navegador",
+      "sublabel": "shell + MFE",
+      "stage": 0,
+      "row": 2
+    },
+    {
+      "id": "p2",
+      "type": "security",
+      "label": "P2 edge-proxy",
+      "sublabel": "Caddy / Nginx",
+      "tag": "propuesta",
+      "stage": 1,
+      "row": 2
+    },
+    {
+      "id": "d6",
+      "type": "security",
+      "label": "D6 Docker secrets",
+      "sublabel": "claves A8",
+      "stage": 2,
+      "row": 0
+    },
+    {
+      "id": "d1",
+      "type": "database",
+      "label": "D1 session-store",
+      "sublabel": "Redis",
+      "tag": "propuesta",
+      "stage": 2,
+      "row": 1
+    },
+    {
+      "id": "p3",
+      "type": "backend",
+      "label": "P3 bff",
+      "sublabel": "sesión · CSRF",
+      "stage": 2,
+      "row": 2
+    },
+    {
+      "id": "p4",
+      "type": "backend",
+      "label": "P4 auth-svc",
+      "sublabel": "FastAPI",
+      "stage": 2,
+      "row": 3
+    },
+    {
+      "id": "d2",
+      "type": "database",
+      "label": "D2 auth-db",
+      "sublabel": "PostgreSQL",
+      "tag": "datos · TB4",
+      "stage": 2,
+      "row": 4
+    },
+    {
+      "id": "p5",
+      "type": "backend",
+      "label": "P5 bio-svc",
+      "sublabel": "FastAPI",
+      "stage": 3,
+      "row": 3
+    },
+    {
+      "id": "d3",
+      "type": "database",
+      "label": "D3 bio-db",
+      "sublabel": "PostgreSQL",
+      "tag": "en TB3",
+      "stage": 3,
+      "row": 4
+    },
+    {
+      "id": "e3",
+      "type": "external",
+      "label": "E3 Face Liveness",
+      "sublabel": "AWS",
+      "tag": "plan B",
+      "stage": 4,
+      "row": 3
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "from": "e1",
+      "to": "p1",
+      "label": "F1 · A1 + cámara",
+      "classification": "dentro del dispositivo",
+      "variant": "security"
+    },
+    {
+      "id": "f2",
+      "from": "p1",
+      "to": "p2",
+      "label": "F2 · A1/A2+A7/A5",
+      "classification": "cruza TB1 (TLS)",
+      "variant": "security"
+    },
+    {
+      "id": "f3",
+      "from": "p2",
+      "to": "p3",
+      "label": "F3 · A1/A2+A7/A5",
+      "classification": "cruza TB2",
+      "variant": "security"
+    },
+    {
+      "id": "f4",
+      "from": "p3",
+      "to": "d1",
+      "label": "F4 ↔ estado de sesión",
+      "classification": "csrf_secret · sin límite"
+    },
+    {
+      "id": "f5",
+      "from": "p3",
+      "to": "p4",
+      "label": "F5 · A1, A2+A7, A6",
+      "classification": "aud=auth-svc",
+      "variant": "security"
+    },
+    {
+      "id": "f6",
+      "from": "p4",
+      "to": "d2",
+      "label": "F6 ↔ Argon2id, A9 cifrado",
+      "classification": "contadores, consentimiento · cruza TB4",
+      "variant": "security"
+    },
+    {
+      "id": "f7",
+      "from": "p4",
+      "to": "p5",
+      "label": "F7 · A2+A7, A6",
+      "classification": "aud=bio-svc · TB3",
+      "variant": "security"
+    },
+    {
+      "id": "f8",
+      "from": "p5",
+      "to": "d3",
+      "label": "F8 ↔ A4, A7 (hash)",
+      "classification": "dentro del enclave",
+      "variant": "security"
+    },
+    {
+      "id": "f9",
+      "from": "d6",
+      "to": "p5",
+      "label": "F9 · clave AES-GCM",
+      "classification": "límite: — (spec)",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "f10",
+      "from": "p5",
+      "to": "p4",
+      "label": "F10 · decisión",
+      "classification": "A3 no sale · TB3"
+    },
+    {
+      "id": "f11",
+      "from": "p4",
+      "to": "p3",
+      "label": "F11 · aserción",
+      "classification": "autenticación"
+    },
+    {
+      "id": "f12",
+      "from": "p3",
+      "to": "p1",
+      "label": "F12 · A5 Set-Cookie",
+      "classification": "TB2 → TB1",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f13",
+      "from": "d6",
+      "to": "p3",
+      "label": "F13 · clave ES256",
+      "classification": "clave privada · sin límite",
+      "variant": "security"
+    },
+    {
+      "id": "f18",
+      "from": "p5",
+      "to": "e3",
+      "label": "F18 · A2 liveness",
+      "classification": "TB5 + transf. internac.",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Límites de confianza (cómo leerlos)",
+      "items": [
+        "TB1 Internet ↔ Borde: entre las columnas Internet y Borde (F2; F12 de vuelta)",
+        "TB2 Borde ↔ Aplicación: entre Borde y Aplicación (F3; F12 de vuelta)",
+        "TB3 Aplicación ↔ Enclave biométrico: entre Aplicación y Enclave (F7 entrada, F10 salida)",
+        "TB4 Aplicación ↔ Datos: franja inferior de Aplicación, D2 etiquetada «Zona de datos · TB4» (F6)",
+        "TB5 Sistema ↔ Externos: entre Enclave y Externos (F18, condicional)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Elementos (detalle de nodos)",
+      "items": [
+        "E1 Usuario · E3 AWS Face Liveness (condicional, plan B si S3 es no-go): entidades externas",
+        "P1 Navegador: shell + MFE · P2 edge-proxy: Caddy / Nginx (propuesta)",
+        "P3 bff: sesión, CSRF, emisor de tokens, gateway · P4 auth-svc: FastAPI",
+        "P5 bio-svc: FastAPI + DeepFace (ArcFace) + Silent-Face",
+        "D1 session-store: Redis (propuesta) · D2 auth-db y D3 bio-db: PostgreSQL (propuesta)",
+        "D6 Docker secrets: claves A8, credenciales",
+        "D2 en la zona de datos (TB4); D3 dentro del enclave (TB3)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Flujos F1–F7 (activo · límite)",
+      "items": [
+        "F1 E1 → P1: A1, captura de cámara · — (dentro del dispositivo)",
+        "F2 P1 → P2: A1 (login) / A2 + A7 (verificación) / A5 · TB1 Internet → Borde (TLS)",
+        "F3 P2 → P3: A1 / A2 + A7 / A5 · TB2 Borde → Aplicación",
+        "F4 P3 ↔ D1: estado de sesión, csrf_secret · —",
+        "F5 P3 → P4: A1, A2 + A7, A6 (aud=auth-svc) · —",
+        "F6 P4 ↔ D2: hash Argon2id, A9 cifrado, contadores, consentimiento · TB4 Aplicación → Datos",
+        "F7 P4 → P5: A2 + A7, A6 (aud=bio-svc) · TB3 Aplicación → Enclave biométrico"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Flujos F8–F13 y F18 (activo · límite)",
+      "items": [
+        "F8 P5 ↔ D3: A4, A7 (hash) · — (dentro del enclave)",
+        "F9 D6 → P5: clave AES-GCM · —",
+        "F10 P5 → P4: decisión {pad_ok, reto_ok, match, puntaje}; A3 no sale · TB3 (salida)",
+        "F11 P4 → P3: aserción de autenticación · —",
+        "F12 P3 → P1: A5 (Set-Cookie) · TB2 → TB1",
+        "F13 D6 → P3: clave privada ES256 · —",
+        "F18 P5 → E3 (condicional): A2 para liveness · TB5 + transferencia internacional"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Activos sensibles A1–A9",
+      "items": [
+        "A1 Contraseña en claro · secreto de autenticación",
+        "A2 Fotogramas faciales (JPEG) · dato biométrico sensible (LOPDP)",
+        "A3 Embedding facial (vector 512-D) · dato biométrico sensible",
+        "A4 Plantilla biométrica cifrada · dato biométrico sensible (cifrado)",
+        "A5 Cookie de sesión __Host-sid / __Host-presid · credencial al portador",
+        "A6 Token interno JWT · credencial al portador, vida corta",
+        "A7 Nonce de reto · material anti-replay",
+        "A8 Clave privada de firma ES256 / clave AES-GCM · material criptográfico",
+        "A9 Secreto TOTP · secreto de autenticación"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Qué debe verse",
+      "items": [
+        "A3 (embedding) confinado dentro de TB3: F10 devuelve solo la decisión",
+        "A1 y A2 cruzan TB1–TB3 solo cifrados por TLS hasta su procesamiento",
+        "A5 es el único activo que vuelve al navegador (F12)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · F2 / P1",
+      "items": [
+        "Amenazas: S foto, video, cámara virtual; T manipulación de fotogramas; I XSS en un MFE",
+        "Controles: PAD + reto activo con nonce en servidor; CSP; ningún token en JS; prueba documentada de inyección (OBS) como riesgo residual"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · P3",
+      "items": [
+        "Amenazas: S robo de cookie; T CSRF; E sesión pendiente usada como activa",
+        "Controles: HttpOnly + SameSite=Strict + token CSRF + verificación de Origin; estado de sesión explícito; regeneración de sid"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · F5–F7",
+      "items": [
+        "Amenazas: R negación de intentos; I intercepción interna",
+        "Controles: auditoría con correlation_id; red interna sin puertos publicados; token con aud único (mTLS no cubierto, declarado)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · P5 / D3",
+      "items": [
+        "Amenazas: I fuga de biometría; T sustitución de plantilla",
+        "Controles: solo embeddings cifrados AES-GCM con AAD; red aislada; único cliente auth-svc; imágenes solo en memoria"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · P4",
+      "items": [
+        "Amenazas: D fuerza bruta / agotamiento de cómputo biométrico",
+        "Controles: rate limiting en borde + contadores por cuenta (5 → 30 s; 50 → deshabilitar); límite de tamaño de multipart"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "STRIDE · D6",
+      "items": [
+        "Amenazas: I exposición de claves",
+        "Controles: Docker secrets, rotación de JWKS con solapamiento, clave AES con key_id versionado"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Continúa en 05b",
+      "items": [
+        "F14–F17 (negocio, auditoría D5 y SMTP E2) y STRIDE A6 / P6 están en 05b"
+      ]
+    }
+  ]
+}

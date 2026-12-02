@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Flujo de datos para STRIDE (DFD)",
+    "output": "05-dfd-stride.html",
+    "locale": "es",
+    "quality_profile": "standard",
+    "viewBox": [800, 500]
+  },
+  "components": [
+    { "id": "e1", "type": "external", "label": "E1 Usuario", "pos": [40, 120], "size": [70, 50] },
+    { "id": "p1", "type": "frontend", "label": "P1 Nav", "pos": [140, 120], "size": [70, 50] },
+    { "id": "p2", "type": "security", "label": "P2 Edge", "pos": [240, 120], "size": [70, 50] },
+    { "id": "p3", "type": "backend", "label": "P3 BFF", "pos": [340, 120], "size": [70, 50] },
+    { "id": "p4", "type": "backend", "label": "P4 Auth", "pos": [340, 240], "size": [70, 50] },
+    { "id": "p5", "type": "backend", "label": "P5 Bio", "pos": [450, 240], "size": [70, 50] },
+    { "id": "p6", "type": "backend", "label": "P6 Subg", "pos": [450, 120], "size": [70, 50] },
+    { "id": "d1", "type": "database", "label": "D1 Sess", "pos": [240, 240], "size": [70, 50] },
+    { "id": "d2", "type": "database", "label": "D2 Auth", "pos": [140, 240], "size": [70, 50] },
+    { "id": "d3", "type": "database", "label": "D3 Bio", "pos": [450, 340], "size": [70, 50] },
+    { "id": "d4", "type": "database", "label": "D4 Data", "pos": [560, 120], "size": [70, 50] },
+    { "id": "d6", "type": "cloud", "label": "D6 Sec", "pos": [340, 340], "size": [70, 50] },
+    { "id": "e2", "type": "external", "label": "E2 SMTP", "pos": [560, 240], "size": [70, 50] },
+    { "id": "e3", "type": "cloud", "label": "E3 AWS", "pos": [40, 340], "size": [70, 50], "tag": "Plan B" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "TB1 Internet", "wraps": ["e1", "p1"] },
+    { "kind": "region", "label": "TB2 Borde", "wraps": ["p2"] },
+    { "kind": "region", "label": "TB3 Bio", "wraps": ["p5", "d3"] },
+    { "kind": "region", "label": "TB5 App", "wraps": ["p3", "p4", "p6", "d1", "d2", "d4"] }
+  ],
+  "connections": [
+    { "id": "f1", "from": "e1", "to": "p1", "label": "A1 pwd" },
+    { "id": "f2", "from": "p1", "to": "p2", "label": "A1,A2,A7,A5 (TLS)", "variant": "emphasis" },
+    { "id": "f3", "from": "p2", "to": "p3", "label": "A1,A2,A5", "labelDy": -35 },
+    { "id": "f5", "from": "p3", "to": "p4", "label": "A1,A2,A7", "labelDy": 50 },
+    { "id": "f7", "from": "p4", "to": "p5", "label": "A2,A7,A6", "labelDy": 50 },
+    { "id": "f8", "from": "p5", "to": "d3", "label": "A4,A7", "labelDy": 30 },
+    { "id": "f10", "from": "p5", "to": "p4", "label": "NO A3 ✓", "variant": "emphasis" },
+    { "id": "f12", "from": "p3", "to": "p1", "label": "A5 cookie", "variant": "emphasis" },
+    { "id": "f13", "from": "d6", "to": "p3", "label": "ES256", "labelDy": -60 },
+    { "id": "f14", "from": "p3", "to": "p6", "label": "A6(per-svc)" },
+    { "id": "f15", "from": "p6", "to": "d4", "label": "Negocio" },
+    { "id": "f18", "from": "p5", "to": "e3", "label": "A2 (plan B)", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Activos principales",
+      "items": [
+        "A1: Contraseña en claro (P1 → P3)",
+        "A2: Fotogramas faciales (P4 → P5)",
+        "A3: Embedding (confinado en P5/D3 NUNCA sale)",
+        "A5: Cookie sesión (ÚNICO activo que vuelve a T B1)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Límites de confianza",
+      "items": [
+        "TB1 (Internet/Nav): A1, A5 viajan con TLS",
+        "TB2 (Borde): P2 solo reenvía",
+        "TB3 (Bio): A3 confinado, solo A4 cifrado en disco",
+        "TB5 (App): Tokens internos A6 por servicio (aud)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "CRÍTICO F10: Embedding confinado",
+      "items": [
+        "P5 (bio-svc) genera A3 (embedding facial)",
+        "F10: Retorna SOLO {pad_ok, match, puntaje} a P4",
+        "A3 NUNCA sale de TB3: en memoria, descartado",
+        "Previene fuga biométrica, cumple LOPDP"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Flujos de criptografía",
+      "items": [
+        "F13: Clave privada ES256 desde D6 a P3 (firmar tokens)",
+        "F9: Clave AES-256-GCM de D6 a P5 (cifrar plantillas)",
+        "Ambas en Docker secrets, rotación periódica"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "STRIDE mitiguantes clave",
+      "items": [
+        "S (Spoofing): 2FA pwd+face, JWT con sig ES256",
+        "T (Tampering): CSRF token, tiempo constante, mTLS futuro",
+        "I (Info Disclosure): TLS en borde, A3 confinado",
+        "E (Elevation): aud por servicio, autorización por rol",
+        "D (Denial): Rate limiting, contadores bloqueo"
+      ]
+    }
+  ]
+}

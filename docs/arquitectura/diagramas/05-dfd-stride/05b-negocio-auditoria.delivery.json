@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "182f11f7-8066-447e-9ed3-7733f342e7a2",
+  "status": "current",
+  "command": "deliver",
+  "type": "dataflow",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\05-dfd-stride\\candidate-05b.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\05-dfd-stride\\05b-negocio-auditoria.html",
+  "specification": {
+    "sha256": "5229c34c47d4206e2c6392e8156820f965d74e60cacc8f2d0b7f078fe5b4e982",
+    "bytes": 4153
+  },
+  "artifact": {
+    "sha256": "9802c84fde1503e65d4e1b4d148360be540fa1de32a1242cd3d199abc2124057",
+    "bytes": 818950
+  }
+}

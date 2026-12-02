@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Propagación de sesión 04a — Cookie, sesión y CSRF en el bff (pasos 1–9)",
+    "subtitle": "Caso: consulta «Mis préstamos» desde mf-biblioteca (Angular). Ningún token llega al navegador.",
+    "output": "diagramas/04-propagacion-sesion/04a-sesion-csrf.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": { "label": "Llamada" },
+        "emphasis": { "label": "Petición del navegador (solo cookie + X-CSRF-Token)" },
+        "return": { "label": "Respuesta" },
+        "dashed": { "label": "Rama alternativa (alt de la tabla)" }
+      }
+    }
+  },
+  "participants": [
+    { "id": "usuario", "type": "external", "label": "Usuario", "sublabel": "navegador" },
+    { "id": "mf-biblioteca", "type": "frontend", "label": "mf-biblioteca", "sublabel": "Angular" },
+    { "id": "shell", "type": "frontend", "label": "shell", "sublabel": "React + Vite *" },
+    { "id": "edge-proxy", "type": "security", "label": "edge-proxy", "sublabel": "Caddy/Nginx *" },
+    { "id": "bff", "type": "backend", "label": "bff", "sublabel": "NestJS + gateway *" },
+    { "id": "session-store", "type": "database", "label": "session-store", "sublabel": "Redis *" }
+  ],
+  "segments": [
+    { "from": 150, "to": 360, "label": "1–3 · construcción de la operación en el navegador" },
+    { "from": 368, "to": 610, "label": "4–7 · petición autenticada solo por cookie" },
+    { "from": 618, "to": 850, "label": "alt [sesión expirada o revocada]" },
+    { "from": 858, "to": 930, "label": "[sesión ACTIVA] · 8 · comparación CSRF" },
+    { "from": 938, "to": 1060, "label": "alt [CSRF inválido u Origin ajeno]" },
+    { "from": 1068, "to": 1130, "label": "[CSRF válido] · 9 · el gateway valida y planifica → continúa en 04b" }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "usuario",
+      "to": "mf-biblioteca",
+      "y": 180,
+      "label": "1 · abre «Mis préstamos»",
+      "note": "2 · mf-biblioteca → HttpInterceptor / apollo-angular: construye la operación query MisPrestamos"
+    },
+    {
+      "id": "m02",
+      "from": "mf-biblioteca",
+      "to": "shell",
+      "y": 250,
+      "label": "3 · getCsrfToken()",
+      "note": "contrato del shell: window.__shell.getCsrfToken() o evento"
+    },
+    {
+      "id": "m03",
+      "from": "shell",
+      "to": "mf-biblioteca",
+      "y": 316,
+      "label": "↩ csrfToken",
+      "variant": "return",
+      "note": "3 · el interceptor añade X-CSRF-Token; withCredentials: true"
+    },
+    {
+      "id": "m04",
+      "from": "mf-biblioteca",
+      "to": "edge-proxy",
+      "y": 396,
+      "label": "4 · POST /graphql",
+      "variant": "emphasis",
+      "note": "Content-Type: application/json + X-CSRF-Token · la cookie __Host-sid la adjunta el navegador"
+    },
+    {
+      "id": "m05",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 466,
+      "label": "5 · reenvío + X-Request-Id",
+      "note": "6 · bff verifica Origin = origen propio, método POST y Content-Type JSON (bloquea CSRF de peticiones «simples»)"
+    },
+    {
+      "id": "m06",
+      "from": "bff",
+      "to": "session-store",
+      "y": 546,
+      "label": "7 · busca sid",
+      "note": "comprueba estado=ACTIVA, inactividad y expiración absoluta; renueva TTL de inactividad (expiración deslizante)"
+    },
+    {
+      "id": "m07",
+      "from": "session-store",
+      "to": "bff",
+      "y": 646,
+      "label": "alt · sesión expirada o revocada",
+      "variant": "dashed"
+    },
+    {
+      "id": "m08",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 676,
+      "label": "alt · HTTP 401",
+      "variant": "dashed",
+      "note": "convención fijada: el gateway no devuelve 200 con UNAUTHENTICATED"
+    },
+    {
+      "id": "m09",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 730,
+      "label": "alt · HTTP 401",
+      "variant": "dashed"
+    },
+    {
+      "id": "m10",
+      "from": "mf-biblioteca",
+      "to": "shell",
+      "y": 760,
+      "label": "alt · el interceptor notifica 401",
+      "variant": "dashed"
+    },
+    {
+      "id": "m11",
+      "from": "shell",
+      "to": "mf-biblioteca",
+      "y": 790,
+      "label": "alt · session:ended",
+      "variant": "dashed",
+      "note": "BroadcastChannel('auth'): todas las pestañas y MFE limpian estado y redirigen a /sso"
+    },
+    {
+      "id": "m12",
+      "from": "session-store",
+      "to": "bff",
+      "y": 880,
+      "label": "↩ sesión ACTIVA (incl. csrf_secret)",
+      "variant": "return",
+      "note": "8 · bff compara X-CSRF-Token con csrf_secret (comparación en tiempo constante)"
+    },
+    {
+      "id": "m13",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 966,
+      "label": "alt · 403",
+      "variant": "dashed",
+      "note": "auditoría; sin llamada al subgrafo"
+    },
+    {
+      "id": "m14",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 1026,
+      "label": "alt · 403",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Qué viaja desde el navegador",
+      "items": [
+        "Solo la cookie opaca __Host-sid y el token anti-CSRF (X-CSRF-Token)",
+        "Pasos 2, 6, 8 y 9 son internos: se muestran como notas o bandas, no como llamadas",
+        "Paso 9: profundidad, complejidad y persisted query si aplica; planifica → subgrafo biblioteca"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Variantes por stack (nota lateral)",
+      "items": [
+        "React (mf-sso, mf-academico): Apollo Client HttpLink({ credentials: 'include' }) + link que añade X-CSRF-Token; error link que detecta 401",
+        "Next.js (mf-admin): cliente igual que React; SSR: el servidor Next.js reenvía la cookie entrante al bff por red interna",
+        "Angular (mf-biblioteca): HttpInterceptor (withCredentials + cabecera) usado por apollo-angular"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "* Propuesta",
+      "items": [
+        "React + Vite (shell), Caddy/Nginx, Redis y el gateway GraphQL (Hive Gateway) son propuesta (sección 0, D7)",
+        "Plan B D7: bff sin supergrafo, enrutando a un endpoint GraphQL por módulo",
+        "Los pasos 10–16 y los alt del subgrafo y de logout están en 04b"
+      ]
+    }
+  ]
+}

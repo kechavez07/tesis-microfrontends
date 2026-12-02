@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Despliegue en Docker Compose",
+    "output": "10-despliegue.html",
+    "locale": "es",
+    "quality_profile": "standard",
+    "viewBox": [1200, 800]
+  },
+  "components": [
+    { "id": "entrada", "type": "cloud", "label": "443 (HTTPS)", "pos": [50, 100], "size": [100, 50], "tag": "único" },
+    { "id": "edge-proxy", "type": "security", "label": "Caddy", "pos": [200, 100], "size": [100, 50] },
+    { "id": "bff", "type": "backend", "label": "bff", "pos": [350, 100], "size": [80, 50] },
+    { "id": "auth-svc", "type": "backend", "label": "auth-svc", "pos": [100, 250], "size": [80, 50] },
+    { "id": "bio-svc", "type": "backend", "label": "bio-svc", "pos": [250, 250], "size": [80, 50], "tag": "aislado" },
+    { "id": "admin-svc", "type": "backend", "label": "admin-svc", "pos": [400, 250], "size": [80, 50] },
+    { "id": "session-store", "type": "database", "label": "Redis", "pos": [550, 100], "size": [80, 50] },
+    { "id": "auth-db", "type": "database", "label": "auth-db", "pos": [100, 400], "size": [80, 50] },
+    { "id": "bio-db", "type": "database", "label": "bio-db", "pos": [250, 400], "size": [80, 50], "tag": "aislada" },
+    { "id": "admin-db", "type": "database", "label": "admin-db", "pos": [400, 400], "size": [80, 50] },
+    { "id": "secrets", "type": "cloud", "label": "Secrets", "pos": [50, 500], "size": [100, 50], "tag": "ES256, AES" },
+    { "id": "volumes", "type": "cloud", "label": "Volúmenes", "pos": [200, 500], "size": [100, 50], "tag": "persistencia" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "net-proxy", "wraps": ["entrada", "edge-proxy"] },
+    { "kind": "region", "label": "net-app", "wraps": ["bff", "auth-svc", "admin-svc", "session-store"] },
+    { "kind": "region", "label": "net-bio (aislada)", "wraps": ["bio-svc", "bio-db"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "entrada", "to": "edge-proxy", "label": "443", "variant": "emphasis" },
+    { "id": "c2", "from": "edge-proxy", "to": "bff", "label": "8080", "variant": "default" },
+    { "id": "c3", "from": "bff", "to": "auth-svc", "label": "3000", "variant": "default" },
+    { "id": "c4", "from": "bff", "to": "admin-svc", "label": "4000", "variant": "default" },
+    { "id": "c5", "from": "bff", "to": "bio-svc", "label": "5000 (net-bio)", "variant": "security" },
+    { "id": "c6", "from": "bff", "to": "session-store", "label": "6379", "variant": "default" },
+    { "id": "c7", "from": "auth-svc", "to": "auth-db", "label": "5432", "labelDy": 24, "variant": "default" },
+    { "id": "c8", "from": "bio-svc", "to": "bio-db", "label": "5432 (net-bio)", "labelDy": 24, "variant": "security" },
+    { "id": "c9", "from": "admin-svc", "to": "admin-db", "label": "5432", "labelDy": 24, "variant": "default" },
+    { "id": "c10", "from": "secrets", "to": "bff", "label": "ES256", "variant": "dashed" },
+    { "id": "c11", "from": "secrets", "to": "bio-svc", "label": "AES-256-GCM", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Punto de entrada único (Puerto 443)",
+      "items": [
+        "edge-proxy (Caddy) escucha en 0.0.0.0:443",
+        "Termina TLS, reenvía HTTP a bff:8080",
+        "Ningún otro puerto publicado en el host"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Red de aplicación (net-app)",
+      "items": [
+        "Contiene: bff, auth-svc, admin-svc, session-store (Redis)",
+        "Comunicación interna por DNS (nombres de servicio Docker)",
+        "Sin puertos publicados; acceso externo solo por bff desde edge-proxy"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Red biométrica aislada (net-bio)",
+      "items": [
+        "Contiene: bio-svc y bio-db",
+        "bio-svc solo reachable desde bff (puente entre redes)",
+        "bio-db SIN puerto publicado; aislamiento total de red"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Bases de datos (PostgreSQL instancias separadas)",
+      "items": [
+        "auth-db: usuarios, contraseñas, sesiones, auditoria",
+        "bio-db: plantillas biométricas, retos (aislada en net-bio)",
+        "admin-db: datos de administración",
+        "Ninguna expone puerto; solo acceso por DNS interno"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Docker secrets y volúmenes",
+      "items": [
+        "Secrets: clave privada ES256 (bff), clave AES-256-GCM (bio-svc)",
+        "Montadas como archivos read-only en /run/secrets/ (efímero, no en imagen)",
+        "Volúmenes: persistencia de datos PostgreSQL, caché Redis"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Notas: docker-compose.yml no diagramado",
+      "items": [
+        "Servicios: edge-proxy, bff, auth-svc, bio-svc, admin-svc, auth-db, bio-db, admin-db, session-store",
+        "Redes: net-proxy, net-app, net-bio",
+        "Secrets: docker secret create — ES256_KEY, AES_KEY",
+        "Puertos: solo 443:443 en edge-proxy; resto sin ports"
+      ]
+    }
+  ]
+}

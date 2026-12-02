@@ -1,0 +1,164 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Ciclo de vida de la sesión (c): sesión activa y cierre",
+    "output": "diagramas/08-ciclo-sesion/08c-sesion-activa-cierre.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Estado de sesión inicial"
+        },
+        "active": {
+          "label": "Estado de sesión"
+        },
+        "waiting": {
+          "label": "Estado de sesión pendiente o en espera"
+        },
+        "neutral": {
+          "label": "Estado de sesión finalizada"
+        },
+        "failure": {
+          "label": "Estado de cuenta"
+        }
+      }
+    }
+  },
+  "mainPath": [
+    "activa",
+    "expirada",
+    "anonimo"
+  ],
+  "states": [
+    {
+      "id": "activa",
+      "type": "active",
+      "label": "ACTIVA",
+      "sublabel": "__Host-sid · Redis sess:*",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "expirada",
+      "type": "neutral",
+      "label": "EXPIRADA",
+      "sublabel": "Cookie inválida · registro en sesion",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "revocada",
+      "type": "neutral",
+      "label": "REVOCADA",
+      "sublabel": "Cookie inválida · registro en sesion",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "anonimo",
+      "type": "start",
+      "label": "ANÓNIMO",
+      "sublabel": "Credencial: ninguna",
+      "tag": "estado de sesión"
+    },
+    {
+      "id": "cuenta-bloqueada",
+      "type": "failure",
+      "label": "CUENTA_BLOQUEADA",
+      "sublabel": "Ninguno; requiere Administrador",
+      "tag": "estado de cuenta"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t12",
+      "from": "activa",
+      "to": "activa",
+      "label": "T12 · Petición válida"
+    },
+    {
+      "id": "t13",
+      "from": "activa",
+      "to": "expirada",
+      "label": "T13 · 15 min sin actividad o 8 h absolutas",
+      "variant": "dashed"
+    },
+    {
+      "id": "t14",
+      "from": "activa",
+      "to": "revocada",
+      "label": "T14 · Logout, cambio de contraseña, revocación por Administrador, revocación de consentimiento"
+    },
+    {
+      "id": "t15c",
+      "from": "activa",
+      "to": "cuenta-bloqueada",
+      "label": "T15 · Administrador suspende o umbral de fallos_password",
+      "variant": "security"
+    },
+    {
+      "id": "t16a",
+      "from": "expirada",
+      "to": "anonimo",
+      "label": "T16 · Siguiente petición"
+    },
+    {
+      "id": "t16b",
+      "from": "revocada",
+      "to": "anonimo",
+      "label": "T16 · Siguiente petición"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Estados de sesión",
+      "items": [
+        "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
+        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*",
+        "EXPIRADA — Credencial: cookie inválida · Acceso: ninguno → redirección a /sso · Almacén: registro en sesion",
+        "REVOCADA — Credencial: cookie inválida · Acceso: ninguno → redirección a /sso · Almacén: registro en sesion"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Estados de cuenta",
+      "items": [
+        "CUENTA_BLOQUEADA — Credencial: — (estado de cuenta) · Acceso: ninguno; requiere Administrador · Almacén: usuario.estado",
+        "Cualquiera → CUENTA_BLOQUEADA: Administrador suspende o umbral de fallos_password"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Guardas / efectos (T12–T16)",
+      "items": [
+        "T12 ACTIVA → ACTIVA: renueva TTL de inactividad",
+        "T13 ACTIVA → EXPIRADA: session:ended por BroadcastChannel",
+        "T14 ACTIVA → REVOCADA: elimina de Redis; revocada_en, motivo_revocacion; revoca todas las sesiones del usuario cuando aplica",
+        "T15 Cualquiera → CUENTA_BLOQUEADA: revoca sesiones activas",
+        "T16 EXPIRADA / REVOCADA → ANÓNIMO: cookie expirada"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Qué debe verse",
+      "items": [
+        "El bloqueo afecta a la cuenta, no solo a la pestaña"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Línea discontinua: tiempos de sesión propuestos (sección 0)",
+      "items": [
+        "Tiempos de sesión propuestos: inactividad 15 min, vida absoluta 8 h, sesión pendiente 5 min",
+        "Redis como almacén de sesiones (propuesta)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Viene de 08a",
+      "items": [
+        "ACTIVA se alcanza solo por T4 (rostro) o T5 (TOTP) desde un estado pendiente (08a)"
+      ]
+    }
+  ]
+}

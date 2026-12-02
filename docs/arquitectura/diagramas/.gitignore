@@ -1,0 +1,5 @@
+# Generado por Archify: se regenera desde las fuentes
+*.html
+*.png
+review-*/
+visual-check-*/

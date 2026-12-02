@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "767e1002-4366-4f4c-901a-6eb6d8062338",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\06-modelo-datos\\candidate.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\06-modelo-datos\\06-modelo-datos.html",
+  "specification": {
+    "sha256": "a18fac0eb79858ca2dec22d4adbd2e144b7571427c095c0f1fb9f9b6579b8b16",
+    "bytes": 19510
+  },
+  "artifact": {
+    "sha256": "1fb55f7b77c173a3b6f83116c77e0a61503c25934e9496d799fec1ba46defe9a",
+    "bytes": 897020
+  }
+}

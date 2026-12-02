@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "standard",
+  "specification": {
+    "path": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\09-antes-despues\\head.json",
+    "sha256": "818f958f557bd6290bb33b051e1d90384662f7b602a14433cc5a0bbbf0be2b78",
+    "bytes": 1581
+  },
+  "artifact": {
+    "path": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\09-antes-despues\\09-despues.html"
+  },
+  "gates": {
+    "validate": "fail",
+    "deliver": "not-run",
+    "check": "not-run",
+    "browser-check": "not-run"
+  },
+  "failedStage": "validate",
+  "diagnostics": [
+    {
+      "code": "layout/constraint",
+      "severity": "error",
+      "message": "Label \"JWT\" overlaps component \"svc\" — adjust labelDx/labelDy/labelSegment or set labelAt.\n  label rect: [393, 276, 30, 14]\n  component \"svc\" rect: [300, 280, 100, 50]\n  Suggested fix: set labelAt [408, 344] or set labelDy 58 (below); or set labelAt [408, 272] or set labelDy -14 (above)",
+      "subject": {
+        "diagramType": "architecture"
+      }
+    },
+    {
+      "code": "layout/constraint",
+      "severity": "error",
+      "message": "Label \"Argon2id\" overlaps component \"svc\" — adjust labelDx/labelDy/labelSegment or set labelAt.\n  label rect: [326, 310, 48, 14]\n  component \"svc\" rect: [300, 280, 100, 50]\n  Suggested fix: set labelAt [350, 344] or set labelDy 24 (below); or set labelAt [350, 272] or set labelDy -48 (above)",
+      "subject": {
+        "diagramType": "architecture"
+      }
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 2,
+    "shown": 2,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\09-antes-despues\\09-despues.finalize.json",
+    "summaryReceipt": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\09-antes-despues\\09-despues.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-21T21:17:17.561Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1364,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "nextAction": {
+    "action": "edit-in-place",
+    "candidate": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\09-antes-despues\\head.json",
+    "constraint": "Preserve unaffected semantics and geometry; apply each diagnostic's supportedFixes, or the fix its message names, and do not replace the whole candidate.",
+    "then": "finalize-once"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4605ed3b-650f-4fa0-adfb-e7771bd3f873",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.html",
+  "specification": {
+    "sha256": "cd73302fed99abc29560de791130ffdfa35eddfadbd1633c274081f656aa7a7b",
+    "bytes": 7036
+  },
+  "artifact": {
+    "sha256": "2dfbdff4b03c50b806ce0a152dfc1c069975583eb41c5b5d9061f3916ca00518",
+    "bytes": 834972
+  }
+}

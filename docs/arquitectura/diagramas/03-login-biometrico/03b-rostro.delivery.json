@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "61498b8c-ad25-4f9b-b36f-e6a4f47c64a9",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03b-rostro.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03b-rostro.html",
+  "specification": {
+    "sha256": "9f3bb71b8fac0859c96df94b1d3c664bb9cb94779790aa5aa60f155b2208aa09",
+    "bytes": 10167
+  },
+  "artifact": {
+    "sha256": "a5f7a22ed8bc75617e39eb1f2a40835135825d53c8079610ce73d7a4f7d8bd0e",
+    "bytes": 847507
+  }
+}

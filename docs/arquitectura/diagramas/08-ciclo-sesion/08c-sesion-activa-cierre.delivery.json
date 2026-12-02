@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b079b2be-507d-4e31-afec-094b51df2781",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\08-ciclo-sesion\\candidate-08c.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\08-ciclo-sesion\\08c-sesion-activa-cierre.html",
+  "specification": {
+    "sha256": "bd7f20bb6a9b8262c53adb520d6d9dde044aed4769aa9be6e6d45cabcd7aa307",
+    "bytes": 4733
+  },
+  "artifact": {
+    "sha256": "24774121ae8b026e3a1fb316b15d6a765fea66c44bae99cebfc7305a060fd222",
+    "bytes": 819357
+  }
+}

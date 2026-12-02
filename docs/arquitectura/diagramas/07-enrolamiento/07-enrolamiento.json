@@ -1,0 +1,98 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Enrolamiento biométrico",
+    "output": "07-enrolamiento.html",
+    "locale": "es",
+    "quality_profile": "standard",
+    "animation": "trace"
+  },
+  "lanes": [
+    { "id": "admin", "label": "Administrador" },
+    { "id": "usuario", "label": "Usuario" },
+    { "id": "mf-sso", "label": "mf-sso" },
+    { "id": "bio-svc", "label": "bio-svc" }
+  ],
+  "phases": [
+    { "id": "prep", "label": "Preparación", "fromCol": 0, "toCol": 1 },
+    { "id": "consent", "label": "Consentimiento + captura", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "process", "label": "Procesamiento", "fromCol": 4, "toCol": 5 }
+  ],
+  "mainPath": ["create", "auth", "consent", "reto", "captura", "validate", "finalize", "end"],
+  "nodes": [
+    { "id": "create", "lane": "admin", "col": 0, "type": "external", "label": "1: Usuario creado", "width": 150 },
+    { "id": "auth", "lane": "usuario", "col": 1, "type": "frontend", "label": "2: Autentica (pwd+TOTP)", "width": 160 },
+    { "id": "consent", "lane": "mf-sso", "col": 2, "type": "frontend", "label": "3: Consentimiento LOPDP", "width": 160 },
+    { "id": "reto", "lane": "bio-svc", "col": 3, "type": "backend", "label": "4: Genera reto", "width": 140 },
+    { "id": "captura", "lane": "mf-sso", "col": 3, "type": "frontend", "label": "5: Captura + gesto", "width": 140 },
+    { "id": "validate", "lane": "bio-svc", "col": 4, "type": "backend", "label": "6-9: PAD+calidad+embedding+unicidad", "width": 240 },
+    { "id": "finalize", "lane": "bio-svc", "col": 5, "type": "database", "label": "10-12: Cifra+persiste+activa", "width": 220 },
+    { "id": "end", "lane": "usuario", "col": 5, "type": "external", "label": "13: Enrolado OK", "width": 140 }
+  ],
+  "edges": [
+    { "id": "e1", "from": "create", "to": "auth", "variant": "default" },
+    { "id": "e2", "from": "auth", "to": "consent", "variant": "default" },
+    { "id": "e3", "from": "consent", "to": "reto", "variant": "default" },
+    { "id": "e4", "from": "reto", "to": "captura", "variant": "default" },
+    { "id": "e5", "from": "captura", "to": "validate", "variant": "default" },
+    { "id": "e6", "from": "validate", "to": "finalize", "variant": "emphasis" },
+    { "id": "e7", "from": "finalize", "to": "end", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Paso 3: Consentimiento LOPDP (CRÍTICO)",
+      "items": [
+        "Debe ocurrir ANTES de cualquier captura fotográfica",
+        "Versionado: finalidad, dato (plantilla derivada), base legal, plazo, derechos",
+        "Registrado en consentimiento_biometrico con IP, timestamp y hash de evidencia"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Pasos 6-7: Validación dual",
+      "items": [
+        "PAD pasivo (Silent-Face): detección de ataques de presentación (foto, vídeo, máscara)",
+        "Gesto activo: movimiento verificado (cabeceo, parpadeo, sonrisa)",
+        "Control de calidad: un solo rostro, pose frontal, iluminación, nitidez, distancia interocular"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Paso 9: Unicidad 1:N (NO RETORNA AL CLIENTE)",
+      "items": [
+        "Compara embedding ArcFace contra TODAS las plantillas activas",
+        "Descifrado en memoria; caché con encriptación si volumen lo exige",
+        "Si coincide: respuesta GENÉRICA al usuario, caso de revisión creado para Admin (NUNCA se revela la otra cuenta)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Pasos 10-11: Cifrado + Persistencia",
+      "items": [
+        "AES-256-GCM con IV aleatorio 96 bits",
+        "AAD = usuario_ref || version_modelo (previene mezcla de modelos)",
+        "Si existía plantilla anterior: pasa a REVOCADA en misma transacción (auditoría)"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Excepción: Duplicado detectado",
+      "items": [
+        "Admin notificado: caso de revisión en dashboard de administración",
+        "Usuario recibe respuesta genérica: 'El enrolamiento falló. Por favor, intente más tarde.'",
+        "No se revela que el rostro coincidió con otro usuario (previene ataques de oráculo)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Flujos no diagramados (documentados en tarjetas de cards)",
+      "items": [
+        "Revocación: usuario solicita → soft-delete plantilla → factor se deshabilita → TOTP obligatorio",
+        "Reenrolamiento: 50 fallos acumulados → requiere aprobación Admin + nueva sesión con pwd+otp",
+        "Cambio de modelo: versión modelo permite coexistencia; plantillas antiguas válidas hasta reenrolamiento"
+      ]
+    }
+  ]
+}

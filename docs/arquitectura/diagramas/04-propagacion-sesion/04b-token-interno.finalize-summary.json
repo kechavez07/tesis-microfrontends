@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.json",
+    "sha256": "cd73302fed99abc29560de791130ffdfa35eddfadbd1633c274081f656aa7a7b",
+    "bytes": 7036
+  },
+  "artifact": {
+    "path": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.html",
+    "sha256": "2dfbdff4b03c50b806ce0a152dfc1c069975583eb41c5b5d9061f3916ca00518",
+    "bytes": 834972
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.finalize.json",
+    "summaryReceipt": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\04-propagacion-sesion\\04b-token-interno.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-21T21:17:17.561Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 6553,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

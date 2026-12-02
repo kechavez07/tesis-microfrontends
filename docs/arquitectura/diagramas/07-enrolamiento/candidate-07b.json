@@ -1,0 +1,290 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Enrolamiento biométrico — Pasos 8-13: unicidad, cifrado y activación",
+    "output": "diagramas/07-enrolamiento/07b-unicidad-cifrado-activacion.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "usuario",
+      "label": "Usuario"
+    },
+    {
+      "id": "mf-sso",
+      "label": "mf-sso"
+    },
+    {
+      "id": "bff",
+      "label": "bff"
+    },
+    {
+      "id": "auth-svc",
+      "label": "auth-svc"
+    },
+    {
+      "id": "bio-svc",
+      "label": "bio-svc"
+    },
+    {
+      "id": "admin",
+      "label": "Administrador (solo excepciones)",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "ph-plantilla",
+      "label": "Extracción + unicidad 1:N",
+      "fromCol": 0,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "ph-persist",
+      "label": "Cifrado, descarte y activación",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-tau",
+      "label": "Pendiente S3 (D9): umbral τ ArcFace",
+      "lane": "bio-svc",
+      "fromCol": 2,
+      "toCol": 2,
+      "variant": "dashed"
+    }
+  ],
+  "mainPath": [
+    "prev07a",
+    "s8",
+    "s9",
+    "d9",
+    "s10",
+    "s11",
+    "s12",
+    "s13"
+  ],
+  "nodes": [
+    {
+      "id": "prev07a",
+      "lane": "bio-svc",
+      "col": 0,
+      "type": "external",
+      "icon": "flag",
+      "label": "Viene de 07a",
+      "sublabel": "paso 7 ✓ calidad"
+    },
+    {
+      "id": "s8",
+      "lane": "bio-svc",
+      "col": 1,
+      "type": "backend",
+      "label": "8 · Extracción",
+      "sublabel": "ArcFace · 2-3 fotogramas",
+      "tag": "promedio normalizado"
+    },
+    {
+      "id": "s9",
+      "lane": "bio-svc",
+      "col": 2,
+      "type": "security",
+      "label": "9 · Unicidad 1:N",
+      "sublabel": "vs plantillas activas",
+      "tag": "caché: condicional"
+    },
+    {
+      "id": "d9",
+      "lane": "bio-svc",
+      "col": 3,
+      "type": "security",
+      "icon": "decision",
+      "label": "¿Coincide con otra cuenta?"
+    },
+    {
+      "id": "caso",
+      "lane": "admin",
+      "col": 3,
+      "type": "external",
+      "icon": "person",
+      "label": "Caso de revisión",
+      "sublabel": "para el Administrador"
+    },
+    {
+      "id": "resp",
+      "lane": "usuario",
+      "col": 3,
+      "type": "external",
+      "icon": "stop",
+      "label": "Respuesta genérica",
+      "sublabel": "no revela la cuenta"
+    },
+    {
+      "id": "s10",
+      "lane": "bio-svc",
+      "col": 4,
+      "type": "database",
+      "label": "10 · Cifrado y persistencia",
+      "sublabel": "AES-256-GCM · IV 96 bits",
+      "tag": "previa → REVOCADA"
+    },
+    {
+      "id": "s11",
+      "lane": "bio-svc",
+      "col": 5,
+      "type": "security",
+      "label": "11 · Descarte",
+      "sublabel": "datos en claro",
+      "tag": "nada a disco ni logs"
+    },
+    {
+      "id": "s12",
+      "lane": "auth-svc",
+      "col": 5,
+      "type": "backend",
+      "label": "12 · Activación",
+      "sublabel": "habilita factor rostro",
+      "tag": "ENROLAMIENTO_OK · SMTP"
+    },
+    {
+      "id": "s13",
+      "lane": "usuario",
+      "col": 5,
+      "type": "external",
+      "icon": "success",
+      "label": "13 · Fin",
+      "sublabel": "factor rostro activo"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-prev-s8",
+      "from": "prev07a",
+      "to": "s8",
+      "variant": "default"
+    },
+    {
+      "id": "e-s8-s9",
+      "from": "s8",
+      "to": "s9",
+      "label": "plantilla",
+      "variant": "default"
+    },
+    {
+      "id": "e-s9-d9",
+      "from": "s9",
+      "to": "d9",
+      "variant": "default"
+    },
+    {
+      "id": "e-d9-caso",
+      "from": "d9",
+      "to": "caso",
+      "label": "Sí · crea caso",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-d9-resp",
+      "from": "d9",
+      "to": "resp",
+      "label": "Sí · respuesta genérica",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-d9-s10",
+      "from": "d9",
+      "to": "s10",
+      "label": "No",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s10-s11",
+      "from": "s10",
+      "to": "s11",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s11-s12",
+      "from": "s11",
+      "to": "s12",
+      "label": "plantilla ACTIVA",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s12-s13",
+      "from": "s12",
+      "to": "s13",
+      "label": "notificación SMTP",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Paso 9 · El resultado de unicidad nunca vuelve al cliente",
+      "items": [
+        "Comparación contra todas las plantillas activas, descifradas en memoria",
+        "Caché cifrada en memoria del proceso solo si el volumen lo exige (condicional)",
+        "Sí coincide → no se revela la cuenta coincidente; caso de revisión para el Administrador; respuesta genérica al usuario"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Pasos 10-11 · Cifrado y destrucción de datos en claro",
+      "items": [
+        "AES-256-GCM con key_id activo, IV aleatorio de 96 bits, AAD = usuario_ref‖version_modelo",
+        "Inserta plantilla_biometrica ACTIVA; si existía una anterior pasa a REVOCADA en la misma transacción",
+        "Descarte: se liberan de memoria fotogramas y embeddings en claro; ninguna imagen se escribe a disco ni a logs"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Paso 12 · Activación (auth-svc)",
+      "items": [
+        "auth-svc habilita el factor rostro para la cuenta",
+        "Auditoría ENROLAMIENTO_OK",
+        "Notificación SMTP"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Excepción · Revocación del consentimiento",
+      "items": [
+        "El usuario lo solicita → se registra consentimiento_biometrico.revocado_en",
+        "bio-svc elimina físicamente la plantilla (supresión, LOPDP)",
+        "El factor pasa a TOTP → auditoría"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Excepción · Reenrolamiento tras 50 fallos",
+      "items": [
+        "Requiere aprobación del Administrador",
+        "Y sesión con pwd + otp",
+        "Reinicia fallos_rostro_acumulados"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Excepción · Cambio de modelo (versión)",
+      "items": [
+        "Las plantillas antiguas quedan válidas hasta el reenrolamiento",
+        "version_modelo impide comparar vectores de modelos distintos"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Pendiente (trazo discontinuo)",
+      "items": [
+        "Umbral τ de ArcFace para la comparación: go/no-go al final del spike S3 (D9)"
+      ]
+    }
+  ]
+}

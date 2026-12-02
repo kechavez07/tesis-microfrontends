@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Propagación de sesión 04b — Token interno y validación en el subgrafo (pasos 10–16)",
+    "subtitle": "El JWT interno nace y muere detrás del bff; biblioteca-svc confía en el token, no en la posición de red.",
+    "output": "diagramas/04-propagacion-sesion/04b-token-interno.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": { "label": "Llamada" },
+        "security": { "label": "Llamada con token interno" },
+        "return": { "label": "Respuesta" },
+        "dashed": { "label": "Rama alternativa (alt de la tabla)" }
+      }
+    }
+  },
+  "participants": [
+    { "id": "usuario", "type": "external", "label": "Usuario", "sublabel": "navegador" },
+    { "id": "mf-biblioteca", "type": "frontend", "label": "mf-biblioteca", "sublabel": "Angular" },
+    { "id": "shell", "type": "frontend", "label": "shell", "sublabel": "React + Vite *" },
+    { "id": "edge-proxy", "type": "security", "label": "edge-proxy", "sublabel": "Caddy/Nginx *" },
+    { "id": "bff", "type": "backend", "label": "bff", "sublabel": "NestJS + gateway *" },
+    { "id": "session-store", "type": "database", "label": "session-store", "sublabel": "Redis *" },
+    { "id": "biblioteca-svc", "type": "backend", "label": "biblioteca-svc", "sublabel": "Laravel (Lighthouse)" },
+    { "id": "biblioteca-db", "type": "database", "label": "biblioteca-db", "sublabel": "PostgreSQL *" }
+  ],
+  "segments": [
+    { "from": 150, "to": 210, "label": "★ 10 · el bff emite el JWT interno ES256 (aud=biblioteca-svc, exp +300 s)" },
+    { "from": 218, "to": 300, "label": "11 · llamada al subgrafo" },
+    { "from": 308, "to": 360, "label": "12 · biblioteca-svc valida el token (fallo cerrado)" },
+    { "from": 368, "to": 520, "label": "alt [token interno rechazado]" },
+    { "from": 528, "to": 580, "label": "13 · autorización por rol y propiedad del recurso" },
+    { "from": 588, "to": 710, "label": "alt [rol insuficiente]" },
+    { "from": 718, "to": 980, "label": "14–16 · consulta y respuesta" },
+    { "from": 988, "to": 1260, "label": "alt [logout desde cualquier MFE]" }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "bff",
+      "to": "biblioteca-svc",
+      "y": 244,
+      "label": "11 · POST /graphql",
+      "variant": "security",
+      "note": "Authorization: Bearer <token interno del ★10> · X-Request-Id"
+    },
+    {
+      "id": "m02",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 396,
+      "label": "alt · 401 interno",
+      "variant": "dashed",
+      "note": "nunca se reintenta con otra aud"
+    },
+    {
+      "id": "m03",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 446,
+      "label": "alt · 502/500 genérico",
+      "variant": "dashed",
+      "note": "el bff registra el evento"
+    },
+    {
+      "id": "m04",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 496,
+      "label": "alt · 502/500 genérico",
+      "variant": "dashed"
+    },
+    {
+      "id": "m05",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 616,
+      "label": "alt · 403",
+      "variant": "dashed"
+    },
+    {
+      "id": "m06",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 646,
+      "label": "alt · error GraphQL FORBIDDEN",
+      "variant": "dashed"
+    },
+    {
+      "id": "m07",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 686,
+      "label": "alt · error GraphQL FORBIDDEN",
+      "variant": "dashed"
+    },
+    {
+      "id": "m08",
+      "from": "biblioteca-svc",
+      "to": "biblioteca-db",
+      "y": 746,
+      "label": "14 · consulta"
+    },
+    {
+      "id": "m09",
+      "from": "biblioteca-db",
+      "to": "biblioteca-svc",
+      "y": 776,
+      "label": "↩ resultados",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 806,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return"
+    },
+    {
+      "id": "m11",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 836,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return",
+      "note": "sin token interno: solo datos de negocio"
+    },
+    {
+      "id": "m12",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 890,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "mf-biblioteca",
+      "to": "usuario",
+      "y": 940,
+      "label": "16 · renderiza «Mis préstamos»"
+    },
+    {
+      "id": "m14",
+      "from": "mf-biblioteca",
+      "to": "edge-proxy",
+      "y": 1016,
+      "label": "alt · POST /bff/auth/logout",
+      "variant": "dashed"
+    },
+    {
+      "id": "m15",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 1046,
+      "label": "alt · reenvío",
+      "variant": "dashed"
+    },
+    {
+      "id": "m16",
+      "from": "bff",
+      "to": "session-store",
+      "y": 1076,
+      "label": "alt · elimina la sesión",
+      "variant": "dashed",
+      "note": "marca revocada_en"
+    },
+    {
+      "id": "m17",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1126,
+      "label": "alt · expira la cookie __Host-sid",
+      "variant": "dashed"
+    },
+    {
+      "id": "m18",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 1156,
+      "label": "alt · expira la cookie",
+      "variant": "dashed"
+    },
+    {
+      "id": "m19",
+      "from": "shell",
+      "to": "mf-biblioteca",
+      "y": 1196,
+      "label": "alt · session:ended",
+      "variant": "dashed",
+      "note": "BroadcastChannel('auth') hacia todos los MFE y pestañas"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "★ Paso 10 — emisión del token interno (dentro del bff)",
+      "items": [
+        "JWT ES256 {iss: bff, sub, roles, aud: biblioteca-svc, typ: at+jwt, iat, exp: +300 s, jti, kid}",
+        "Un token por llamada y aud única del servicio destino (D5); nunca sale hacia el navegador",
+        "D7 (propuesta): se emite en el hook de salida del gateway hacia cada subgrafo"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Pasos 12–13 — internos de biblioteca-svc",
+      "items": [
+        "12 · middleware valida firma con JWKS en caché (refresca si el kid es desconocido)",
+        "12 · lista blanca de alg (ES256), iss, aud = biblioteca-svc, typ, exp; fallo cerrado",
+        "13 · autorización por rol y por propiedad: prestamo.usuario_id = sub (prevención de IDOR)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "* Propuesta / plan B",
+      "items": [
+        "Gateway GraphQL Hive Gateway, React + Vite, Caddy/Nginx, Redis y PostgreSQL son propuesta (sección 0, D7)",
+        "Plan B D7: bff sin supergrafo, un endpoint GraphQL por módulo; la seguridad no depende del router",
+        "Logout: la tabla no indica cómo se activa el shell; se dibuja solo la publicación de session:ended"
+      ]
+    }
+  ]
+}

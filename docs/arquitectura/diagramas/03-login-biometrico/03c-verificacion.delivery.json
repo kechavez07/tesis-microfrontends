@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b8e5f9a0-fe62-4ea6-a65f-8c93c8656051",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03c-verificacion.json",
+  "output": "C:\\Users\\kike\\Documents\\uni\\TESTS\\proyecto\\arquitectura\\tesis-arquitectura\\diagramas\\03-login-biometrico\\03c-verificacion.html",
+  "specification": {
+    "sha256": "67cb3d1364160c8fd7a1a998b1d7dd7466600b4d4430d6ce86e27e358772acaf",
+    "bytes": 8737
+  },
+  "artifact": {
+    "sha256": "d6f1b375a6b80d1463b684cbf1f2d57726c82a38350da13167f736e2dcf77391",
+    "bytes": 840376
+  }
+}
