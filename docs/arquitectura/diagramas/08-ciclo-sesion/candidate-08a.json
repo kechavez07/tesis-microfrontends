@@ -130,7 +130,7 @@
         "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
         "PENDIENTE_ROSTRO — Credencial: __Host-presid · Acceso: solo /bff/auth/face/challenge y /bff/auth/face/verify · Almacén: Redis presess:* (300 s)",
         "PENDIENTE_TOTP — Credencial: __Host-presid · Acceso: solo /bff/auth/totp · Almacén: Redis presess:* (300 s)",
-        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*"
+        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql/*, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*"
       ]
     },
     {

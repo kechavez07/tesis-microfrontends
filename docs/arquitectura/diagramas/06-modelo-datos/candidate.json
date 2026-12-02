@@ -774,6 +774,7 @@
         "sess:{sid_hash} → {usuario_id, roles, estado, amr, csrf_secret, creada_en, expira_absoluta} · TTL inactividad 900 s deslizante, tope absoluto 8 h.",
         "presess:{presid_hash} → {usuario_ref, siguiente_factor, creada_en} · TTL 300 s.",
         "user_sessions:{usuario_id} → conjunto de sid_hash · para revocación masiva (cambio de contraseña, acción de admin).",
+        "jti:<jti> → 1 · TTL = exp − ahora · jti de la aserción de auth-svc, consumido con SET NX antes de crear la sesión (ADR-0012).",
         "El estado autoritativo de la sesión en tiempo real vive aquí; la tabla sesion es su registro de auditoría."
       ]
     },

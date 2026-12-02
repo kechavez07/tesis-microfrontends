@@ -110,17 +110,17 @@
     },
     {
       "from": 1176,
-      "to": 1448,
+      "to": 1588,
       "label": "[éxito: PAD, reto y match correctos] · sesión"
     },
     {
-      "from": 1456,
-      "to": 1587,
+      "from": 1596,
+      "to": 1727,
       "label": "★ Paso 26 · primera credencial con acceso a datos"
     },
     {
-      "from": 1595,
-      "to": 1825,
+      "from": 1735,
+      "to": 1965,
       "label": "Arranque del shell"
     }
   ],
@@ -232,15 +232,23 @@
       "from": "auth-svc",
       "to": "bff",
       "y": 1271,
-      "label": "24 · aserción firmada",
+      "label": "24 · aserción JWT ES256",
       "variant": "security",
-      "note": "{sub, roles, amr: [\"pwd\",\"face\"], auth_time} · en alt TOTP: amr: [\"pwd\",\"otp\"]"
+      "note": "typ=auth-assertion+jwt, aud=bff, vida ≤ 60 s, jti de un solo uso, amr = pwd + (face | otp)"
+    },
+    {
+      "id": "m13b",
+      "from": "bff",
+      "to": "session-store",
+      "y": 1375,
+      "label": "24 · SET jti:<jti> 1 NX EX <exp − ahora>",
+      "note": "el bff verifica la aserción con auth_assertion_public_key y consume el jti antes de crear la sesión"
     },
     {
       "id": "m14",
       "from": "bff",
       "to": "session-store",
-      "y": 1359,
+      "y": 1490,
       "label": "25 · eliminar presesión, crear sesión",
       "note": "identificador regenerado (prevención de fijación de sesión), estado=ACTIVA, roles, csrf_secret, TTL inactividad 15 min, absoluto 8 h"
     },
@@ -248,7 +256,7 @@
       "id": "m15",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1491,
+      "y": 1631,
       "label": "26 · Set-Cookie: __Host-sid",
       "variant": "emphasis"
     },
@@ -256,7 +264,7 @@
       "id": "m16",
       "from": "edge-proxy",
       "to": "mf-sso",
-      "y": 1521,
+      "y": 1661,
       "label": "26 · Set-Cookie: __Host-sid",
       "variant": "emphasis",
       "note": "HttpOnly, Secure, SameSite=Strict, Path=/ · Set-Cookie: __Host-presid=; Max-Age=0"
@@ -265,7 +273,7 @@
       "id": "m17",
       "from": "mf-sso",
       "to": "edge-proxy",
-      "y": 1621,
+      "y": 1761,
       "label": "27 · GET /bff/session",
       "note": "emitido por el shell"
     },
@@ -273,14 +281,14 @@
       "id": "m18",
       "from": "edge-proxy",
       "to": "bff",
-      "y": 1676,
+      "y": 1816,
       "label": "27 · reenvía + X-Request-Id"
     },
     {
       "id": "m19",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1706,
+      "y": 1846,
       "label": "27 · {perfil, roles, csrfToken}",
       "variant": "return"
     },
@@ -288,7 +296,7 @@
       "id": "m20",
       "from": "edge-proxy",
       "to": "mf-sso",
-      "y": 1736,
+      "y": 1876,
       "label": "27 · {perfil, roles, csrfToken}",
       "variant": "return",
       "note": "guardado solo en memoria · 28 · shell (interno): carga los MFE permitidos por rol y publica session:started por BroadcastChannel"
@@ -301,6 +309,16 @@
       "items": [
         "Hasta el paso 26 el navegador no posee ninguna credencial con acceso a datos",
         "Paso 25 regenera el identificador de sesión (anti fijación) antes de emitir __Host-sid"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Paso 24 — aserción auth-svc → bff (ADR-0012)",
+      "items": [
+        "El bff valida, en orden y con fallo cerrado: firma ES256 con auth_assertion_public_key, typ=auth-assertion+jwt, iss=auth-svc, aud=bff, exp − iat ≤ 60 s, amr con los dos factores",
+        "Después consume el jti con SET NX EX: si ya existía, la aserción se rechaza como repetición",
+        "Un amr con un solo factor → error genérico (R14), sin sesión",
+        "La aserción nunca llega al navegador (D1)"
       ]
     },
     {

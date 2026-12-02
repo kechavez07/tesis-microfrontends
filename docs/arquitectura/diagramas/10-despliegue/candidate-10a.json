@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Despliegue 10a — Redes Docker y servicios",
-    "output": "10a-redes-servicios.html",
+    "output": "diagramas/10-despliegue/10a-redes-servicios.html",
     "locale": "es",
     "quality_profile": "showcase"
   },
@@ -116,8 +116,8 @@
       "id": "bff",
       "type": "backend",
       "label": "bff",
-      "sublabel": "NestJS + Hive (propuesta)",
-      "tag": "node LTS slim",
+      "sublabel": "enrutador GraphQL por módulo",
+      "tag": "NestJS · node LTS slim",
       "pos": [
         520,
         300
@@ -173,14 +173,29 @@
       ]
     },
     {
-      "id": "biblioteca-svc",
+      "id": "biblioteca-web",
       "type": "backend",
-      "label": "biblioteca-svc",
-      "sublabel": "Laravel",
-      "tag": "php-fpm + nginx",
+      "label": "biblioteca-web",
+      "sublabel": "nginx :8080",
+      "tag": "nginx",
       "pos": [
         800,
         470
+      ],
+      "size": [
+        150,
+        56
+      ]
+    },
+    {
+      "id": "biblioteca-svc",
+      "type": "backend",
+      "label": "biblioteca-svc",
+      "sublabel": "Laravel · php-fpm :9000",
+      "tag": "php-fpm",
+      "pos": [
+        800,
+        560
       ],
       "size": [
         150,
@@ -195,7 +210,7 @@
       "tag": "python slim",
       "pos": [
         800,
-        610
+        680
       ],
       "size": [
         150,
@@ -240,7 +255,7 @@
       "tag": "postgres",
       "pos": [
         1040,
-        470
+        515
       ],
       "size": [
         130,
@@ -255,7 +270,7 @@
       "tag": "postgres",
       "pos": [
         1040,
-        610
+        680
       ],
       "size": [
         130,
@@ -270,7 +285,7 @@
       "tag": "python slim + pesos de modelos",
       "pos": [
         780,
-        720
+        790
       ],
       "size": [
         190,
@@ -285,7 +300,7 @@
       "tag": "postgres",
       "pos": [
         805,
-        830
+        900
       ],
       "size": [
         140,
@@ -299,7 +314,7 @@
       "sublabel": "plan B (D9)",
       "pos": [
         1016,
-        950
+        1020
       ],
       "size": [
         150,
@@ -313,7 +328,7 @@
       "sublabel": "externo",
       "pos": [
         520,
-        950
+        1020
       ],
       "size": [
         140,
@@ -343,7 +358,8 @@
         "biblioteca-db",
         "auth-db",
         "bio-svc",
-        "bio-db"
+        "bio-db",
+        "biblioteca-web"
       ],
       "pad": 20
     },
@@ -371,24 +387,43 @@
         "admin-svc",
         "academico-svc",
         "biblioteca-svc",
-        "mf-admin-next"
+        "mf-admin-next",
+        "biblioteca-web"
       ],
       "pad": 12
     },
     {
       "kind": "security-group",
-      "label": "net-data · internal: sí",
+      "label": "net-data-admin · internal: sí",
       "wraps": [
-        "auth-svc",
-        "auth-db",
         "admin-svc",
-        "admin-db",
+        "admin-db"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "net-data-academico · internal: sí",
+      "wraps": [
         "academico-svc",
-        "academico-db",
+        "academico-db"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "net-data-biblioteca · internal: sí",
+      "wraps": [
+        "biblioteca-web",
         "biblioteca-svc",
         "biblioteca-db"
-      ],
-      "pad": 18
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "net-data-auth · internal: sí",
+      "wraps": [
+        "auth-svc",
+        "auth-db"
+      ]
     },
     {
       "kind": "security-group",
@@ -414,7 +449,7 @@
       "id": "c-internet-edge",
       "from": "internet",
       "to": "edge-proxy",
-      "label": "HTTPS 443 · 80 solo redirección",
+      "label": "HTTPS 443 · 80 → 443",
       "variant": "emphasis"
     },
     {
@@ -481,8 +516,14 @@
     {
       "id": "c-bff-biblioteca",
       "from": "bff",
+      "to": "biblioteca-web",
+      "label": "GraphQL · :8080"
+    },
+    {
+      "id": "c-web-fpm",
+      "from": "biblioteca-web",
       "to": "biblioteca-svc",
-      "label": "GraphQL"
+      "label": "FastCGI :9000"
     },
     {
       "id": "c-bff-auth",
@@ -549,9 +590,9 @@
       "title": "Redes Docker (sección 10)",
       "items": [
         "net-edge (internal: no): borde; única con salida al host",
-        "net-app (internal: sí): plano de aplicación; mf-admin-next solo para SSR → bff",
+        "net-app (internal: sí): plano de aplicación, con biblioteca-web; mf-admin-next solo para SSR → bff",
         "net-bio (internal: sí): enclave biométrico (auth-svc, bio-svc, bio-db)",
-        "net-data (internal: sí): pares servicio + BD (o una red por par servicio–BD para aislamiento estricto)",
+        "Una net-data-* por par servicio–BD (internal: sí): auth, admin, academico y biblioteca (esta con biblioteca-web y biblioteca-svc); bio-db va en net-bio",
         "net-egress (internal: no): salida controlada a Internet; auth-svc (SMTP), bio-svc solo si plan B AWS"
       ]
     },
@@ -562,14 +603,14 @@
         "edge-proxy: caddy / nginx (alpine) · static-*: nginx-unprivileged",
         "mf-admin-next, bff, admin-svc: node LTS slim · session-store: redis (alpine)",
         "auth-svc: python slim · bio-svc: python slim + pesos de modelos versionados en la imagen",
-        "academico-svc: eclipse-temurin JRE · biblioteca-svc: php-fpm + nginx · *-db: postgres"
+        "academico-svc: eclipse-temurin JRE · biblioteca-web: nginx :8080 → biblioteca-svc: php-fpm :9000 (FastCGI) · *-db: postgres"
       ]
     },
     {
       "dot": "rose",
       "title": "Superficie expuesta",
       "items": [
-        "Único punto de entrada: edge-proxy publica 443 y 80 (solo redirección)",
+        "Único punto de entrada: edge-proxy publica 443 y 80; en el 80, redirección HTTP→HTTPS automática de Caddy",
         "static-*, mf-admin-next, bff, session-store, todos los *-svc y *-db: ningún puerto publicado",
         "bio-svc y bio-db solo en net-bio; bio-svc solo recibe llamadas de auth-svc"
       ]
@@ -578,9 +619,9 @@
       "dot": "amber",
       "title": "Propuestas y pendientes",
       "items": [
-        "Etiqueta (propuesta): Caddy/Nginx, React + Vite, Hive Gateway, Redis, PostgreSQL (sección 0)",
+        "Etiqueta (propuesta): Caddy/Nginx, React + Vite, Redis, PostgreSQL (sección 0)",
         "Línea violeta discontinua con etiqueta «solo plan B»: bio-svc en net-egress y AWS Face Liveness solo si S3 es no-go (D9)",
-        "Federación GraphQL vs BFF sin supergrafo (D7) pendiente de S1/S2: puede cambiar bff → subgrafos",
+        "D7 (ADR-0011): bff → servicios GraphQL de dominio, un endpoint por módulo (/graphql/admin, /graphql/academico, /graphql/biblioteca)",
         "Líneas rojas: tráfico biométrico (auth-svc → bio-svc, bio-svc → bio-db), diseño firme"
       ]
     }

@@ -2,96 +2,412 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "Enrolamiento biométrico",
-    "output": "07-enrolamiento.html",
+    "title": "Enrolamiento biométrico — vista de conjunto (pasos 1–13)",
+    "subtitle": "Identidad verificada, consentimiento LOPDP, captura con liveness, unicidad, cifrado y activación. El detalle está en 07a (pasos 1–7) y 07b (pasos 8–13).",
+    "output": "diagramas/07-enrolamiento/07-enrolamiento.html",
     "locale": "es",
-    "quality_profile": "standard",
-    "animation": "trace"
+    "quality_profile": "showcase"
   },
   "lanes": [
-    { "id": "admin", "label": "Administrador" },
-    { "id": "usuario", "label": "Usuario" },
-    { "id": "mf-sso", "label": "mf-sso" },
-    { "id": "bio-svc", "label": "bio-svc" }
+    {
+      "id": "usuario",
+      "label": "Usuario"
+    },
+    {
+      "id": "mf-sso",
+      "label": "mf-sso"
+    },
+    {
+      "id": "bff",
+      "label": "bff"
+    },
+    {
+      "id": "auth-svc",
+      "label": "auth-svc"
+    },
+    {
+      "id": "bio-svc",
+      "label": "bio-svc"
+    },
+    {
+      "id": "admin",
+      "label": "Administrador (solo excepciones)",
+      "variant": "exception"
+    }
   ],
   "phases": [
-    { "id": "prep", "label": "Preparación", "fromCol": 0, "toCol": 1 },
-    { "id": "consent", "label": "Consentimiento + captura", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
-    { "id": "process", "label": "Procesamiento", "fromCol": 4, "toCol": 5 }
+    {
+      "id": "ph-acceso",
+      "label": "Autenticación previa",
+      "fromCol": 0,
+      "toCol": 0
+    },
+    {
+      "id": "ph-consent",
+      "label": "Consentimiento LOPDP + reto",
+      "fromCol": 1,
+      "toCol": 2,
+      "variant": "security"
+    },
+    {
+      "id": "ph-captura",
+      "label": "Captura, PAD, calidad y unicidad",
+      "fromCol": 3,
+      "toCol": 4,
+      "variant": "emphasis"
+    },
+    {
+      "id": "ph-activacion",
+      "label": "Cifrado, descarte y activación",
+      "fromCol": 5,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
   ],
-  "mainPath": ["create", "auth", "consent", "reto", "captura", "validate", "finalize", "end"],
+  "mainPath": [
+    "s12",
+    "d3",
+    "s3reg",
+    "s4",
+    "s5",
+    "s5bff",
+    "s5auth",
+    "s67",
+    "d67",
+    "s89",
+    "s1011",
+    "s12b",
+    "s13"
+  ],
   "nodes": [
-    { "id": "create", "lane": "admin", "col": 0, "type": "external", "label": "1: Usuario creado", "width": 150 },
-    { "id": "auth", "lane": "usuario", "col": 1, "type": "frontend", "label": "2: Autentica (pwd+TOTP)", "width": 160 },
-    { "id": "consent", "lane": "mf-sso", "col": 2, "type": "frontend", "label": "3: Consentimiento LOPDP", "width": 160 },
-    { "id": "reto", "lane": "bio-svc", "col": 3, "type": "backend", "label": "4: Genera reto", "width": 140 },
-    { "id": "captura", "lane": "mf-sso", "col": 3, "type": "frontend", "label": "5: Captura + gesto", "width": 140 },
-    { "id": "validate", "lane": "bio-svc", "col": 4, "type": "backend", "label": "6-9: PAD+calidad+embedding+unicidad", "width": 240 },
-    { "id": "finalize", "lane": "bio-svc", "col": 5, "type": "database", "label": "10-12: Cifra+persiste+activa", "width": 220 },
-    { "id": "end", "lane": "usuario", "col": 5, "type": "external", "label": "13: Enrolado OK", "width": 140 }
+    {
+      "id": "s12",
+      "lane": "usuario",
+      "col": 0,
+      "type": "security",
+      "icon": "start",
+      "label": "1–2 · Acceso previo",
+      "sublabel": "pwd temporal · luego TOTP",
+      "tag": "ACTIVA · amr pwd+otp"
+    },
+    {
+      "id": "tok",
+      "lane": "admin",
+      "col": 0,
+      "type": "security",
+      "label": "Token de enrolamiento",
+      "sublabel": "un solo uso · vida 24 h"
+    },
+    {
+      "id": "d3",
+      "lane": "mf-sso",
+      "col": 1,
+      "type": "security",
+      "icon": "decision",
+      "label": "3 · ¿Consiente?",
+      "sublabel": "texto LOPDP versionado"
+    },
+    {
+      "id": "fin3",
+      "lane": "usuario",
+      "col": 1,
+      "type": "external",
+      "icon": "stop",
+      "label": "Fin sin biometría",
+      "sublabel": "usa contraseña + TOTP"
+    },
+    {
+      "id": "s3reg",
+      "lane": "auth-svc",
+      "col": 1,
+      "type": "database",
+      "label": "Registra consentimiento",
+      "sublabel": "versión · IP · hash"
+    },
+    {
+      "id": "s4",
+      "lane": "bio-svc",
+      "col": 2,
+      "type": "backend",
+      "label": "4 · Genera reto",
+      "sublabel": "nonce · 60 s (propuesta)"
+    },
+    {
+      "id": "s5",
+      "lane": "mf-sso",
+      "col": 2,
+      "type": "frontend",
+      "label": "5 · Captura",
+      "sublabel": "N fotogramas con el gesto"
+    },
+    {
+      "id": "s5bff",
+      "lane": "bff",
+      "col": 3,
+      "type": "backend",
+      "label": "/bff/auth/face/enroll",
+      "sublabel": "multipart"
+    },
+    {
+      "id": "s5auth",
+      "lane": "auth-svc",
+      "col": 3,
+      "type": "backend",
+      "label": "auth-svc reenvía",
+      "sublabel": "único llamante de bio-svc"
+    },
+    {
+      "id": "s67",
+      "lane": "bio-svc",
+      "col": 3,
+      "type": "security",
+      "label": "6–7 · Reto, PAD y calidad",
+      "sublabel": "consume nonce · gesto"
+    },
+    {
+      "id": "fin6",
+      "lane": "usuario",
+      "col": 3,
+      "type": "external",
+      "icon": "stop",
+      "label": "Fin con aviso",
+      "sublabel": "3 intentos agotados"
+    },
+    {
+      "id": "d67",
+      "lane": "auth-svc",
+      "col": 4,
+      "type": "security",
+      "icon": "decision",
+      "label": "¿Supera?",
+      "sublabel": "reto, PAD y calidad"
+    },
+    {
+      "id": "s89",
+      "lane": "bio-svc",
+      "col": 4,
+      "type": "security",
+      "label": "8–9 · Unicidad 1:N",
+      "sublabel": "extracción ArcFace"
+    },
+    {
+      "id": "caso",
+      "lane": "admin",
+      "col": 4,
+      "type": "external",
+      "icon": "person",
+      "label": "Caso de revisión",
+      "sublabel": "si coincide"
+    },
+    {
+      "id": "resp",
+      "lane": "usuario",
+      "col": 4,
+      "type": "external",
+      "icon": "stop",
+      "label": "Respuesta genérica",
+      "sublabel": "no revela la cuenta"
+    },
+    {
+      "id": "s1011",
+      "lane": "bio-svc",
+      "col": 5,
+      "type": "database",
+      "label": "10–11 · Cifra y descarta",
+      "sublabel": "AES-256-GCM",
+      "tag": "nada a disco ni logs"
+    },
+    {
+      "id": "s12b",
+      "lane": "auth-svc",
+      "col": 5,
+      "type": "backend",
+      "label": "12 · Activación",
+      "sublabel": "habilita factor rostro",
+      "tag": "ENROLAMIENTO_OK · SMTP"
+    },
+    {
+      "id": "s13",
+      "lane": "usuario",
+      "col": 5,
+      "type": "external",
+      "icon": "success",
+      "label": "13 · Fin",
+      "sublabel": "factor rostro activo"
+    }
   ],
   "edges": [
-    { "id": "e1", "from": "create", "to": "auth", "variant": "default" },
-    { "id": "e2", "from": "auth", "to": "consent", "variant": "default" },
-    { "id": "e3", "from": "consent", "to": "reto", "variant": "default" },
-    { "id": "e4", "from": "reto", "to": "captura", "variant": "default" },
-    { "id": "e5", "from": "captura", "to": "validate", "variant": "default" },
-    { "id": "e6", "from": "validate", "to": "finalize", "variant": "emphasis" },
-    { "id": "e7", "from": "finalize", "to": "end", "variant": "emphasis" }
+    {
+      "id": "e-s12-d3",
+      "from": "s12",
+      "to": "d3",
+      "label": "pwd + otp",
+      "variant": "security"
+    },
+    {
+      "id": "e-tok-d3",
+      "from": "tok",
+      "to": "d3",
+      "label": "o token",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "e-d3-fin3",
+      "from": "d3",
+      "to": "fin3",
+      "label": "No",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-d3-s3reg",
+      "from": "d3",
+      "to": "s3reg",
+      "label": "Sí",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s3reg-s4",
+      "from": "s3reg",
+      "to": "s4",
+      "label": "solicita reto",
+      "variant": "default"
+    },
+    {
+      "id": "e-s4-s5",
+      "from": "s4",
+      "to": "s5",
+      "label": "reto + nonce",
+      "variant": "default"
+    },
+    {
+      "id": "e-s5-bff",
+      "from": "s5",
+      "to": "s5bff",
+      "label": "multipart",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-bff-auth",
+      "from": "s5bff",
+      "to": "s5auth",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-auth-s67",
+      "from": "s5auth",
+      "to": "s67",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s67-d67",
+      "from": "s67",
+      "to": "d67",
+      "label": "resultado",
+      "variant": "default"
+    },
+    {
+      "id": "e-d67-fin6",
+      "from": "d67",
+      "to": "fin6",
+      "label": "No · tras 3 intentos",
+      "variant": "dashed",
+      "role": "error"
+    },
+    {
+      "id": "e-d67-s89",
+      "from": "d67",
+      "to": "s89",
+      "label": "Sí",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s89-caso",
+      "from": "s89",
+      "to": "caso",
+      "label": "coincide",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-s89-resp",
+      "from": "s89",
+      "to": "resp",
+      "label": "coincide",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-s89-s1011",
+      "from": "s89",
+      "to": "s1011",
+      "label": "No coincide",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s1011-s12b",
+      "from": "s1011",
+      "to": "s12b",
+      "label": "plantilla ACTIVA",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s12b-s13",
+      "from": "s12b",
+      "to": "s13",
+      "label": "notificación SMTP",
+      "variant": "default"
+    }
   ],
   "cards": [
     {
-      "dot": "cyan",
-      "title": "Paso 3: Consentimiento LOPDP (CRÍTICO)",
-      "items": [
-        "Debe ocurrir ANTES de cualquier captura fotográfica",
-        "Versionado: finalidad, dato (plantilla derivada), base legal, plazo, derechos",
-        "Registrado en consentimiento_biometrico con IP, timestamp y hash de evidencia"
-      ]
-    },
-    {
-      "dot": "emerald",
-      "title": "Pasos 6-7: Validación dual",
-      "items": [
-        "PAD pasivo (Silent-Face): detección de ataques de presentación (foto, vídeo, máscara)",
-        "Gesto activo: movimiento verificado (cabeceo, parpadeo, sonrisa)",
-        "Control de calidad: un solo rostro, pose frontal, iluminación, nitidez, distancia interocular"
-      ]
-    },
-    {
       "dot": "rose",
-      "title": "Paso 9: Unicidad 1:N (NO RETORNA AL CLIENTE)",
+      "title": "Antes de capturar",
       "items": [
-        "Compara embedding ArcFace contra TODAS las plantillas activas",
-        "Descifrado en memoria; caché con encriptación si volumen lo exige",
-        "Si coincide: respuesta GENÉRICA al usuario, caso de revisión creado para Admin (NUNCA se revela la otra cuenta)"
+        "Enrolamiento solo desde sesión ACTIVA con amr pwd + otp, o con token de un solo uso del Administrador (24 h)",
+        "Consentimiento LOPDP versionado antes de toda captura; No → fin, el usuario sigue con contraseña + TOTP"
       ]
     },
     {
       "dot": "amber",
-      "title": "Pasos 10-11: Cifrado + Persistencia",
+      "title": "Decisiones 6 y 7 (agrupadas)",
       "items": [
-        "AES-256-GCM con IV aleatorio 96 bits",
-        "AAD = usuario_ref || version_modelo (previene mezcla de modelos)",
-        "Si existía plantilla anterior: pasa a REVOCADA en misma transacción (auditoría)"
+        "6 · Reto o PAD fallido → registra intento y reintenta la captura, máx. 3 por sesión de enrolamiento; al agotar, fin con aviso (la vuelta a 5 se dibuja en 07a)",
+        "7 · Calidad insuficiente → volver al paso 4 (nuevo reto) con guía; esta rama se dibuja en 07a"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Pasos 9–11",
+      "items": [
+        "9 · El resultado de unicidad nunca vuelve al cliente: caso de revisión y respuesta genérica",
+        "10 · AES-256-GCM, IV de 96 bits, AAD = usuario_ref‖version_modelo; la plantilla previa pasa a REVOCADA en la misma transacción",
+        "11 · Fotogramas y embeddings en claro se liberan de memoria; nada a disco ni a logs"
       ]
     },
     {
       "dot": "orange",
-      "title": "Excepción: Duplicado detectado",
+      "title": "Excepción · Revocación del consentimiento",
       "items": [
-        "Admin notificado: caso de revisión en dashboard de administración",
-        "Usuario recibe respuesta genérica: 'El enrolamiento falló. Por favor, intente más tarde.'",
-        "No se revela que el rostro coincidió con otro usuario (previene ataques de oráculo)"
+        "El usuario lo solicita → auth-svc registra consentimiento_biometrico.revocado_en",
+        "bio-svc elimina físicamente la plantilla (supresión, LOPDP)",
+        "El factor pasa a TOTP → auditoría"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Otras excepciones (07b)",
+      "items": [
+        "Reenrolamiento tras 50 fallos: aprobación del Administrador + sesión pwd + otp; reinicia fallos_rostro_acumulados",
+        "Cambio de modelo: plantillas antiguas válidas hasta reenrolamiento; version_modelo impide comparar modelos distintos"
       ]
     },
     {
       "dot": "slate",
-      "title": "Flujos no diagramados (documentados en tarjetas de cards)",
+      "title": "Pendientes (S3, D9)",
       "items": [
-        "Revocación: usuario solicita → soft-delete plantilla → factor se deshabilita → TOTP obligatorio",
-        "Reenrolamiento: 50 fallos acumulados → requiere aprobación Admin + nueva sesión con pwd+otp",
-        "Cambio de modelo: versión modelo permite coexistencia; plantillas antiguas válidas hasta reenrolamiento"
+        "Resultado de PAD y umbral τ de ArcFace: go/no-go al final del spike S3"
       ]
     }
   ]

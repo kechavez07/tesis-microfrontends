@@ -114,7 +114,7 @@
       "title": "Estados de sesión",
       "items": [
         "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
-        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*",
+        "ACTIVA — Credencial: __Host-sid · Acceso: /graphql/*, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*",
         "EXPIRADA — Credencial: cookie inválida · Acceso: ninguno → redirección a /sso · Almacén: registro en sesion",
         "REVOCADA — Credencial: cookie inválida · Acceso: ninguno → redirección a /sso · Almacén: registro en sesion"
       ]

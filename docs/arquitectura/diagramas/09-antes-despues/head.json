@@ -113,7 +113,7 @@
       "id": "bff",
       "type": "security",
       "label": "bff",
-      "sublabel": "NestJS · Hive (propuesta)",
+      "sublabel": "enrutador GraphQL por módulo",
       "pos": [
         960,
         282
@@ -122,7 +122,7 @@
         150,
         100
       ],
-      "tag": "#1 #12 #14 #16"
+      "tag": "NestJS · #1 #12 #14 #16"
     },
     {
       "id": "session-store",
@@ -173,7 +173,7 @@
       "id": "admin-svc",
       "type": "backend",
       "label": "admin-svc",
-      "sublabel": "NestJS · subgrafo",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
         1300,
         300
@@ -182,13 +182,13 @@
         140,
         64
       ],
-      "tag": "#8"
+      "tag": "NestJS · #8"
     },
     {
       "id": "academico-svc",
       "type": "backend",
       "label": "academico-svc",
-      "sublabel": "Spring Boot · subgrafo",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
         1300,
         430
@@ -197,13 +197,13 @@
         140,
         64
       ],
-      "tag": "#8"
+      "tag": "Spring Boot · #8"
     },
     {
       "id": "biblioteca-svc",
       "type": "backend",
       "label": "biblioteca-svc",
-      "sublabel": "Laravel · subgrafo",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
         1300,
         560
@@ -212,7 +212,7 @@
         140,
         64
       ],
-      "tag": "#8"
+      "tag": "Laravel · #8"
     },
     {
       "id": "bio-db",
@@ -489,8 +489,7 @@
       "items": [
         "Shell + 4 MFE heterogéneos (mismo origen), BFF, 4 backends + servicio biométrico",
         "Docker Compose con redes internas; bio-svc solo alcanzable desde auth-svc",
-        "«propuesta» = supuesto verificable en spikes: React + Vite, Caddy/Nginx, Hive Gateway, Redis, PostgreSQL",
-        "Pendiente D7: federación GraphQL o plan B (BFF sin supergrafo)"
+        "«propuesta» = supuesto verificable en spikes: React + Vite, Caddy/Nginx, Redis, PostgreSQL"
       ]
     }
   ]

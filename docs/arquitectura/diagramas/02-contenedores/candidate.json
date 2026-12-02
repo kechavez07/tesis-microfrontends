@@ -141,8 +141,7 @@
       "id": "bff",
       "type": "backend",
       "label": "bff",
-      "sublabel": "NestJS + Hive Gateway",
-      "tag": "Hive Gateway: propuesta",
+      "sublabel": "enrutador GraphQL por módulo",
       "pos": [
         230,
         480
@@ -150,49 +149,53 @@
       "size": [
         150,
         500
-      ]
+      ],
+      "tag": "NestJS"
     },
     {
       "id": "admin-svc",
       "type": "backend",
       "label": "admin-svc",
-      "sublabel": "NestJS (subgrafo)",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
-        690,
+        660,
         480
       ],
       "size": [
-        130,
+        180,
         90
-      ]
+      ],
+      "tag": "NestJS"
     },
     {
       "id": "academico-svc",
       "type": "backend",
       "label": "academico-svc",
-      "sublabel": "Spring Boot (GraphQL)",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
-        690,
+        660,
         610
       ],
       "size": [
-        130,
+        180,
         90
-      ]
+      ],
+      "tag": "Spring Boot"
     },
     {
       "id": "biblioteca-svc",
       "type": "backend",
       "label": "biblioteca-svc",
-      "sublabel": "Laravel + Lighthouse",
+      "sublabel": "servicio GraphQL de dominio",
       "pos": [
-        690,
+        660,
         740
       ],
       "size": [
-        130,
+        180,
         90
-      ]
+      ],
+      "tag": "Laravel + Lighthouse"
     },
     {
       "id": "auth-svc",
@@ -200,11 +203,11 @@
       "label": "auth-svc",
       "sublabel": "FastAPI",
       "pos": [
-        690,
+        660,
         870
       ],
       "size": [
-        130,
+        180,
         90
       ]
     },
@@ -304,11 +307,11 @@
       "sublabel": "FastAPI + DeepFace",
       "tag": "ArcFace + Silent-Face",
       "pos": [
-        690,
+        660,
         1230
       ],
       "size": [
-        130,
+        180,
         80
       ]
     },
@@ -420,7 +423,7 @@
       "id": "bff-admin",
       "from": "bff",
       "to": "admin-svc",
-      "label": "GraphQL/POST · JWT aud=admin-svc, ≤5 min"
+      "label": "GraphQL POST · endpoint propio · JWT aud=admin-svc"
     },
     {
       "id": "admin-jwks",
@@ -433,7 +436,7 @@
       "id": "bff-academico",
       "from": "bff",
       "to": "academico-svc",
-      "label": "GraphQL/POST · JWT aud=academico-svc, ≤5 min"
+      "label": "GraphQL POST · endpoint propio · JWT aud=academico-svc"
     },
     {
       "id": "academico-jwks",
@@ -446,7 +449,7 @@
       "id": "bff-biblioteca",
       "from": "bff",
       "to": "biblioteca-svc",
-      "label": "GraphQL/POST · JWT aud=biblioteca-svc, ≤5 min"
+      "label": "GraphQL POST · endpoint propio · JWT aud=biblioteca-svc"
     },
     {
       "id": "biblioteca-jwks",
@@ -539,7 +542,7 @@
       "dot": "emerald",
       "title": "Z2 — Aplicación",
       "items": [
-        "bff: sesión en Redis, CSRF (token sincronizador + Origin), tokens internos ES256 por aud, JWKS interno, composición GraphQL con límites de profundidad/complejidad, sin introspección en producción, endpoint binario /bff/auth/face/*",
+        "bff: sesión en Redis, CSRF (token sincronizador + Origin), tokens internos ES256 por aud, JWKS interno, enrutador GraphQL por módulo que valida cada operación contra contracts/graphql/<módulo>.graphql con límites de profundidad/complejidad, sin introspección en producción, endpoint binario /bff/auth/face/*",
         "Cada backend descarga y cachea el JWKS del bff (rotación por kid) y valida su aud propio",
         "auth-svc: Argon2id, TOTP, roles, contadores de intentos, consentimiento, orquesta el segundo factor y emite aserción al bff",
         "admin-svc consume auth-svc vía bff; academico-svc: Spring Boot + Spring for GraphQL + Resource Server"
@@ -565,10 +568,10 @@
     },
     {
       "dot": "slate",
-      "title": "Propuestas y plan B",
+      "title": "Propuestas",
       "items": [
-        "Propuesta: React + Vite, Caddy/Nginx, Redis, PostgreSQL, Hive Gateway, Next.js Multi-Zones",
-        "Plan B GraphQL (D7): bff sin supergrafo, un endpoint GraphQL por módulo",
+        "Propuesta: React + Vite, Caddy/Nginx, Redis, PostgreSQL, Next.js Multi-Zones",
+        "D7 (ADR-0011): sin federación; un endpoint por módulo: /graphql/admin, /graphql/academico, /graphql/biblioteca",
         "El flujo biométrico (multipart) va separado del plano GraphQL"
       ]
     }
