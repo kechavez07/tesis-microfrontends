@@ -1,6 +1,7 @@
 # ADR-0010 — Monorepo con contrato de Makefile, CI por unidad afectada y CD por SHA
 
 - Estado: aceptado
+- Modificada por: ADR-0014 (el VPS con CD desde `main` es un extra fuera de la tesis)
 - Fecha: 2026-11-29
 - Nota: Se mantiene Node 22 LTS; la major 26 se ignora en Dependabot hasta que sea LTS activa.
 
