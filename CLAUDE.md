@@ -3,9 +3,9 @@
 Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores (contraseña + rostro, alternativa TOTP). Trabajo de integración curricular.
 
 - Arquitectura (10 diagramas, decisiones D1–D12): `docs/arquitectura/arquitectura_diagramas_tesis.md`. Léela por secciones, no entera.
-- Comportamiento acordado: `openspec/specs/` (66 escenarios con ID). Cambios en curso: `openspec/changes/`.
+- Comportamiento acordado: `openspec/specs/` (67 escenarios con ID). Cambios en curso: `openspec/changes/`.
 - Contratos entre piezas: `contracts/`. Decisiones: `docs/adr/`.
-- Repositorio, CI/CD, VPS y bases de datos: `docs/arquitectura/repositorio-y-cicd.md`.
+- Repositorio, CI/CD, entorno de demostración (extra) y bases de datos: `docs/arquitectura/repositorio-y-cicd.md`. La tesis se evalúa en local; el VPS es un extra fuera de la tesis (ADR-0014).
 
 ## Mapa del repo y roles
 
@@ -23,7 +23,7 @@ Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores 
 | `services/academico-svc` | Servicio GraphQL académico | Spring Boot | `java-academico` |
 | `services/biblioteca-svc` | Servicio GraphQL de biblioteca | Laravel + Lighthouse | `php-biblioteca` |
 | `packages/` | Tipos y utilidades JS/TS compartidos por los frontends | TypeScript | `frontend-react` |
-| `infra/`, `.github/`, `Makefile` | Compose, borde, VPS, secretos, CI/CD, rulesets | Caddy, Compose, Actions | `infra` |
+| `infra/`, `.github/`, `Makefile` | Compose, borde, entorno de demostración (extra), secretos, CI/CD, rulesets | Caddy, Compose, Actions | `infra` |
 | `tests/` | Aceptación (ATDD), carga, seguridad | Playwright, k6 | `qa-aceptacion` |
 | `openspec/`, `contracts/`, `docs/adr/` | Especificaciones, contratos, decisiones | Markdown, OpenAPI, SDL | `arquitecto` |
 | `docs/` | Documentación y evidencias | Markdown | `documentador` |
@@ -39,7 +39,7 @@ Cada unidad de `apps/*` y `services/*` cumple el mismo contrato: `Makefile` (`li
 2. **Aceptación primero (ATDD).** `qa-aceptacion` deja una prueba pendiente por cada escenario de nivel `aceptacion`.
 3. **TDD.** Cada tarea es un issue → una rama `<tipo>/<área>/<issue>-<slug>` desde `origin/develop` → un worktree de Orca con `claude --agent <rol>`. Prueba que falla, código mínimo, triangular, refactorizar.
 4. **PR a `develop`** (squash). CI prueba solo las unidades afectadas dentro de su imagen, las migraciones y la trazabilidad; `pr-convenciones` valida título, rama e issue. `revisor-seguridad` revisa. Merge solo con `ci-ok` en verde.
-5. **Despliegue.** PR `develop → main` (merge commit) → `cd.yml` construye, publica en GHCR por SHA y despliega en el VPS. Urgencias: `hotfix/<área>/<issue>-<slug>` desde `main` → PR a `main` → `backmerge.yml` abre el PR de vuelta a `develop`.
+5. **Despliegue.** PR `develop → main` (merge commit) → `cd.yml` construye, publica en GHCR por SHA y despliega en el entorno de demostración (extra, un VPS), que queda fuera de la tesis (ADR-0014). Urgencias: `hotfix/<área>/<issue>-<slug>` desde `main` → PR a `main` → `backmerge.yml` abre el PR de vuelta a `develop`.
 
 Ramas: `<tipo>/<área>/<issue>-<slug>` con tipo `feat|fix|test|refactor|docs|chore|spec|ci|perf`, o `hotfix/<área>/<issue>-<slug>` desde `main`.
 Commits y títulos de PR convencionales con alcance obligatorio: `feat(bff): emite token interno por aud` + `Refs #12`. Nunca `--no-verify`: GGA revisa cada commit. Nunca commits en `develop` ni en `main`.
@@ -52,7 +52,7 @@ Cada regla indica entre paréntesis su origen: una decisión D1–D12 de `docs/a
 - **R2 (D2).** **Mismo origen**: `/`, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql/{admin,academico,biblioteca}`. Sin CORS con credenciales.
 - **R3 (D3).** **Los MFE solo llaman a través del contrato del shell** (`contracts/shell-api.md`).
 - **R4 (D5).** **Tokens internos por servicio** (`contracts/token-interno/contrato.md`): ES256, `typ=at+jwt`, `aud` único, ≤ 300 s; cada backend valida todo y autoriza por rol y propiedad. Fallo cerrado.
-- **R5 (D6).** **Solo `edge-proxy` publica puertos.**
+- **R5 (D6).** **Solo `edge-proxy` publica puertos.** Rige en los compose base, ci y prod. La única excepción es `docker-compose.dev.yml`, que publica las bases solo en `127.0.0.1` para depurar y nunca se usa en una medición (ADR-0014).
 - **R6 (D7, D8; ADR-0011).** **`/graphql/<módulo>` es el único camino de datos de negocio**: un endpoint por módulo, sin supergrafo ni federación; el `bff` valida cada operación contra `contracts/graphql/<módulo>.graphql` antes de reenviarla, y cada MFE usa solo el endpoint de su módulo. La imagen facial va por `multipart` a `/bff/auth/face/*`.
 - **R7 (D9).** **El segundo factor se decide en el servidor.** MediaPipe solo guía.
 - **R8 (D10).** **Biometría:** solo embeddings cifrados AES-256-GCM. Ninguna imagen facial en disco, logs, repo ni fixtures. Consentimiento LOPDP.
@@ -74,4 +74,4 @@ Si una tarea parece exigir romper una regla, detente y pregunta al coordinador.
 - Nada que otro agente necesite saber vive solo en una memoria: si importa, va a un archivo versionado.
 
 ## Pendientes que condicionan el diseño
-No implementes un plan B sin ADR: carga de remotos y Next.js (S2), umbral τ, PAD y AWS Face Liveness (S3). Ya decididos: GraphQL sin supergrafo, un endpoint por módulo (ADR-0011); identidad entre `auth-svc` y `bff` por aserción firmada propia con clave en Docker secrets, OIDC como trabajo futuro (ADR-0012).
+No implementes un plan B sin ADR: carga de remotos y Next.js (S2). Ya decididos: GraphQL sin supergrafo, un endpoint por módulo (ADR-0011); identidad entre `auth-svc` y `bff` por aserción firmada propia con clave en Docker secrets, OIDC como trabajo futuro (ADR-0012); sin plan B en la nube para la detección de vida, con τ calibrado (ADR-0013); la tesis se evalúa en local y el VPS con CD desde `main` es un extra fuera de la tesis (ADR-0014).

@@ -1,5 +1,7 @@
 # Runbook — despliegue y rollback
 
+> **El VPS es un extra fuera de la tesis** (ADR-0014): es el entorno de demostración (extra). La tesis se evalúa en un equipo local con Docker Compose; nada de lo que sigue se usa en una medición.
+
 | Situación | Acción |
 |---|---|
 | Despliegue normal | Fusionar PR `develop → main`. `cd.yml` hace el resto |
