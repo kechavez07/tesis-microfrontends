@@ -29,7 +29,7 @@ ADR-0010 describe un despliegue en un VPS con Docker Compose, con CD desde `main
 ## Consecuencias
 
 - **Documentación:** `repositorio-y-cicd.md`, `docs/runbooks/despliegue-y-rollback.md`, `CLAUDE.md`, `infra/CLAUDE.md`, `infra/secrets/README.md`, el diagrama 10 y su sección del md pasan a decir «entorno de demostración (extra)» y a declarar que la evaluación es local (PR posteriores).
-- **Código e infraestructura:** ninguno. El CD, `cd.yml`, `rollback.yml` y `infra/vps/` siguen igual.
+- **Código e infraestructura:** ninguno en este PR (`scripts/ci_compose.py` cambia en la tarea 5 y el Makefile en la fase 7). El CD, `cd.yml`, `rollback.yml` y `infra/vps/` siguen igual.
 - **Riesgos:** un lector podría seguir tomando el VPS por entorno de evaluación; se mitiga con la nota inicial en los documentos de CI/CD y despliegue.
 - **ADR-0010:** solo cambia su cabecera («Modificada por ADR-0014»); el cuerpo queda intacto.
 - **Excepción de `docker-compose.dev.yml`:** El R5 del CLAUDE.md raíz cita esta excepción (tarea 3); scripts/ci_compose.py comprueba que dev.yml solo publica en 127.0.0.1 y solo las bases (tarea 5).
