@@ -26,7 +26,7 @@
       "id": "static-shell",
       "type": "frontend",
       "label": "static-shell",
-      "sublabel": "React + Vite (propuesta)",
+      "sublabel": "React + Vite",
       "tag": "nginx-unprivileged",
       "pos": [
         30,
@@ -86,8 +86,8 @@
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx (propuesta)",
-      "tag": "caddy / nginx (alpine)",
+      "sublabel": "Caddy 2",
+      "tag": "caddy 2 (alpine)",
       "pos": [
         270,
         378
@@ -131,8 +131,8 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis (propuesta)",
-      "tag": "redis (alpine)",
+      "sublabel": "Redis 7.4",
+      "tag": "redis 7.4 (alpine)",
       "pos": [
         800,
         200
@@ -221,7 +221,7 @@
       "id": "admin-db",
       "type": "database",
       "label": "admin-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "tag": "postgres",
       "pos": [
         1040,
@@ -236,7 +236,7 @@
       "id": "academico-db",
       "type": "database",
       "label": "academico-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "tag": "postgres",
       "pos": [
         1040,
@@ -251,7 +251,7 @@
       "id": "biblioteca-db",
       "type": "database",
       "label": "biblioteca-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "tag": "postgres",
       "pos": [
         1040,
@@ -266,7 +266,7 @@
       "id": "auth-db",
       "type": "database",
       "label": "auth-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "tag": "postgres",
       "pos": [
         1040,
@@ -296,7 +296,7 @@
       "id": "bio-db",
       "type": "database",
       "label": "bio-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "tag": "postgres",
       "pos": [
         805,
@@ -304,20 +304,6 @@
       ],
       "size": [
         140,
-        56
-      ]
-    },
-    {
-      "id": "aws-liveness",
-      "type": "external",
-      "label": "AWS Face Liveness",
-      "sublabel": "plan B (D9)",
-      "pos": [
-        1016,
-        1020
-      ],
-      "size": [
-        150,
         56
       ]
     },
@@ -339,7 +325,7 @@
   "boundaries": [
     {
       "kind": "region",
-      "label": "Host Linux · Docker Engine + Docker Compose v2",
+      "label": "Equipo local · Docker Engine + Docker Compose v2",
       "wraps": [
         "static-shell",
         "static-sso",
@@ -575,13 +561,6 @@
       "from": "auth-svc",
       "to": "smtp",
       "label": "SMTP STARTTLS (net-egress)"
-    },
-    {
-      "id": "c-bio-aws",
-      "from": "bio-svc",
-      "to": "aws-liveness",
-      "label": "net-egress, solo plan B",
-      "variant": "dashed"
     }
   ],
   "cards": [
@@ -593,17 +572,17 @@
         "net-app (internal: sí): plano de aplicación, con biblioteca-web; mf-admin-next solo para SSR → bff",
         "net-bio (internal: sí): enclave biométrico (auth-svc, bio-svc, bio-db)",
         "Una net-data-* por par servicio–BD (internal: sí): auth, admin, academico y biblioteca (esta con biblioteca-web y biblioteca-svc); bio-db va en net-bio",
-        "net-egress (internal: no): salida controlada a Internet; auth-svc (SMTP), bio-svc solo si plan B AWS"
+        "net-egress (internal: no): salida controlada a Internet; solo auth-svc (SMTP)"
       ]
     },
     {
       "dot": "violet",
       "title": "Imágenes base (tabla de servicios)",
       "items": [
-        "edge-proxy: caddy / nginx (alpine) · static-*: nginx-unprivileged",
-        "mf-admin-next, bff, admin-svc: node LTS slim · session-store: redis (alpine)",
+        "edge-proxy: caddy 2 (alpine) · static-*: nginx-unprivileged",
+        "mf-admin-next, bff, admin-svc: node LTS slim · session-store: redis 7.4 (alpine)",
         "auth-svc: python slim · bio-svc: python slim + pesos de modelos versionados en la imagen",
-        "academico-svc: eclipse-temurin JRE · biblioteca-web: nginx :8080 → biblioteca-svc: php-fpm :9000 (FastCGI) · *-db: postgres"
+        "academico-svc: eclipse-temurin JRE · biblioteca-web: nginx :8080 → biblioteca-svc: php-fpm :9000 (FastCGI) · *-db: postgres 16 (alpine)"
       ]
     },
     {
@@ -617,10 +596,9 @@
     },
     {
       "dot": "amber",
-      "title": "Propuestas y pendientes",
+      "title": "Dónde corre y notas",
       "items": [
-        "Etiqueta (propuesta): Caddy/Nginx, React + Vite, Redis, PostgreSQL (sección 0)",
-        "Línea violeta discontinua con etiqueta «solo plan B»: bio-svc en net-egress y AWS Face Liveness solo si S3 es no-go (D9)",
+        "La tesis se evalúa en un equipo local con Docker Compose (ADR-0014); el mismo compose se usa en el entorno de demostración (extra), fuera de la tesis",
         "D7 (ADR-0011): bff → servicios GraphQL de dominio, un endpoint por módulo (/graphql/admin, /graphql/academico, /graphql/biblioteca)",
         "Líneas rojas: tráfico biométrico (auth-svc → bio-svc, bio-svc → bio-db), diseño firme"
       ]

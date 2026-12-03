@@ -9,7 +9,7 @@
     "legend": {
       "entries": {
         "security": {
-          "label": "Docker secret, certificado o proxy"
+          "label": "Docker secret o proxy"
         },
         "cloud": {
           "label": "Volumen con nombre"
@@ -36,27 +36,41 @@
       ]
     },
     {
-      "id": "tls-certs",
+      "id": "edge-proxy",
       "type": "security",
-      "label": "certificados TLS",
-      "sublabel": "montados en edge-proxy",
+      "label": "edge-proxy",
+      "sublabel": "Caddy 2",
+      "pos": [
+        770,
+        40
+      ],
+      "size": [
+        160,
+        52
+      ]
+    },
+    {
+      "id": "caddy-data",
+      "type": "cloud",
+      "label": "caddy-data",
+      "sublabel": "volumen con nombre · /data",
       "pos": [
         230,
         40
       ],
       "size": [
-        150,
+        160,
         52
       ]
     },
     {
-      "id": "edge-proxy",
-      "type": "security",
-      "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx (propuesta)",
+      "id": "caddy-config",
+      "type": "cloud",
+      "label": "caddy-config",
+      "sublabel": "volumen con nombre · /config",
       "pos": [
-        770,
-        40
+        230,
+        116
       ],
       "size": [
         160,
@@ -263,7 +277,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis (propuesta)",
+      "sublabel": "Redis 7.4",
       "pos": [
         770,
         368
@@ -347,7 +361,7 @@
       "id": "auth-db",
       "type": "database",
       "label": "auth-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         230,
         520
@@ -361,7 +375,7 @@
       "id": "bio-db",
       "type": "database",
       "label": "bio-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         230,
         824
@@ -375,7 +389,7 @@
       "id": "admin-db",
       "type": "database",
       "label": "admin-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         230,
         976
@@ -389,7 +403,7 @@
       "id": "academico-db",
       "type": "database",
       "label": "academico-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         230,
         1052
@@ -403,7 +417,7 @@
       "id": "biblioteca-db",
       "type": "database",
       "label": "biblioteca-db",
-      "sublabel": "PostgreSQL (propuesta)",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         230,
         1128
@@ -508,10 +522,15 @@
   ],
   "connections": [
     {
-      "id": "m-certs-edge",
-      "from": "tls-certs",
-      "to": "edge-proxy",
-      "label": "volumen / secreto"
+      "id": "v-caddy-data",
+      "from": "edge-proxy",
+      "to": "caddy-data",
+      "label": "certificados"
+    },
+    {
+      "id": "v-caddy-config",
+      "from": "edge-proxy",
+      "to": "caddy-config"
     },
     {
       "id": "m-jwt-bff",
@@ -670,6 +689,14 @@
         "Secretos según infra/secrets/generar.sh; jwt_public_key: clave pública del token interno para bio-svc, que no alcanza el JWKS del bff",
         "auth_assertion_signing_key (solo auth-svc) y auth_assertion_public_key (solo bff), ADR-0012: rotación manual de los dos a la vez",
         "static-* y mf-admin-next no consumen secretos ni volúmenes (—)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Volúmenes de edge-proxy",
+      "items": [
+        "caddy-data (/data) y caddy-config (/config): volúmenes con nombre de edge-proxy",
+        "Certificados automáticos de Caddy: CA interna en local (SITE_ADDRESS=localhost), ACME solo en el VPS"
       ]
     }
   ]

@@ -42,7 +42,6 @@
       "type": "frontend",
       "label": "shell",
       "sublabel": "React + Vite",
-      "tag": "Propuesta",
       "pos": [
         450,
         40
@@ -112,8 +111,7 @@
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy / Nginx",
-      "tag": "Propuesta",
+      "sublabel": "Caddy 2",
       "pos": [
         230,
         255
@@ -215,8 +213,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis",
-      "tag": "Propuesta",
+      "sublabel": "Redis 7.4",
       "pos": [
         230,
         1060
@@ -230,8 +227,7 @@
       "id": "admin-db",
       "type": "database",
       "label": "admin-db",
-      "sublabel": "PostgreSQL",
-      "tag": "Propuesta",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1060,
         490
@@ -245,8 +241,7 @@
       "id": "academico-db",
       "type": "database",
       "label": "academico-db",
-      "sublabel": "PostgreSQL",
-      "tag": "Propuesta",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1060,
         620
@@ -260,8 +255,7 @@
       "id": "biblioteca-db",
       "type": "database",
       "label": "biblioteca-db",
-      "sublabel": "PostgreSQL",
-      "tag": "Propuesta",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1060,
         750
@@ -275,8 +269,7 @@
       "id": "auth-db",
       "type": "database",
       "label": "auth-db",
-      "sublabel": "PostgreSQL",
-      "tag": "Propuesta",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1060,
         880
@@ -319,8 +312,7 @@
       "id": "bio-db",
       "type": "database",
       "label": "bio-db",
-      "sublabel": "PostgreSQL",
-      "tag": "Propuesta",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1060,
         1235
@@ -533,7 +525,7 @@
       "title": "Z1 — Borde (DMZ)",
       "items": [
         "Único punto con puertos publicados",
-        "edge-proxy: TLS, HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy: camera=(self), enrutamiento por prefijo, límite de cuerpo, rate limiting por IP",
+        "edge-proxy: TLS, HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy: camera=(self), enrutamiento por prefijo, límite de cuerpo; no limita por IP: límite por IP en el bff: pendiente (#36)",
         "Cookie __Host-presid solo durante el login; __Host-sid después",
         "Condicional (discontinua): mf-admin con SSR reenvía la cookie al bff por red interna"
       ]
@@ -568,9 +560,10 @@
     },
     {
       "dot": "slate",
-      "title": "Propuestas",
+      "title": "Decisiones y pendientes",
       "items": [
-        "Propuesta: React + Vite, Caddy/Nginx, Redis, PostgreSQL, Next.js Multi-Zones",
+        "Decidido: React + Vite (shell), Caddy 2, Redis 7.4, PostgreSQL 16",
+        "Propuesta (spike S2): mecanismo de carga de remotos y Next.js Multi-Zones",
         "D7 (ADR-0011): sin federación; un endpoint por módulo: /graphql/admin, /graphql/academico, /graphql/biblioteca",
         "El flujo biométrico (multipart) va separado del plano GraphQL"
       ]

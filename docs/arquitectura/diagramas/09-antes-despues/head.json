@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Después — Arquitectura propuesta",
+    "title": "Después — Arquitectura de la solución",
     "locale": "es",
     "output": "diagramas/09-antes-despues/09-despues.html",
     "quality_profile": "showcase"
@@ -35,7 +35,7 @@
         130,
         100
       ],
-      "tag": "propuesta · #12"
+      "tag": "#12"
     },
     {
       "id": "mf-sso",
@@ -98,7 +98,7 @@
       "id": "edge-proxy",
       "type": "cloud",
       "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx · TLS, HSTS",
+      "sublabel": "Caddy 2 · TLS, HSTS",
       "pos": [
         680,
         300
@@ -107,7 +107,7 @@
         140,
         64
       ],
-      "tag": "propuesta · #9 #11"
+      "tag": "#9 #11"
     },
     {
       "id": "bff",
@@ -128,7 +128,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis · revocación",
+      "sublabel": "Redis 7.4 · revocación",
       "pos": [
         965,
         40
@@ -137,7 +137,7 @@
         140,
         64
       ],
-      "tag": "propuesta · #12"
+      "tag": "#12"
     },
     {
       "id": "bio-svc",
@@ -227,13 +227,13 @@
         140,
         64
       ],
-      "tag": "propuesta · #2 #15"
+      "tag": "#2 #15"
     },
     {
       "id": "auth-db",
       "type": "database",
       "label": "auth-db",
-      "sublabel": "PostgreSQL",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1540,
         170
@@ -241,14 +241,13 @@
       "size": [
         140,
         64
-      ],
-      "tag": "propuesta"
+      ]
     },
     {
       "id": "admin-db",
       "type": "database",
       "label": "admin-db",
-      "sublabel": "PostgreSQL",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1540,
         300
@@ -256,14 +255,13 @@
       "size": [
         140,
         64
-      ],
-      "tag": "propuesta"
+      ]
     },
     {
       "id": "academico-db",
       "type": "database",
       "label": "academico-db",
-      "sublabel": "PostgreSQL",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1540,
         430
@@ -271,14 +269,13 @@
       "size": [
         140,
         64
-      ],
-      "tag": "propuesta"
+      ]
     },
     {
       "id": "biblioteca-db",
       "type": "database",
       "label": "biblioteca-db",
-      "sublabel": "PostgreSQL",
+      "sublabel": "PostgreSQL 16",
       "pos": [
         1540,
         560
@@ -286,8 +283,7 @@
       "size": [
         140,
         64
-      ],
-      "tag": "propuesta"
+      ]
     }
   ],
   "boundaries": [
@@ -464,10 +460,10 @@
       "dot": "cyan",
       "title": "Altos corregidos",
       "items": [
-        "#6 Enrolamiento solo con sesión pwd+otp o token de un solo uso",
+        "#6 Enrolamiento solo con sesión pwd+otp",
         "#7 Cambio de contraseña requiere la actual y revoca todas las sesiones",
         "#8 Autorización por rol y propiedad en cada servicio",
-        "#9 Borde + contadores por cuenta (5 → 30 s; 50 → deshabilitar)",
+        "#9 Contadores por cuenta (rostro: 5 → 30 s; 50 → solo TOTP y reenrolamiento); límite por IP en el bff: pendiente (#36)",
         "#10 Unicidad interna; revisión manual; respuesta genérica"
       ]
     },
@@ -485,11 +481,11 @@
     },
     {
       "dot": "amber",
-      "title": "Arquitectura y propuestas",
+      "title": "Arquitectura de la solución",
       "items": [
         "Shell + 4 MFE heterogéneos (mismo origen), BFF, 4 backends + servicio biométrico",
         "Docker Compose con redes internas; bio-svc solo alcanzable desde auth-svc",
-        "«propuesta» = supuesto verificable en spikes: React + Vite, Caddy/Nginx, Redis, PostgreSQL"
+        "Tecnologías decididas: React + Vite (shell), Caddy 2, Redis 7.4, PostgreSQL 16"
       ]
     }
   ]

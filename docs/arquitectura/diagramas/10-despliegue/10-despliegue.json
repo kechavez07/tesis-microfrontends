@@ -83,7 +83,7 @@
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy · publica 443 y 80",
+      "sublabel": "Caddy 2 · publica 443 y 80",
       "tag": "único con ports",
       "pos": [
         270,
@@ -127,7 +127,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis",
+      "sublabel": "Redis 7.4",
       "pos": [
         800,
         200
@@ -305,26 +305,12 @@
         150,
         56
       ]
-    },
-    {
-      "id": "aws-liveness",
-      "type": "external",
-      "label": "AWS Face Liveness",
-      "sublabel": "plan B (D9)",
-      "pos": [
-        1020,
-        1050
-      ],
-      "size": [
-        140,
-        56
-      ]
     }
   ],
   "boundaries": [
     {
       "kind": "region",
-      "label": "Host Linux · Docker Engine + Compose v2",
+      "label": "Equipo local · Docker Engine + Compose v2",
       "wraps": [
         "static-shell",
         "static-sso",
@@ -555,13 +541,6 @@
       "from": "auth-svc",
       "to": "smtp",
       "label": "SMTP (net-egress)"
-    },
-    {
-      "id": "c-bio-aws",
-      "from": "bio-svc",
-      "to": "aws-liveness",
-      "label": "solo plan B, con ADR",
-      "variant": "dashed"
     }
   ],
   "cards": [
@@ -594,10 +573,11 @@
     },
     {
       "dot": "amber",
-      "title": "Propuestas y pendientes",
+      "title": "Dónde corre y notas",
       "items": [
+        "La tesis se evalúa en un equipo local con Docker Compose (ADR-0014)",
+        "El mismo compose se usa en el entorno de demostración (extra), fuera de la tesis",
         "bff: NestJS · enrutador GraphQL por módulo (ADR-0011)",
-        "bio-svc en net-egress y AWS Face Liveness solo si S3 es no-go, con ADR (D9)",
         "Secretos, volúmenes y endurecimiento: ver 10b"
       ]
     }

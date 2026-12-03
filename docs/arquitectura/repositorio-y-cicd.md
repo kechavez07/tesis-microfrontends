@@ -249,7 +249,6 @@ respaldos en ≤ 14 días. Declara ese plazo en el texto de consentimiento y en 
 ## 7. Pendientes
 
 - GraphQL sin supergrafo ya es la decisión (ADR-0011): el `bff` enruta a un endpoint por módulo y empaqueta los SDL de `contracts/graphql/`; el CI no cambia.
-- Si en S3 se activa AWS Face Liveness, añade `net-egress` a `bio-svc` en el compose y documenta la transferencia.
 - Un PR creado con `GITHUB_TOKEN` (el backmerge) **no dispara workflows**. Pulsa "Update branch" en el PR (lo
   exige `develop` de todos modos) o ciérralo y ábrelo; o usa un token de GitHub App en `backmerge.yml`.
 - **CSP de `mf-admin`:** Next.js inserta scripts en línea; necesita una CSP con nonce generada en su middleware. El

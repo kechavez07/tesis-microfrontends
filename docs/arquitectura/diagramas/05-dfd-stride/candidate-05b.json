@@ -159,7 +159,7 @@
         "P3 bff: sesión, CSRF, emisor de tokens, enrutador GraphQL",
         "P4 auth-svc: FastAPI · P5 bio-svc: FastAPI + DeepFace (ArcFace) + Silent-Face",
         "P6 Servicios GraphQL de dominio: admin-svc, academico-svc, biblioteca-svc",
-        "D4 Bases de dominio: admin-db, academico-db, biblioteca-db (PostgreSQL, propuesta)",
+        "D4 Bases de dominio: admin-db, academico-db, biblioteca-db (PostgreSQL 16)",
         "D5 Registro de auditoría · E2 Servidor SMTP: entidad externa"
       ]
     },
@@ -185,7 +185,7 @@
       "dot": "slate",
       "title": "Viene de 05a",
       "items": [
-        "F1–F13, F18, activos A1–A9 y STRIDE de F2 / P1, P3, F5–F7, P5 / D3, P4 y D6 están en 05a"
+        "F1–F13 y F19, activos A1–A9 y STRIDE de F2 / P1, P3, F5–F7, P5 / D3, P4 y D6 están en 05a"
       ]
     }
   ]
