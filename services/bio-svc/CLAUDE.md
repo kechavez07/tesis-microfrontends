@@ -2,7 +2,7 @@
 
 **Stack:** Python 3.12 + FastAPI + DeepFace (ArcFace, 512-D) + Silent-Face-Anti-Spoofing + `cryptography` (AES-256-GCM) + PostgreSQL (`bio-db`).
 **Subagente:** `biometria`. **Contratos:** `contracts/openapi/auth-bio.yaml`, `contracts/token-interno/contrato.md` (`aud=bio-svc`).
-**Redes:** solo `net-bio` (y `net-egress` únicamente si se activa el plan B por ADR).
+**Redes:** solo `net-bio`.
 
 ## Responsabilidad
 Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control de calidad, extracción de embedding, comparación 1:1, unicidad 1:N en enrolamiento, cifrado y descifrado de plantillas.
@@ -18,7 +18,7 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución.
 - Token interno: valida con la clave pública de `JWT_PUBLIC_KEY_FILE` (no alcanza el JWKS del `bff`).
 - **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y selecciona el comparador con `BIO_COMPARADOR`. `cd.yml` solo publica `runtime`: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
-- Umbral τ configurable; su valor se fija en S3 mediante ADR.
+- Umbral τ configurable, calibrado con LFW en FMR 1/10 000 (ADR-0013).
 
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
