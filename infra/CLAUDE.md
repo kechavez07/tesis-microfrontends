@@ -1,6 +1,7 @@
-# infra — borde, redes, secretos, CI/CD y VPS
+# infra — borde, redes, secretos, CI/CD y entorno de demostración (extra)
 
-**Stack:** Caddy (`infra/edge`), Docker Compose v2 (`infra/compose`), GitHub Actions (`.github/`), VPS Ubuntu 24.04 (`infra/vps`).
+**Stack:** Caddy (`infra/edge`), Docker Compose v2 (`infra/compose`), GitHub Actions (`.github/`), entorno de demostración (extra) en VPS Ubuntu 24.04 (`infra/vps`).
+**Nota:** la tesis se evalúa en local; el VPS es un extra de demostración (ADR-0014).
 **Subagente:** `infra`. Explicación completa: `docs/arquitectura/repositorio-y-cicd.md`. Runbook: `docs/runbooks/despliegue-y-rollback.md`.
 
 ## Mapa
@@ -11,13 +12,13 @@
 | `infra/edge/` | Caddyfile + imagen del `edge-proxy` |
 | `infra/bundle/` | Imagen con los compose de un commit, que el VPS extrae |
 | `infra/secrets/` | `generar.sh` y README; ningún secreto en git |
-| `infra/vps/` | `bootstrap.sh`, `bin/{ssh-entrada,deploy,rollback,backup,restore}.sh`, `systemd/` |
+| `infra/vps/` | Entorno de demostración (extra): `bootstrap.sh`, `bin/{ssh-entrada,deploy,rollback,backup,restore}.sh`, `systemd/` |
 | `.github/workflows/` | `ci` (PR), `pr-convenciones`, `cd` (main), `rollback`, `backmerge` |
 | `.github/rulesets/` | Protección de `main` y `develop` como código (`scripts/aplicar_rulesets.sh`) |
 | `.github/filters.yml`, `.github/unidades.json` | Carpeta → unidad; unidad → ruta y contexto de build |
 
 ## Reglas locales
-- **Solo `edge-proxy` tiene `ports:`.** Docker publica saltándose `ufw`.
+- **Solo `edge-proxy` tiene `ports:`.** Docker publica saltándose `ufw`. Según ADR-0014, R5 rige en los compose base, ci y prod; la única excepción es `docker-compose.dev.yml`, que publica las bases solo en 127.0.0.1 para depurar y nunca se usa en una medición.
 - `bio-svc` y `bio-db` solo en `net-bio` (con `auth-svc` y `bio-migrate`). Cada base solo comparte red con su servicio.
 - Secretos como `secrets:` de Compose desde `${SECRETS_DIR}`; nunca en `environment:` (solo `*_FILE`). Directorio 700, archivos 644 (Compose sin Swarm no permite cambiar dueño ni modo).
 - Contrato de BD igual en todos los servicios y sus `*-migrate`: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD_FILE`.
