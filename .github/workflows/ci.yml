@@ -155,6 +155,12 @@ jobs:
           $C config -q
           $C config --format json > /tmp/compose.json
           python3 scripts/ci_compose.py --verificar /tmp/compose.json
+      - run: |   # [PLT-011] excepción de desarrollo (los secretos de /tmp/s los generó el paso anterior)
+          export REGISTRY=ghcr.io/ci/ci TAG=ci SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=ci@example.com
+          C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.dev.yml"
+          $C config -q
+          $C config --format json > /tmp/compose-dev.json
+          python3 scripts/ci_compose.py --dev /tmp/compose-dev.json
 
   # Solo en PR develop -> main: sistema completo + Playwright
   aceptacion:

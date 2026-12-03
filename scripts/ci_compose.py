@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Verificaciones de la configuración de Compose para el CI (escenarios PLT-001, PLT-003, PLT-004, PLT-007).
+"""Verificaciones de la configuración de Compose para el CI (escenarios PLT-001, PLT-003, PLT-004, PLT-007, PLT-011).
 
   --verificar compose.json   analiza la salida de
       docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml config --format json
+  --dev compose.json         [PLT-011] analiza la salida de
+      docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.dev.yml config --format json
 """
 from __future__ import annotations
 
@@ -79,7 +81,33 @@ def verificar(path: str) -> int:
     return 0
 
 
+def verificar_dev(path: str) -> int:
+    services = json.load(open(path)).get("services", {})
+    errores = []
+
+    # [PLT-011] solo edge-proxy y las *-db publican; las *-db solo en 127.0.0.1
+    for name, svc in services.items():
+        ports = svc.get("ports") or []
+        if not ports or name == "edge-proxy":
+            continue
+        if not name.endswith("-db"):
+            errores.append(f"[PLT-011] {name} publica puertos")
+            continue
+        for p in ports:
+            if p.get("host_ip") != "127.0.0.1":
+                errores.append(f"[PLT-011] {name} publica {p.get('published')} en {p.get('host_ip') or '0.0.0.0'}, no en 127.0.0.1")
+
+    for e in errores:
+        print(f"✗ {e}")
+    if errores:
+        return 1
+    print("✓ compose de desarrollo cumple PLT-011")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--dev":
+        sys.exit(verificar_dev(sys.argv[2]))
     if len(sys.argv) >= 3 and sys.argv[1] == "--verificar":
         sys.exit(verificar(sys.argv[2]))
     print(__doc__)
