@@ -79,7 +79,7 @@ services:
   bio-svc:
     <<: *svc
     image: ${REGISTRY}/bio-svc:${TAG}
-    networks: [net-bio]                 # + net-egress solo si se activa plan B (AWS) con ADR
+    networks: [net-bio]
     # bio-svc no alcanza al bff (D6/D10): valida el token interno con la clave pública montada como
     # archivo, no descargando el JWKS. Ver contracts/token-interno/contrato.md.
     secrets: [bio_db_password, template_key, jwt_public_key]
@@ -120,7 +120,7 @@ services:
       CACHE_STORE: array
       SESSION_DRIVER: array
     depends_on: { biblioteca-db: { condition: service_healthy } }
-  biblioteca-web:                        # nginx → php-fpm; es lo que ve el gateway
+  biblioteca-web:                        # nginx → php-fpm; es lo que ve el `bff`
     <<: *svc
     image: ${REGISTRY}/biblioteca-web:${TAG}
     networks: [net-app, net-data-biblioteca]

@@ -16,7 +16,7 @@ Aquí **no** se versiona ningún secreto (`.gitignore` ignora todo salvo este RE
 
 ## Dónde se generan
 - **Local / CI:** `bash infra/secrets/generar.sh ./.secrets` (`.secrets/` está en `.gitignore`).
-- **VPS:** una sola vez, `bash generar.sh /opt/plataforma/secrets` como `deploy`. Nunca pasan por GitHub Actions.
+- **Entorno de demostración (extra), VPS:** una sola vez, `bash generar.sh /opt/plataforma/secrets` como `deploy`. Nunca pasan por GitHub Actions.
 
 ## Permisos
 Directorio `700`, archivos `644`. Compose sin Swarm monta los secretos como bind mount y no permite cambiar su dueño o modo; con `600` los contenedores no root (postgres, node, svc) no podrían leerlos. La protección en el host la da el directorio.

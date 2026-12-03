@@ -52,7 +52,7 @@ def verificar(path: str) -> int:
     # [PLT-004] bio-svc aislado
     for name in ("bio-svc", "bio-db"):
         if name in services:
-            extra = redes(services[name]) - {"net-bio", "net-egress"}
+            extra = redes(services[name]) - {"net-bio"}
             if extra:
                 errores.append(f"[PLT-004] {name} está en redes no permitidas: {sorted(extra)}")
     miembros_bio = {n for n, s in services.items() if "net-bio" in redes(s)}
