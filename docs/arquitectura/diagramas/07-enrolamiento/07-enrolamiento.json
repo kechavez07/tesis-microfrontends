@@ -91,14 +91,6 @@
       "tag": "ACTIVA · amr pwd+otp"
     },
     {
-      "id": "tok",
-      "lane": "admin",
-      "col": 0,
-      "type": "security",
-      "label": "Token de enrolamiento",
-      "sublabel": "un solo uso · vida 24 h"
-    },
-    {
       "id": "d3",
       "lane": "mf-sso",
       "col": 1,
@@ -130,7 +122,7 @@
       "col": 2,
       "type": "backend",
       "label": "4 · Genera reto",
-      "sublabel": "nonce · 60 s (propuesta)"
+      "sublabel": "nonce · 60 s"
     },
     {
       "id": "s5",
@@ -180,7 +172,7 @@
       "type": "security",
       "icon": "decision",
       "label": "¿Supera?",
-      "sublabel": "reto, PAD y calidad"
+      "sublabel": "reto y PAD (calidad: vuelta a 4, ver 07a)"
     },
     {
       "id": "s89",
@@ -243,14 +235,6 @@
       "to": "d3",
       "label": "pwd + otp",
       "variant": "security"
-    },
-    {
-      "id": "e-tok-d3",
-      "from": "tok",
-      "to": "d3",
-      "label": "o token",
-      "variant": "security",
-      "role": "branch"
     },
     {
       "id": "e-d3-fin3",
@@ -365,7 +349,7 @@
       "dot": "rose",
       "title": "Antes de capturar",
       "items": [
-        "Enrolamiento solo desde sesión ACTIVA con amr pwd + otp, o con token de un solo uso del Administrador (24 h)",
+        "Enrolamiento solo desde sesión ACTIVA con amr pwd + otp (BIO-012)",
         "Consentimiento LOPDP versionado antes de toda captura; No → fin, el usuario sigue con contraseña + TOTP"
       ]
     },
@@ -373,7 +357,7 @@
       "dot": "amber",
       "title": "Decisiones 6 y 7 (agrupadas)",
       "items": [
-        "6 · Reto o PAD fallido → registra intento y reintenta la captura, máx. 3 por sesión de enrolamiento; al agotar, fin con aviso (la vuelta a 5 se dibuja en 07a)",
+        "6 · Reto o PAD fallido → registra intento y reintenta con un reto nuevo, máx. 3 por sesión de enrolamiento; al agotar, fin con aviso (la vuelta a 4 se dibuja en 07a)",
         "7 · Calidad insuficiente → volver al paso 4 (nuevo reto) con guía; esta rama se dibuja en 07a"
       ]
     },
@@ -405,9 +389,10 @@
     },
     {
       "dot": "slate",
-      "title": "Pendientes (S3, D9)",
+      "title": "Umbral τ y PAD (ADR-0013)",
       "items": [
-        "Resultado de PAD y umbral τ de ArcFace: go/no-go al final del spike S3"
+        "Umbral τ calibrado (FMR 1/10 000, LFW): parámetro de bio-svc; se reporta como resultado",
+        "PAD medido con APCER/BPCER; detección de vida solo local (Silent-Face + reto activo)"
       ]
     }
   ]

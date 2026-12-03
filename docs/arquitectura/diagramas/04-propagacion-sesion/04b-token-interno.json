@@ -41,13 +41,13 @@
       "id": "shell",
       "type": "frontend",
       "label": "shell",
-      "sublabel": "React + Vite *"
+      "sublabel": "React + Vite"
     },
     {
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx *"
+      "sublabel": "Caddy 2"
     },
     {
       "id": "bff",
@@ -59,7 +59,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis *"
+      "sublabel": "Redis 7.4"
     },
     {
       "id": "biblioteca-svc",
@@ -71,7 +71,7 @@
       "id": "biblioteca-db",
       "type": "database",
       "label": "biblioteca-db",
-      "sublabel": "PostgreSQL *"
+      "sublabel": "PostgreSQL 16"
     }
   ],
   "segments": [
@@ -112,8 +112,8 @@
     },
     {
       "from": 988,
-      "to": 1260,
-      "label": "alt [logout desde cualquier MFE]"
+      "to": 1340,
+      "label": "alt [logout desde cualquier MFE, vía shell.logout()]"
     }
   ],
   "messages": [
@@ -224,10 +224,19 @@
       "label": "16 · renderiza «Mis préstamos»"
     },
     {
-      "id": "m14",
+      "id": "m13b",
       "from": "mf-biblioteca",
-      "to": "edge-proxy",
+      "to": "shell",
       "y": 1016,
+      "label": "alt · logout()",
+      "variant": "dashed",
+      "note": "contrato del shell (contracts/shell-api.md)"
+    },
+    {
+      "id": "m14",
+      "from": "shell",
+      "to": "edge-proxy",
+      "y": 1086,
       "label": "alt · POST /bff/auth/logout",
       "variant": "dashed"
     },
@@ -235,7 +244,7 @@
       "id": "m15",
       "from": "edge-proxy",
       "to": "bff",
-      "y": 1046,
+      "y": 1116,
       "label": "alt · reenvío",
       "variant": "dashed"
     },
@@ -243,24 +252,24 @@
       "id": "m16",
       "from": "bff",
       "to": "session-store",
-      "y": 1076,
+      "y": 1146,
       "label": "alt · elimina la sesión",
       "variant": "dashed",
-      "note": "marca revocada_en"
+      "note": "pendiente: #36 (quién registra revocada_en)"
     },
     {
       "id": "m17",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1126,
+      "y": 1206,
       "label": "alt · expira la cookie __Host-sid",
       "variant": "dashed"
     },
     {
       "id": "m18",
       "from": "edge-proxy",
-      "to": "mf-biblioteca",
-      "y": 1156,
+      "to": "shell",
+      "y": 1236,
       "label": "alt · expira la cookie",
       "variant": "dashed"
     },
@@ -268,7 +277,7 @@
       "id": "m19",
       "from": "shell",
       "to": "mf-biblioteca",
-      "y": 1196,
+      "y": 1276,
       "label": "alt · session:ended",
       "variant": "dashed",
       "note": "BroadcastChannel('auth') hacia todos los MFE y pestañas"
@@ -279,7 +288,7 @@
       "dot": "rose",
       "title": "★ Paso 10 — emisión del token interno (dentro del bff)",
       "items": [
-        "JWT ES256 {iss: bff, sub, roles, aud: biblioteca-svc, typ: at+jwt, iat, exp: +300 s, jti, kid}",
+        "JWT ES256, cabecera {alg: ES256, typ: at+jwt, kid}, claims {iss: https://bff.internal, sub, aud: biblioteca-svc, roles, amr, iat, exp ≤ iat + 300 s, jti}",
         "Un token por llamada y aud única del servicio destino (D5); nunca sale hacia el navegador",
         "D7 (ADR-0011): se emite con el aud del servicio del módulo resuelto por la ruta",
         "dos llamadas al mismo módulo → jti distintos; aud es una cadena (TOK-001)"
@@ -299,19 +308,17 @@
       "title": "Pasos 12–13 — internos de biblioteca-svc",
       "items": [
         "12 · middleware valida firma con JWKS en caché (refresca si el kid es desconocido)",
-        "12 · lista blanca de alg (ES256), iss, aud = biblioteca-svc, typ, exp; fallo cerrado",
+        "12 · lista blanca de alg (ES256), iss, aud = biblioteca-svc, typ, exp (tolerancia de reloj ≤ 30 s) y exp - iat ≤ 300; fallo cerrado",
         "13 · autorización por rol y por propiedad: prestamo.usuario_id = sub (prevención de IDOR)"
       ]
     },
     {
       "dot": "slate",
-      "title": "* Propuesta",
+      "title": "Notas de lectura",
       "items": [
         "bff = NestJS · enrutador GraphQL por módulo; biblioteca-svc = servicio GraphQL de dominio",
         "biblioteca-svc: expuesto vía biblioteca-web (nginx)",
-        "React + Vite, Caddy/Nginx, Redis y PostgreSQL son propuesta (sección 0)",
-        "D7 (ADR-0011): sin federación; la seguridad no depende del enrutador: biblioteca-svc valida el token y autoriza por rol y propiedad",
-        "Logout: la tabla no indica cómo se activa el shell; se dibuja solo la publicación de session:ended"
+        "D7 (ADR-0011): sin federación; la seguridad no depende del enrutador: biblioteca-svc valida el token y autoriza por rol y propiedad"
       ]
     }
   ]

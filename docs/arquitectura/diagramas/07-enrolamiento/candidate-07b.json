@@ -53,11 +53,10 @@
   "groups": [
     {
       "id": "g-tau",
-      "label": "Pendiente S3 (D9): umbral τ ArcFace",
+      "label": "Umbral τ calibrado (FMR 1/10 000, LFW)",
       "lane": "bio-svc",
       "fromCol": 2,
-      "toCol": 2,
-      "variant": "dashed"
+      "toCol": 2
     }
   ],
   "mainPath": [
@@ -281,9 +280,9 @@
     },
     {
       "dot": "slate",
-      "title": "Pendiente (trazo discontinuo)",
+      "title": "Umbral τ (ADR-0013)",
       "items": [
-        "Umbral τ de ArcFace para la comparación: go/no-go al final del spike S3 (D9)"
+        "Umbral τ calibrado (FMR 1/10 000, LFW): parámetro de bio-svc para la comparación; se reporta como resultado"
       ]
     }
   ]

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "DFD STRIDE — 05a Autenticación (F1–F13, F18)",
+    "title": "DFD STRIDE — 05a Autenticación (F1–F13 y F19)",
     "output": "diagramas/05-dfd-stride/05a-autenticacion.html",
     "locale": "es",
     "quality_profile": "showcase",
@@ -13,9 +13,6 @@
         },
         "emphasis": {
           "label": "A5 de vuelta"
-        },
-        "dashed": {
-          "label": "Condicional (D9)"
         },
         "default": {
           "label": "Sin A1–A9"
@@ -38,9 +35,6 @@
     },
     {
       "label": "Enclave biométrico"
-    },
-    {
-      "label": "Externos"
     }
   ],
   "nodes": [
@@ -64,8 +58,7 @@
       "id": "p2",
       "type": "security",
       "label": "P2 edge-proxy",
-      "sublabel": "Caddy / Nginx",
-      "tag": "propuesta",
+      "sublabel": "Caddy 2",
       "stage": 1,
       "row": 2
     },
@@ -81,8 +74,7 @@
       "id": "d1",
       "type": "database",
       "label": "D1 session-store",
-      "sublabel": "Redis",
-      "tag": "propuesta",
+      "sublabel": "Redis 7.4",
       "stage": 2,
       "row": 1
     },
@@ -131,16 +123,6 @@
       "stage": 3,
       "row": 4,
       "yOffset": 40
-    },
-    {
-      "id": "e3",
-      "type": "external",
-      "label": "E3 Face Liveness",
-      "sublabel": "AWS",
-      "tag": "plan B",
-      "stage": 4,
-      "row": 3,
-      "yOffset": 40
     }
   ],
   "flows": [
@@ -174,7 +156,7 @@
       "to": "d1",
       "label": "F4 ↔ estado de sesión",
       "classification": "csrf_secret · sin límite",
-      "labelDy": -12
+      "labelDy": -16
     },
     {
       "id": "f5",
@@ -212,9 +194,10 @@
       "id": "f9",
       "from": "d6",
       "to": "p5",
-      "label": "F9 · clave AES-GCM",
-      "classification": "límite: — (spec)",
+      "label": "F9 · clave AES-GCM + jwt_public_key",
+      "classification": "montaje local del secreto; no cruza la red",
       "variant": "security",
+      "labelDx": 44,
       "fromSide": "right",
       "toSide": "top"
     },
@@ -229,8 +212,8 @@
       "id": "f11",
       "from": "p4",
       "to": "p3",
-      "label": "F11 · aserción firmada",
-      "classification": "typ distinto del token interno"
+      "label": "F11 · aserción firmada ES256",
+      "classification": "typ=auth-assertion+jwt · aud=bff · ≤ 60 s"
     },
     {
       "id": "f12",
@@ -249,20 +232,13 @@
       "variant": "security"
     },
     {
-      "id": "d6-p4",
+      "id": "f19",
       "from": "d6",
       "to": "p4",
-      "label": "auth_assertion_signing_key",
+      "label": "F19 · auth_assertion_signing_key",
       "classification": "ADR-0012 · solo auth-svc",
-      "variant": "security"
-    },
-    {
-      "id": "f18",
-      "from": "p5",
-      "to": "e3",
-      "label": "F18 · A2 liveness",
-      "classification": "TB5 + transf. internac.",
-      "variant": "dashed"
+      "variant": "security",
+      "labelDx": 8
     }
   ],
   "cards": [
@@ -274,18 +250,18 @@
         "TB2 Borde ↔ Aplicación: entre Borde y Aplicación (F3; F12 de vuelta)",
         "TB3 Aplicación ↔ Enclave biométrico: entre Aplicación y Enclave (F7 entrada, F10 salida)",
         "TB4 Aplicación ↔ Datos: franja inferior de Aplicación, D2 etiquetada «Zona de datos · TB4» (F6)",
-        "TB5 Sistema ↔ Externos: entre Enclave y Externos (F18, condicional)"
+        "TB5 Sistema ↔ Externos: solo F17 (SMTP), en 05b; F18 retirado (ADR-0013)"
       ]
     },
     {
       "dot": "slate",
       "title": "Elementos (detalle de nodos)",
       "items": [
-        "E1 Usuario · E3 AWS Face Liveness (condicional, plan B si S3 es no-go): entidades externas",
-        "P1 Navegador: shell + MFE · P2 edge-proxy: Caddy / Nginx (propuesta)",
+        "E1 Usuario: entidad externa · E3 retirado (ADR-0013)",
+        "P1 Navegador: shell + MFE · P2 edge-proxy: Caddy 2",
         "P3 bff: sesión, CSRF, emisor de tokens, enrutador GraphQL · P4 auth-svc: FastAPI",
         "P5 bio-svc: FastAPI + DeepFace (ArcFace) + Silent-Face",
-        "D1 session-store: Redis (propuesta) · D2 auth-db y D3 bio-db: PostgreSQL (propuesta)",
+        "D1 session-store: Redis 7.4 · D2 auth-db y D3 bio-db: PostgreSQL 16",
         "D6 Docker secrets: claves A8, credenciales, auth_assertion_signing_key y auth_assertion_public_key",
         "D2 en la zona de datos (TB4); D3 dentro del enclave (TB3)"
       ]
@@ -305,16 +281,16 @@
     },
     {
       "dot": "violet",
-      "title": "Flujos F8–F13 y F18 (activo · límite)",
+      "title": "Flujos F8–F13 y F19 (activo · límite)",
       "items": [
         "F8 P5 ↔ D3: A4, A7 (hash) · — (dentro del enclave)",
-        "F9 D6 → P5: clave AES-GCM · —",
+        "F9 D6 → P5: clave AES-GCM (template_key) y clave pública del token interno (jwt_public_key) · — (montaje local del secreto; no cruza la red)",
         "F10 P5 → P4: decisión {pad_ok, reto_ok, match, puntaje}; A3 no sale · TB3 (salida)",
-        "F11 P4 → P3: aserción firmada (typ distinto del token interno) · —",
+        "F11 P4 → P3: aserción firmada ES256 (typ=auth-assertion+jwt, aud=bff, ≤ 60 s; ADR-0012) · —",
         "F12 P3 → P1: A5 (Set-Cookie) · TB2 → TB1",
-        "F13 D6 → P3: clave privada ES256 · —",
-        "D6 → P4: auth_assertion_signing_key · F13 también lleva auth_assertion_public_key a P3 (ADR-0012)",
-        "F18 P5 → E3 (condicional): A2 para liveness · TB5 + transferencia internacional"
+        "F13 D6 → P3: clave privada ES256 del token interno y auth_assertion_public_key (ADR-0012) · —",
+        "F19 D6 → P4: auth_assertion_signing_key (aserción ADR-0012), clave de A9 (totp_key) y credencial SMTP · —",
+        "F18 retirado (ADR-0013): sin servicio externo de liveness"
       ]
     },
     {
@@ -378,7 +354,7 @@
       "title": "STRIDE · P4",
       "items": [
         "Amenazas: D fuerza bruta / agotamiento de cómputo biométrico",
-        "Controles: rate limiting en borde + contadores por cuenta (5 → 30 s; 50 → deshabilitar); límite de tamaño de multipart"
+        "Controles: contraseña: bloqueo por cuenta (fallos_password) y retardo de Argon2id; rostro: 5 fallos → 30 s, 50 → solo TOTP y reenrolamiento (D11); límite de tamaño de multipart; límite por IP en el bff: pendiente (#36)"
       ]
     },
     {

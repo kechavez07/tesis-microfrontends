@@ -79,8 +79,7 @@
       "id": "t13",
       "from": "activa",
       "to": "expirada",
-      "label": "T13 · 15 min sin actividad o 8 h absolutas",
-      "variant": "dashed"
+      "label": "T13 · 15 min sin actividad o 8 h absolutas"
     },
     {
       "id": "t14",
@@ -147,10 +146,10 @@
     },
     {
       "dot": "amber",
-      "title": "Línea discontinua: tiempos de sesión propuestos (sección 0)",
+      "title": "Tiempos de sesión (escenarios)",
       "items": [
-        "Tiempos de sesión propuestos: inactividad 15 min, vida absoluta 8 h, sesión pendiente 5 min",
-        "Redis como almacén de sesiones (propuesta)"
+        "Inactividad 15 min (SES-006), vida absoluta 8 h (SES-007), sesión pendiente 5 min (AUT-001, Max-Age=300)",
+        "Redis 7.4 como almacén de sesiones"
       ]
     },
     {

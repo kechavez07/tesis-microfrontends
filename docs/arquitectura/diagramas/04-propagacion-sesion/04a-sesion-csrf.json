@@ -41,13 +41,13 @@
       "id": "shell",
       "type": "frontend",
       "label": "shell",
-      "sublabel": "React + Vite *"
+      "sublabel": "React + Vite"
     },
     {
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx *"
+      "sublabel": "Caddy 2"
     },
     {
       "id": "bff",
@@ -59,7 +59,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis *"
+      "sublabel": "Redis 7.4"
     }
   ],
   "segments": [
@@ -70,37 +70,47 @@
     },
     {
       "from": 368,
-      "to": 610,
-      "label": "4–7 · petición autenticada solo por cookie"
+      "to": 540,
+      "label": "4–6 · petición autenticada solo por cookie"
     },
     {
-      "from": 618,
-      "to": 850,
+      "from": 548,
+      "to": 670,
+      "label": "alt [Origin ajeno o Content-Type no JSON]"
+    },
+    {
+      "from": 678,
+      "to": 800,
+      "label": "[Origin propio, POST, JSON] · 7 · búsqueda de la sesión"
+    },
+    {
+      "from": 808,
+      "to": 1040,
       "label": "alt [sesión expirada o revocada]"
     },
     {
-      "from": 858,
-      "to": 930,
+      "from": 1048,
+      "to": 1120,
       "label": "[sesión ACTIVA] · 8 · comparación CSRF"
     },
     {
-      "from": 938,
-      "to": 1060,
-      "label": "alt [CSRF inválido u Origin ajeno]"
+      "from": 1128,
+      "to": 1250,
+      "label": "alt [X-CSRF-Token inválido]"
     },
     {
-      "from": 1068,
-      "to": 1130,
+      "from": 1258,
+      "to": 1320,
       "label": "[CSRF válido] · 9 · el bff resuelve el módulo por la ruta"
     },
     {
-      "from": 1138,
-      "to": 1260,
+      "from": 1328,
+      "to": 1450,
       "label": "alt [módulo desconocido]"
     },
     {
-      "from": 1268,
-      "to": 1330,
+      "from": 1458,
+      "to": 1520,
       "label": "[módulo biblioteca] · 9 · valida contra contracts/graphql/biblioteca.graphql → continúa en 04b"
     }
   ],
@@ -145,13 +155,30 @@
       "to": "bff",
       "y": 466,
       "label": "5 · reenvío + X-Request-Id",
-      "note": "6 · bff verifica Origin = origen propio, método POST y Content-Type JSON (bloquea CSRF de peticiones «simples»)"
+      "note": "6 · antes de consultar session-store (rechazo temprano y barato): bff verifica Origin = origen propio, método POST y Content-Type JSON"
+    },
+    {
+      "id": "m05a",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 576,
+      "label": "alt · 403",
+      "variant": "dashed",
+      "note": "sin consultar session-store; auditoría (SES-005); sin llamada al servicio de dominio"
+    },
+    {
+      "id": "m05b",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 636,
+      "label": "alt · 403",
+      "variant": "dashed"
     },
     {
       "id": "m06",
       "from": "bff",
       "to": "session-store",
-      "y": 546,
+      "y": 716,
       "label": "7 · busca sid",
       "note": "comprueba estado=ACTIVA, inactividad y expiración absoluta; renueva TTL de inactividad (expiración deslizante)"
     },
@@ -159,7 +186,7 @@
       "id": "m07",
       "from": "session-store",
       "to": "bff",
-      "y": 646,
+      "y": 836,
       "label": "alt · sesión expirada o revocada",
       "variant": "dashed"
     },
@@ -167,7 +194,7 @@
       "id": "m08",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 676,
+      "y": 866,
       "label": "alt · HTTP 401",
       "variant": "dashed",
       "note": "convención fijada: el bff no devuelve 200 con UNAUTHENTICATED"
@@ -176,7 +203,7 @@
       "id": "m09",
       "from": "edge-proxy",
       "to": "mf-biblioteca",
-      "y": 730,
+      "y": 920,
       "label": "alt · HTTP 401",
       "variant": "dashed"
     },
@@ -184,7 +211,7 @@
       "id": "m10",
       "from": "mf-biblioteca",
       "to": "shell",
-      "y": 760,
+      "y": 950,
       "label": "alt · el interceptor notifica 401",
       "variant": "dashed"
     },
@@ -192,7 +219,7 @@
       "id": "m11",
       "from": "shell",
       "to": "mf-biblioteca",
-      "y": 790,
+      "y": 980,
       "label": "alt · session:ended",
       "variant": "dashed",
       "note": "BroadcastChannel('auth'): todas las pestañas y MFE limpian estado y redirigen a /sso"
@@ -201,16 +228,16 @@
       "id": "m12",
       "from": "session-store",
       "to": "bff",
-      "y": 880,
+      "y": 1070,
       "label": "↩ sesión ACTIVA (incl. csrf_secret)",
       "variant": "return",
-      "note": "8 · bff compara X-CSRF-Token con csrf_secret (comparación en tiempo constante)"
+      "note": "8 · tras la búsqueda, porque necesita el csrf_secret de la sesión: bff compara X-CSRF-Token (comparación en tiempo constante)"
     },
     {
       "id": "m13",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 966,
+      "y": 1156,
       "label": "alt · 403",
       "variant": "dashed",
       "note": "auditoría; sin llamada al servicio de dominio"
@@ -219,7 +246,7 @@
       "id": "m14",
       "from": "edge-proxy",
       "to": "mf-biblioteca",
-      "y": 1026,
+      "y": 1216,
       "label": "alt · 403",
       "variant": "dashed"
     },
@@ -227,7 +254,7 @@
       "id": "m15",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1170,
+      "y": 1360,
       "label": "alt · 404",
       "variant": "dashed",
       "note": "cuerpo genérico; sin token interno ni llamada a ningún servicio (TOK-012)"
@@ -236,7 +263,7 @@
       "id": "m16",
       "from": "edge-proxy",
       "to": "mf-biblioteca",
-      "y": 1226,
+      "y": 1416,
       "label": "alt · 404",
       "variant": "dashed"
     }
@@ -262,10 +289,9 @@
     },
     {
       "dot": "slate",
-      "title": "* Propuesta",
+      "title": "Notas de lectura",
       "items": [
         "bff = NestJS · enrutador GraphQL por módulo",
-        "React + Vite (shell), Caddy/Nginx y Redis son propuesta (sección 0)",
         "D7 (ADR-0011): sin federación; mf-biblioteca solo usa el endpoint de su módulo, /graphql/biblioteca",
         "Los pasos 10–16 y los alt del servicio de dominio y de logout están en 04b",
         "biblioteca-svc (participante en 04b): expuesto vía biblioteca-web (nginx)"

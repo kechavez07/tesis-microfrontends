@@ -1,4 +1,4 @@
-# Arquitectura propuesta — Plataforma universitaria con microfrontends y SSO biométrico facial
+# Arquitectura de la solución — Plataforma universitaria con microfrontends y SSO biométrico facial
 
 Especificación de los 10 diagramas para modelar en Archify. Cada sección es independiente: nombre, tipo, propósito, elementos, relaciones y lo que el diagrama debe dejar visible.
 
@@ -18,23 +18,23 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | D6 | **Red interna Docker**: solo el proxy inverso publica puertos (443/80→443). Backends, bases de datos y servicio biométrico sin puertos publicados. Zero Trust reducido y declarado (NIST SP 800-207A: REC-4/REC-5 cubiertos, REC-2/REC-3 parciales, REC-1 mTLS no cubierto). | Límites de confianza explícitos; mTLS y service mesh como trabajo futuro. |
 | D7 | **GraphQL sin supergrafo (ADR-0011)**: cada servicio de dominio expone su propio esquema GraphQL; no hay federación ni gateway de composición. El BFF publica un endpoint por módulo (`/graphql/admin`, `/graphql/academico`, `/graphql/biblioteca`), valida la operación contra el SDL del módulo (`contracts/graphql/<módulo>.graphql`), aplica límites de profundidad y complejidad, emite el token interno con el `aud` de ese servicio y reenvía la operación. La seguridad no depende de directivas GraphQL (no se usan `@authenticated`/`@requiresScopes`). | `/graphql/*` es el único prefijo de datos de negocio; cada MFE habla solo con el endpoint de su módulo. |
 | D8 | **La imagen facial no viaja por GraphQL**: endpoint binario `multipart/form-data` dedicado `/bff/auth/face/*`. | Flujo biométrico separado del plano de datos de negocio. |
-| D9 | **Biometría como segundo factor, decidido en el servidor**: contraseña (Argon2id) → sesión pendiente → reto de liveness con nonce de un solo uso → PAD pasivo (Silent-Face) + reto activo aleatorio → comparación ArcFace (DeepFace) → cookie de sesión solo tras ambos factores. Alternativa no biométrica TOTP. Plan B si S3 es no-go: AWS Face Liveness solo para detección de vida. | El cliente (MediaPipe) solo guía al usuario; nunca decide. |
+| D9 | **Biometría como segundo factor, decidido en el servidor**: contraseña (Argon2id) → sesión pendiente → reto de liveness con nonce de un solo uso → PAD pasivo (Silent-Face) + reto activo aleatorio → comparación ArcFace (DeepFace) → cookie de sesión solo tras ambos factores. Alternativa no biométrica TOTP. Detección de vida solo local (Silent-Face + reto activo); umbral τ configurable en `bio-svc`, calibrado con LFW en FMR 1/10 000; PAD medido con APCER/BPCER (ADR-0013). | El cliente (MediaPipe) solo guía al usuario; nunca decide. |
 | D10 | **Plantillas biométricas**: solo embeddings cifrados AES-256-GCM, nunca imágenes; consentimiento explícito y revocable (LOPDP Ecuador). | Servicio biométrico aislado en su propio segmento de red y su propia base de datos. |
 | D11 | **Límite de intentos**: 5 fallos faciales consecutivos → espera de 30 s; 50 fallos acumulados → biometría deshabilitada, acceso solo por TOTP y reenrolamiento. | Estados de bloqueo en el ciclo de vida de sesión y en el modelo de datos. |
 | D12 | **Base de datos por servicio** y auditoría con `correlation_id`, sin tokens ni biometría en logs. | Cada backend es dueño exclusivo de su almacén. |
 
-**Supuestos marcados como propuesta (verificables en los spikes):** framework del shell (React + Vite), mecanismo de carga de remotos (Module Federation / Native Federation / single-spa; Next.js por Multi-Zones), PostgreSQL como motor por servicio, Redis como almacén de sesiones, Caddy o Nginx como proxy inverso. Tiempos de sesión propuestos: inactividad 15 min, vida absoluta 8 h, sesión pendiente 5 min, reto de liveness 60 s.
+**Propuesta pendiente del spike S2:** mecanismo de carga de remotos (Module Federation / Native Federation / single-spa) y Next.js por Multi-Zones. **Decididos:** framework del shell (React + Vite), PostgreSQL 16 como motor por servicio, Redis 7.4 como almacén de sesiones, Caddy 2 como proxy inverso. Tiempos de sesión: inactividad 15 min (SES-006), vida absoluta 8 h (SES-007), sesión pendiente 5 min (AUT-001), reto de liveness 60 s (BIO-001).
 
 **Nomenclatura usada en todos los diagramas**
 
 | Nombre | Rol | Tecnología |
 |---|---|---|
-| `shell` | Host de composición, sesión de UI, router de nivel superior | React + Vite (propuesta) |
+| `shell` | Host de composición, sesión de UI, router de nivel superior | React + Vite |
 | `mf-sso` | MFE de login, enrolamiento y captura facial | React |
 | `mf-admin` | MFE de administración | Next.js |
 | `mf-academico` | MFE académico | React |
 | `mf-biblioteca` | MFE de biblioteca y reservas | Angular |
-| `edge-proxy` | Terminación TLS, HSTS, cabeceras de seguridad, enrutamiento por ruta, rate limiting de borde | Caddy / Nginx |
+| `edge-proxy` | Terminación TLS, HSTS, cabeceras de seguridad, enrutamiento por ruta (no limita por IP; límite por IP en el `bff`: pendiente (#36)) | Caddy 2 |
 | `bff` | Sesión, CSRF, emisión de tokens internos, JWKS, enrutador GraphQL por módulo, endpoint biométrico binario | NestJS |
 | `auth-svc` | Identidad, contraseña, TOTP, roles, contadores de intentos, consentimiento | FastAPI |
 | `bio-svc` | Retos de liveness, PAD, extracción y comparación de embeddings, plantillas cifradas | FastAPI + DeepFace (ArcFace) + Silent-Face |
@@ -64,7 +64,6 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | Navegador con cámara web | Dispositivo del usuario | Contexto seguro (HTTPS) con acceso WebRTC `getUserMedia`; ejecuta los microfrontends. |
 | Aplicación autenticadora TOTP | Sistema externo (dispositivo del usuario) | Genera códigos RFC 6238 como factor alternativo no biométrico. Sin conexión de red con la plataforma; relación indirecta a través del usuario. |
 | Servidor SMTP institucional | Sistema externo | Envía notificaciones de seguridad: bloqueo de cuenta, desactivación de biometría, cambio de contraseña, revocación de consentimiento. |
-| AWS Rekognition Face Liveness | Sistema externo **condicional** (línea discontinua) | Solo existe si el go/no-go de S3 resulta negativo (plan B). Se usa exclusivamente para detección de vida; la comparación facial y las plantillas permanecen locales. Implica transferencia internacional de dato biométrico: requiere consentimiento específico LOPDP. |
 
 **Relaciones**
 
@@ -73,9 +72,8 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | Estudiante, Docente, Administrador, Bibliotecario → Plataforma | Se autentica (contraseña + rostro o TOTP) y opera según su rol | HTTPS (TLS 1.2+/1.3) vía navegador |
 | Usuario → Aplicación TOTP | Lee el código de 6 dígitos cuando no usa biometría | Fuera de banda |
 | Plataforma → Servidor SMTP | Notificaciones de eventos de seguridad | SMTP con STARTTLS, autenticado |
-| Plataforma → AWS Face Liveness | Sesión de liveness (solo plan B) | HTTPS, credenciales IAM de mínimo privilegio |
 
-**Qué debe verse.** Una única caja central; cuatro actores humanos a la izquierda; sistemas externos a la derecha; el sistema condicional diferenciado visualmente. Ninguna base de datos ni componente interno aparece en este nivel.
+**Qué debe verse.** Una única caja central; cuatro actores humanos a la izquierda; sistemas externos a la derecha. Ninguna base de datos ni componente interno aparece en este nivel.
 
 ---
 
@@ -104,7 +102,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | `mf-admin` | Z0 + Z1 | Next.js (Multi-Zones bajo `/admin`) | Gestión de usuarios, roles, sesiones y reenrolamiento. Si usa SSR, el servidor Next.js reenvía la cookie al `bff` por red interna. |
 | `mf-academico` | Z0 | React | Cursos, matrículas, calificaciones. |
 | `mf-biblioteca` | Z0 | Angular + apollo-angular + `HttpInterceptor` | Catálogo, préstamos, reservas. |
-| `edge-proxy` | Z1 | Caddy / Nginx | TLS, HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy: camera=(self)`, enrutamiento por prefijo, límite de tamaño de cuerpo, rate limiting por IP. |
+| `edge-proxy` | Z1 | Caddy 2 | TLS, HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy: camera=(self)`, enrutamiento por prefijo, límite de tamaño de cuerpo. No limita por IP: límite por IP en el `bff`: pendiente (#36). |
 | `bff` | Z2 | NestJS | Sesión (Redis), validación CSRF (token sincronizador + verificación de `Origin`), emisión de tokens internos ES256 por `aud`, publicación de JWKS interno, enrutamiento GraphQL por módulo con validación contra el SDL del módulo, límites de profundidad/complejidad, introspección bloqueada en producción, endpoint binario `/bff/auth/face/*`. |
 | `session-store` | Z2 | Redis (AUTH, sin puerto publicado) | Sesiones activas, sesiones pendientes de rostro, TTL de inactividad y absoluto. |
 | `auth-svc` | Z2 | FastAPI | Usuarios, Argon2id, TOTP, roles y permisos, contadores de intentos y bloqueos, consentimiento, orquestación del segundo factor hacia `bio-svc`, emisión de aserción de autenticación al `bff`. |
@@ -164,7 +162,7 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 18. `bio-svc` → `bio-db`: validar nonce (existe, pertenece al usuario y a la presesión, no expirado, no consumido) y marcarlo consumido atómicamente.
 19. `bio-svc`: control de calidad (un solo rostro, pose, iluminación, resolución) → PAD pasivo Silent-Face por fotograma → verificación del gesto activo a través de la secuencia → selección del mejor fotograma → embedding ArcFace (512-D).
 20. `bio-svc` → `bio-db`: leer plantilla cifrada; descifrar AES-256-GCM en memoria con la clave del Docker secret (`key_id`, AAD = `usuario_id‖version_modelo`).
-21. `bio-svc`: similitud coseno contra umbral τ calibrado en S3; descartar fotogramas y embedding de la memoria.
+21. `bio-svc`: similitud coseno ≥ umbral τ calibrado (FMR 1/10 000, LFW); descartar fotogramas y embedding de la memoria.
 22. `bio-svc` → `auth-svc`: `{pad_ok, reto_ok, match, puntaje}` (nunca el embedding ni imágenes).
 23. `auth-svc` → `auth-db`: registrar intento FACE; reiniciar contadores consecutivos; registrar auditoría.
 24. `auth-svc` → `bff`: aserción firmada `{sub, roles, amr: ["pwd","face"], auth_time}`.
@@ -205,13 +203,13 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 3. Interceptor: obtiene `csrfToken` del contrato del shell (`window.__shell.getCsrfToken()` o evento) y añade `X-CSRF-Token`; `withCredentials: true`.
 4. `mf-biblioteca` → `edge-proxy`: `POST /graphql/biblioteca` (JSON, `Content-Type: application/json`), la cookie `__Host-sid` la adjunta el navegador.
 5. `edge-proxy` → `bff`: reenvío + `X-Request-Id`.
-6. `bff`: verifica `Origin` igual al origen propio, método POST, `Content-Type` JSON (bloquea CSRF de peticiones "simples").
+6. `bff`: antes de consultar `session-store` (rechazo temprano y barato), verifica `Origin` igual al origen propio, método POST, `Content-Type` JSON (bloquea CSRF de peticiones "simples").
 7. `bff` → `session-store`: busca `sid`; comprueba `estado=ACTIVA`, inactividad y expiración absoluta; renueva TTL de inactividad (expiración deslizante).
-8. `bff`: compara `X-CSRF-Token` con `csrf_secret` de la sesión (comparación en tiempo constante).
+8. `bff`: después del paso 7, porque necesita el `csrf_secret` de la sesión, compara `X-CSRF-Token` con él (comparación en tiempo constante).
 9. `bff`: resuelve el módulo por la ruta (`biblioteca`; módulo desconocido → 404), valida la operación contra `contracts/graphql/biblioteca.graphql`, aplica profundidad y complejidad, rechaza introspección en producción y persisted query si aplica.
-10. `bff`: emite JWT interno ES256 `{iss: bff, sub, roles, aud: biblioteca-svc, typ: at+jwt, iat, exp: +300 s, jti, kid}`.
-11. `bff` → `biblioteca-svc`: `POST /graphql` con `Authorization: Bearer <token interno>` y `X-Request-Id`.
-12. `biblioteca-svc`: middleware valida firma con JWKS en caché (refresca si el `kid` es desconocido), lista blanca de `alg` (ES256), `iss`, `aud = biblioteca-svc`, `typ`, `exp`; fallo cerrado.
+10. `bff`: emite JWT interno ES256, cabecera `{alg: ES256, typ: at+jwt, kid}`, claims `{iss: https://bff.internal, sub, aud: biblioteca-svc, roles, amr, iat, exp ≤ iat + 300 s, jti}`.
+11. `bff` → `biblioteca-svc` (alcanzado a través de `biblioteca-web`, nginx → php-fpm): `POST /graphql` solo con las cabeceras de la lista blanca —`Authorization: Bearer <token interno>`, `X-Request-Id` y `Content-Type`— y cuerpo `{query, variables, operationName}`; se descartan `Cookie`, `X-CSRF-Token`, `X-User-Id` y cualquier `Authorization` del navegador (TOK-015).
+12. `biblioteca-svc`: middleware valida firma con JWKS en caché (refresca si el `kid` es desconocido), lista blanca de `alg` (ES256), `iss`, `aud = biblioteca-svc`, `typ`, `exp` (tolerancia de reloj ≤ 30 s) y `exp - iat ≤ 300`; fallo cerrado.
 13. `biblioteca-svc`: autorización por rol y por propiedad del recurso (`prestamo.usuario_id = sub`, prevención de IDOR).
 14. `biblioteca-svc` → `biblioteca-db`: consulta.
 15. `biblioteca-svc` → `bff` → `edge-proxy` → `mf-biblioteca`: respuesta GraphQL.
@@ -222,10 +220,10 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 | Condición | Comportamiento |
 |---|---|
 | Sesión expirada o revocada | `bff` responde **HTTP 401** (convención fijada: el `bff` no devuelve 200 con `UNAUTHENTICATED`). El interceptor notifica al `shell`; el `shell` publica `session:ended` por `BroadcastChannel`; todas las pestañas y MFE limpian estado y redirigen a `/sso`. |
-| CSRF inválido u `Origin` ajeno | 403; auditoría; sin llamada al servicio de dominio. |
+| `Origin` ajeno o `Content-Type` no JSON (paso 6, sin consultar `session-store`); `X-CSRF-Token` inválido (paso 8) | 403; auditoría; sin llamada al servicio de dominio. |
 | Token interno rechazado por el servicio | 401 interno → `bff` devuelve 502/500 genérico y registra el evento; nunca se reintenta con otra `aud`. |
 | Rol insuficiente | 403 desde el servicio propagado como error GraphQL `FORBIDDEN`. |
-| Logout (cualquier MFE) | `POST /bff/auth/logout` → `bff` elimina la sesión en Redis, marca `revocada_en` y expira la cookie → `session:ended` por `BroadcastChannel`. |
+| Logout (cualquier MFE) | el MFE llama a `shell.logout()` (`contracts/shell-api.md`) → `POST /bff/auth/logout` → `bff` elimina la sesión en Redis, marca `revocada_en` y expira la cookie → `session:ended` por `BroadcastChannel`; pendiente: #36 (qué registra `revocada_en`: el `bff` borra `sess:*` y pide a `auth-svc` que lo registre; contrato `bff-auth`). |
 
 **Variantes por stack (nota lateral del diagrama)**
 
@@ -260,7 +258,7 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 | A9 | Secreto TOTP | Secreto de autenticación |
 
 **Entidades externas**
-E1 Usuario · E2 Servidor SMTP · E3 AWS Face Liveness (condicional)
+E1 Usuario · E2 Servidor SMTP · E3 retirado (ADR-0013)
 
 **Procesos**
 P1 Navegador (`shell` + MFE) · P2 `edge-proxy` · P3 `bff` (sesión, CSRF, emisor de tokens, enrutador GraphQL) · P4 `auth-svc` · P5 `bio-svc` · P6 Servicios GraphQL de dominio (`admin-svc`, `academico-svc`, `biblioteca-svc`)
@@ -280,16 +278,17 @@ D1 `session-store` (Redis) · D2 `auth-db` · D3 `bio-db` · D4 Bases de dominio
 | F6 | P4 ↔ D2 | Hash Argon2id, A9 cifrado, contadores, consentimiento | **TB4 Aplicación → Datos** |
 | F7 | P4 → P5 | A2 + A7, A6 (`aud=bio-svc`) | **TB3 Aplicación → Enclave biométrico** |
 | F8 | P5 ↔ D3 | A4, A7 (hash) | — (dentro del enclave) |
-| F9 | D6 → P5 | Clave AES-GCM | — |
+| F9 | D6 → P5 | Clave AES-GCM (`template_key`) y clave pública del token interno (`jwt_public_key`) | — (montaje local del secreto; no cruza la red) |
 | F10 | P5 → P4 | Decisión `{pad_ok, reto_ok, match, puntaje}` — **A3 no sale** | **TB3** (salida) |
-| F11 | P4 → P3 | Aserción de autenticación | — |
+| F11 | P4 → P3 | Aserción firmada ES256 (`typ=auth-assertion+jwt`, `aud=bff`, ≤ 60 s; ADR-0012) | — |
 | F12 | P3 → P1 | A5 (Set-Cookie) | **TB2 → TB1** |
-| F13 | D6 → P3 | Clave privada ES256 | — |
+| F13 | D6 → P3 | Clave privada ES256 del token interno y `auth_assertion_public_key` (ADR-0012) | — |
 | F14 | P3 → P6 | A6 (`aud` del servicio), operación GraphQL validada contra su SDL | — |
 | F15 | P6 ↔ D4 | Datos de negocio | **TB4** |
 | F16 | P3, P4, P5, P6 → D5 | Eventos con `correlation_id`, sin A1–A9 | — |
 | F17 | P4 → E2 | Notificaciones sin datos sensibles | **TB5 Interno → Externo** |
-| F18 | P5 → E3 (condicional) | A2 para liveness | **TB5** + transferencia internacional |
+| F18 | retirado (ADR-0013) | — | — |
+| F19 | D6 → P4 | `auth_assertion_signing_key` (aserción ADR-0012), clave de A9 (`totp_key`) y credencial SMTP | — |
 
 **Límites de confianza a dibujar**
 TB1 Internet ↔ Borde · TB2 Borde ↔ Aplicación · TB3 Aplicación ↔ Enclave biométrico · TB4 Aplicación ↔ Datos · TB5 Sistema ↔ Externos
@@ -303,7 +302,7 @@ TB1 Internet ↔ Borde · TB2 Borde ↔ Aplicación · TB3 Aplicación ↔ Encla
 | F5–F7 | **R** negación de intentos; **I** intercepción interna | Auditoría con `correlation_id`; red interna sin puertos publicados; token con `aud` único (mTLS no cubierto, declarado) |
 | P5 / D3 | **I** fuga de biometría; **T** sustitución de plantilla | Solo embeddings cifrados AES-GCM con AAD; red aislada; único cliente `auth-svc`; imágenes solo en memoria |
 | A6 / P6 | **S** reutilización lateral de token; **E** escalamiento por rol | `aud` por servicio, vida ≤ 5 min, validación estricta de claims, autorización por rol y propiedad |
-| P4 | **D** fuerza bruta / agotamiento de cómputo biométrico | Rate limiting en borde + contadores por cuenta (5 → 30 s; 50 → deshabilitar); límite de tamaño de `multipart` |
+| P4 | **D** fuerza bruta / agotamiento de cómputo biométrico | Contraseña: bloqueo por cuenta (`fallos_password`) y retardo de Argon2id; rostro: 5 fallos → 30 s, 50 → solo TOTP y reenrolamiento (D11); límite de tamaño de `multipart`; límite por IP en el `bff`: pendiente (#36) |
 | D6 | **I** exposición de claves | Docker secrets, rotación de JWKS con solapamiento, clave AES con `key_id` versionado |
 
 **Qué debe verse.** El vector A3 (embedding) confinado dentro de TB3; A1 y A2 cruzando TB1–TB3 solo cifrados por TLS hasta su procesamiento; A5 como único activo que vuelve al navegador.
@@ -371,13 +370,13 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 **Pasos**
 
 1. **Inicio** — Usuario creado por el administrador (o importado) con contraseña temporal y `debe_cambiar = true`.
-2. **Autenticación previa** — El usuario inicia sesión con contraseña y configura TOTP (factor de respaldo). El enrolamiento solo es accesible desde una sesión `ACTIVA` con `amr` que incluya `pwd` + `otp`, o con un token de enrolamiento de un solo uso emitido por el administrador (vida 24 h).
+2. **Autenticación previa** — El usuario inicia sesión con contraseña y configura TOTP (factor de respaldo). El enrolamiento solo es accesible desde una sesión `ACTIVA` con `amr` que incluya `pwd` + `otp` (BIO-012).
 3. **Consentimiento LOPDP** — `mf-sso` muestra texto versionado: finalidad (autenticación), dato tratado (plantilla derivada, no imagen), base legal (consentimiento explícito), plazo de conservación, derecho de revocación y supresión, alternativa no biométrica disponible.
    - *Decisión:* ¿acepta? **No** → fin; el usuario usa contraseña + TOTP. **Sí** → `auth-svc` registra `consentimiento_biometrico` con versión, IP y hash de evidencia.
-4. **Solicitud de reto** — `bff` → `auth-svc` → `bio-svc` genera reto con nonce (60 s) igual que en el login.
+4. **Solicitud de reto** — `bff` → `auth-svc` → `bio-svc` genera reto con nonce (60 s) igual que en el login; pendiente: #36 (BIO-019: reto de enrolamiento con sesión ACTIVA).
 5. **Captura** — `mf-sso` captura N fotogramas siguiendo el gesto; envío `multipart` a `/bff/auth/face/enroll`.
 6. **Validación de reto y PAD** — `bio-svc` consume el nonce, ejecuta PAD pasivo y verificación del gesto.
-   - *Decisión:* ¿supera? **No** → registrar intento, reintento (máx. 3 por sesión de enrolamiento) → al agotar, fin con aviso.
+   - *Decisión:* ¿supera? **No** → registrar intento y volver a 4 (reto nuevo), máx. 3 por sesión de enrolamiento → al agotar, fin con aviso.
 7. **Control de calidad** — Un solo rostro, pose frontal dentro de tolerancia, nitidez, iluminación, distancia interocular mínima.
    - *Decisión:* ¿calidad suficiente? **No** → volver a 4 con guía.
 8. **Extracción** — Embedding ArcFace de 2–3 fotogramas de mejor calidad; promedio normalizado como plantilla.
@@ -454,7 +453,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 **Vista "Antes" — Proyecto_LoginSWS (monolito)**
 SPA React + Vite (localStorage con JWT) → HTTP plano `localhost:8000` → API FastAPI monolítica (17 endpoints, 6 sin autenticación) → Firestore (`users`) + sistema de archivos local (`facial_data/` con JPEG) ; YOLOv8n como "liveness"; MediaPipe desde CDN `@latest`; parpadeo decidido en el cliente; Swagger expuesto.
 
-**Vista "Después" — Arquitectura propuesta**
+**Vista "Después" — Arquitectura de la solución**
 Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CSRF, tokens internos, GraphQL por módulo) → `auth-svc` / servicios GraphQL de dominio → `bio-svc` aislado → bases por servicio; plantillas cifradas; Docker Compose con redes internas.
 
 **Tabla de cambios (anotar cada cambio en el diagrama con su número de hallazgo)**
@@ -466,10 +465,10 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 | #3 Crítica — Anti-spoofing con IDs COCO erróneos | YOLOv8n detectando objetos | PAD pasivo Silent-Face + reto activo; métricas IAPAR por tipo de ataque | 3, 7 |
 | #4 Crítica — Liveness solo en el navegador | Conteo de parpadeos en cliente | Reto aleatorio con nonce generado y validado en servidor | 3 |
 | #5 Crítica — Clave JWT por defecto, DEBUG | `SECRET_KEY` por defecto | Claves ES256 y AES en Docker secrets; arranque falla si faltan | 10 |
-| #6 Alta — `capture-registration` sin autenticación | Cualquiera añade su rostro a otra cuenta | Enrolamiento solo con sesión `pwd+otp` o token de un solo uso | 7 |
+| #6 Alta — `capture-registration` sin autenticación | Cualquiera añade su rostro a otra cuenta | Enrolamiento solo con sesión `pwd+otp` | 7 |
 | #7 Alta — Cambio de contraseña sin la actual | `PUT /users/me` | Requiere contraseña actual y revoca todas las sesiones | 8 |
 | #8 Alta — IDOR en `GET /users/{id}` | Perfil de cualquier usuario | Autorización por rol y propiedad en cada servicio | 4 |
-| #9 Alta — Sin rate limiting | Constante sin uso | Borde + contadores por cuenta (5 → 30 s; 50 → deshabilitar) | 3, 6, 8 |
+| #9 Alta — Sin rate limiting | Constante sin uso | Contadores por cuenta (rostro: 5 → 30 s; 50 → solo TOTP y reenrolamiento); límite por IP en el `bff`: pendiente (#36) | 3, 6, 8 |
 | #10 Alta — Oráculo de unicidad | Devuelve UUID dueño del rostro | Unicidad interna; revisión manual; respuesta genérica | 7 |
 | #11 Media — HTTP plano | Sin TLS | TLS en borde, HSTS | 2, 10 |
 | #12 Media — JWT en localStorage | Robable por XSS | Ningún token en el navegador; revocación en servidor | 2, 4, 8 |
@@ -489,7 +488,7 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 
 **Propósito.** Mostrar la topología física en Docker Compose: servicios, redes, volúmenes, secretos y superficie expuesta.
 
-**Nodo:** Host Linux (VM o servidor de laboratorio) con Docker Engine + Docker Compose v2.
+**Nodo:** equipo local con Docker Engine + Docker Compose v2; la tesis se evalúa ahí (ADR-0014). El mismo compose se usa en el entorno de demostración (extra), un VPS con CD desde `main` fuera de la tesis.
 
 **Redes Docker**
 
@@ -499,19 +498,19 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 | `net-app` | Sí | `bff`, `session-store`, `auth-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc`, `mf-admin-next` (solo para SSR → `bff`) | Plano de aplicación |
 | `net-bio` | Sí | `auth-svc`, `bio-svc`, `bio-db` | Enclave biométrico |
 | `net-data` | Sí | `auth-svc`+`auth-db`, `admin-svc`+`admin-db`, `academico-svc`+`academico-db`, `biblioteca-svc`+`biblioteca-db` | Datos (o una red por par servicio–BD para aislamiento estricto) |
-| `net-egress` | No | `auth-svc` (SMTP), `bio-svc` solo si plan B AWS | Salida controlada a Internet |
+| `net-egress` | No | `auth-svc` (SMTP) | Salida controlada a Internet |
 
 **Servicios (contenedores)**
 
 | Servicio | Imagen base | Puertos publicados | Redes | Volúmenes / secretos | Endurecimiento |
 |---|---|---|---|---|---|
-| `edge-proxy` | caddy / nginx (alpine) | **443**, 80 (solo redirección) | `net-edge` | certificados TLS | Usuario no root, `read_only` |
+| `edge-proxy` | caddy 2 (alpine) | **443**, 80 (solo redirección) | `net-edge` | volúmenes con nombre `caddy-data` (`/data`) y `caddy-config` (`/config`): certificados automáticos de Caddy, CA interna en local (`SITE_ADDRESS=localhost`), ACME solo en el VPS | Usuario no root, `read_only` |
 | `static-*` | nginx-unprivileged | Ninguno | `net-edge` | — | Activos inmutables |
 | `mf-admin-next` | node LTS slim | Ninguno | `net-edge`, `net-app` | — | `NODE_ENV=production` |
 | `bff` | node LTS slim | Ninguno | `net-edge`, `net-app` | secret `jwt_signing_key`, `redis_password` | Introspección off, límites de complejidad |
 | `session-store` | redis (alpine) | Ninguno | `net-app` | secret `redis_password` | `requirepass`, sin persistencia o AOF cifrado en disco del host |
 | `auth-svc` | python slim | Ninguno | `net-app`, `net-bio`, `net-data`, `net-egress` | secrets `auth_db_password`, `totp_key`, `smtp_password` | `docs_url=None`, DEBUG off, falla si falta secreto |
-| `bio-svc` | python slim + pesos de modelos versionados en la imagen | Ninguno | `net-bio` (+ `net-egress` solo plan B) | secrets `bio_db_password`, `template_key` | Sin escritura de imágenes, límites de CPU/memoria |
+| `bio-svc` | python slim + pesos de modelos versionados en la imagen | Ninguno | `net-bio` | secrets `bio_db_password`, `template_key` | Sin escritura de imágenes, límites de CPU/memoria |
 | `admin-svc` | node LTS slim | Ninguno | `net-app`, `net-data` | secret `admin_db_password` | — |
 | `academico-svc` | eclipse-temurin JRE | Ninguno | `net-app`, `net-data` | secret `academico_db_password` | `audiences` configurado en Resource Server |
 | `biblioteca-svc` | php-fpm + nginx | Ninguno | `net-app`, `net-data` | secret `biblioteca_db_password` | `APP_DEBUG=false` |
@@ -533,5 +532,3 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 |---|---|---|
 | Mecanismo de carga de remotos y compatibilidad de Next.js | 2, 4 | Spike S2 (Next.js + Angular) |
 | ~~`auth-svc` como proveedor OIDC estándar o aserción propietaria al `bff`~~ **Resuelto:** aserción propia firmada ES256, ver `docs/adr/ADR-0012-identidad-auth-svc-bff.md` | 3 | Resuelto (ADR-0012, aceptado 2026-12-01) |
-| Umbral τ de ArcFace y resultado de PAD | 3, 7 | Go/no-go al final de S3 |
-| Activación del plan B AWS Face Liveness | 1, 5, 10 | Go/no-go al final de S3 |

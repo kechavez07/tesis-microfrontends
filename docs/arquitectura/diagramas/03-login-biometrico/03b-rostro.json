@@ -40,7 +40,7 @@
       "id": "edge-proxy",
       "type": "security",
       "label": "edge-proxy",
-      "sublabel": "Caddy/Nginx *"
+      "sublabel": "Caddy 2"
     },
     {
       "id": "bff",
@@ -52,7 +52,7 @@
       "id": "session-store",
       "type": "database",
       "label": "session-store",
-      "sublabel": "Redis *"
+      "sublabel": "Redis 7.4"
     },
     {
       "id": "auth-svc",
@@ -70,13 +70,13 @@
       "id": "auth-db",
       "type": "database",
       "label": "auth-db",
-      "sublabel": "PostgreSQL *"
+      "sublabel": "PostgreSQL 16"
     },
     {
       "id": "bio-db",
       "type": "database",
       "label": "bio-db",
-      "sublabel": "PostgreSQL *"
+      "sublabel": "PostgreSQL 16"
     }
   ],
   "segments": [
@@ -412,9 +412,8 @@
     },
     {
       "dot": "slate",
-      "title": "* Tecnología propuesta",
+      "title": "Notas de lectura",
       "items": [
-        "Caddy/Nginx, Redis, PostgreSQL y React + Vite del shell están marcados como propuesta en la sección 0",
         "Navegador ↔ bff siempre pasa por edge-proxy (relaciones de la sección 2)",
         "mf-sso se ejecuta dentro del shell; los pasos 27–28 los emite el shell desde esa misma columna"
       ]
