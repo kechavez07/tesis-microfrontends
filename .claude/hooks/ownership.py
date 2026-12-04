@@ -6,13 +6,16 @@ Se declara en el frontmatter de cada agente (`.claude/agents/<rol>.md`) como:
 
 Si el agente intenta escribir fuera de su zona, el hook bloquea (exit 2) y le
 indica que pida el cambio al coordinador. Las rutas comunes permitidas a todos
-son su archivo de aprendizajes y archivos temporales fuera del repo.
+son su archivo de aprendizajes y /tmp. Escribir en cualquier otra ruta fuera del
+proyecto y de sus worktrees (p. ej. el home) tambien se bloquea; en otro worktree del mismo repo
+rige la zona del rol sobre la ruta relativa a ese worktree.
 """
 from __future__ import annotations
 
 import fnmatch
 import json
 import os
+import subprocess
 import sys
 
 PROJECT = os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd())
@@ -31,19 +34,53 @@ ZONAS: dict[str, list[str]] = {
     "php-biblioteca": ["services/biblioteca-svc/**"],
     "infra": ["infra/**", ".github/**", "Makefile", ".gitignore", ".gitattributes", ".editorconfig",
               "apps/*/Dockerfile", "services/*/Dockerfile", "services/*/Dockerfile.*", "apps/*/.dockerignore",
-              "services/*/.dockerignore", "apps/*/nginx.conf", "services/*/docker/**", "scripts/ci_*"],
+              "services/*/.dockerignore", "apps/*/nginx.conf", "services/*/docker/**", "scripts/ci_*", "scripts/verificar_pr.sh"],
     "documentador": ["docs/**", "README.md", "apps/*/README.md", "services/*/README.md"],
 }
 
 # CLAUDE.md de su propia zona: todos los roles pueden mantener la sección de comandos de su carpeta.
 
 
+TMP = ("/tmp", "/var/tmp")
+
+
+def _git(cwd: str, *args: str) -> str:
+    try:
+        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5)
+    except Exception:
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _common_dir(cwd: str) -> str:
+    d = _git(cwd, "rev-parse", "--git-common-dir")
+    return os.path.realpath(os.path.join(cwd, d)) if d else ""
+
+
+def _dir_existente(ap: str) -> str:
+    d = ap if os.path.isdir(ap) else os.path.dirname(ap)
+    while d and not os.path.isdir(d):
+        d = os.path.dirname(d)
+    return d
+
+
 def rel(path: str) -> str | None:
-    ap = os.path.abspath(path)
-    root = os.path.abspath(PROJECT)
-    if not ap.startswith(root + os.sep):
-        return None  # fuera del repo (p. ej. /tmp): no es asunto de este hook
-    return os.path.relpath(ap, root).replace(os.sep, "/")
+    """Ruta relativa a su worktree (el del proyecto u otro del mismo repositorio).
+
+    None si cae en /tmp; la ruta absoluta (que no coincide con ninguna zona y se bloquea) si cae
+    fuera del proyecto, de sus worktrees y de /tmp.
+    """
+    ap = os.path.realpath(path)
+    root = os.path.realpath(PROJECT)
+    if ap.startswith(root + os.sep):
+        return os.path.relpath(ap, root).replace(os.sep, "/")
+    d = _dir_existente(ap)
+    top = os.path.realpath(_git(d, "rev-parse", "--show-toplevel")) if d and _git(d, "rev-parse", "--show-toplevel") else ""
+    if top and ap.startswith(top + os.sep) and _common_dir(top) and _common_dir(top) == _common_dir(root):
+        return os.path.relpath(ap, top).replace(os.sep, "/")  # otro worktree del mismo repo
+    if any(ap == t or ap.startswith(t + os.sep) for t in TMP):
+        return None  # /tmp: permitido a todos los roles
+    return ap
 
 
 def match(p: str, patterns: list[str]) -> bool:
