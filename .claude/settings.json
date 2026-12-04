@@ -55,7 +55,20 @@
       "Bash(make test-contract:*)",
       "Bash(make ci:*)",
       "Bash(make -C:*)",
-      "Bash(docker build:*)"
+      "Bash(docker build:*)",
+      "Bash(pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(python3 -m pytest:*)",
+      "Bash(ruff:*)",
+      "Bash(alembic:*)",
+      "Bash(python3 -m venv:*)",
+      "Bash(python -m venv:*)",
+      "Bash(make migrate:*)",
+      "Bash(npm run format:check:*)",
+      "Bash(npm run start:dev:*)",
+      "Bash(php artisan migrate:*)",
+      "Bash(./vendor/bin/phpunit:*)",
+      "Bash(./mvnw spotless:*)"
     ],
     "ask": [
       "Bash(git push:*)",

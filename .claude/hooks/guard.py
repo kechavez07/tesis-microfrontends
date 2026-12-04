@@ -123,17 +123,75 @@ BASH_RULES = [
      "git push --force. Usa --force-with-lease en tu propia rama si de verdad hace falta, y pide permiso."),
     (re.compile(r"\bgit\s+push\b[^;&|]*(\s|:)(main|master|develop)(\s|$|;|&)"),
      "push directo a main o develop. Sube tu rama y abre un PR hacia develop."),
-    (re.compile(r"\bgit\s+add\b[^;&|]*(\s-f\b|\s--force\b|\.env(?!\.example)\b|secrets/|facial_data)"),
+    # secrets/ se bloquea salvo README.md, generar.sh y .gitkeep (igual que la regla de escritura).
+    (re.compile(r"\bgit\s+add\b[^;&|]*(\s-f\b|\s--force\b|\.env(?!\.example)\b"
+                r"|secrets/(?!(?:README\.md|generar\.sh|\.gitkeep)(?:\s|$|[\"';&|]))|facial_data)"),
      "git add de secretos o forzado sobre .gitignore."),
     (re.compile(r"\b(cat|less|more|head|tail|bat|base64|xxd|strings|cp|scp)\b[^;&|]*(\.env(?!\.example)\b|\.?secrets/(?!README|generar)|/run/secrets)"),
      "lectura o copia de secretos desde la shell."),
-    (re.compile(r"\b(printenv|env)\b\s*($|[|;&])"),
+    # `env`/`printenv` solo cuentan como comando (inicio o tras ; & | ( ), no dentro de un patrón de grep.
+    (re.compile(r"(?:^|[;&|(])\s*(printenv|env)\s*($|[|;&)])", re.M),
      "volcado de variables de entorno (pueden contener credenciales)."),
     (re.compile(r"(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b"),
      "ejecutar scripts descargados con curl|sh."),
     (re.compile(r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f?\s+(/|~|\$HOME|\.\.?)(\s|$)"),
      "rm recursivo sobre la raíz, el home o el proyecto completo."),
 ]
+
+
+# Un PR o un commit puede *mencionar* /run/secrets, .env o develop sin leerlos (#29). Antes de aplicar
+# BASH_RULES se enmascara SOLO el valor entre comillas de -m/--message/--body/--title/-b/-t de
+# `git commit` y `gh pr|issue create|edit|comment`. Ese valor puede ser un heredoc con delimitador
+# entre comillas (`"$(cat <<'FIN' ... FIN)"`: no hay expansión) siempre que tenga la forma estricta:
+# la línea de apertura sin nada más, ninguna línea intermedia igual al delimitador y `)` tras el cierre.
+# Si el valor tiene otro `$` o una comilla invertida no se enmascara, porque podría ejecutar algo.
+# Un heredoc fuera de esos flags (p. ej. `bash -c "$(cat <<'EOF' ... EOF)"`) se analiza entero, y el
+# cuerpo de un PR se pasa con `--body-file /tmp/pr<N>-body.md`, que esta regla nunca lee.
+_HEREDOC = (r"\$\(\s*cat\s+<<\s*'(\w+)'[ \t]*\n"
+            r"(?:(?![ \t]*\@[ \t]*(?:\n|\Z))[^\n]*\n)*\@\n[ \t]*\)")
+HEREDOC_CALL = re.compile(_HEREDOC.replace("@", "1"))
+MENSAJE_CMD = re.compile(r"\b(?:git\s+commit|gh\s+(?:pr|issue)\s+(?:create|edit|comment))\b")
+MENSAJE_FLAG = re.compile(
+    r"(\s(?:-[a-zA-Z]*m|--message|--body|--title|-t|-b)(?:=|\s+))"
+    r"(?:\"" + _HEREDOC.replace("@", "2") + r"\"|\"(?:[^\"\\$`]|\\.)*\"|'[^']*')")
+
+
+def _fin_segmento(cmd: str, i: int) -> int:
+    """Índice del primer ; & | o salto de línea fuera de comillas, a partir de i."""
+    quote = ""
+    while i < len(cmd):
+        c = cmd[i]
+        if quote:
+            if c == "$" and quote == '"':
+                h = HEREDOC_CALL.match(cmd, i)
+                if h:
+                    i = h.end()
+                    continue
+            if c == "\\" and quote == '"':
+                i += 1
+            elif c == quote:
+                quote = ""
+        elif c == "\\":
+            i += 1
+        elif c in "'\"":
+            quote = c
+        elif c in ";&|\n":
+            return i
+        i += 1
+    return len(cmd)
+
+
+def enmascarar_mensajes(cmd: str) -> str:
+    out, pos = [], 0
+    for m in MENSAJE_CMD.finditer(cmd):
+        if m.start() < pos:
+            continue
+        fin = _fin_segmento(cmd, m.end())
+        out.append(cmd[pos:m.end()])
+        out.append(MENSAJE_FLAG.sub(r'\1""', cmd[m.end():fin]))
+        pos = fin
+    out.append(cmd[pos:])
+    return "".join(out)
 
 
 PROTECTED_BRANCHES = {"main", "master", "develop"}
@@ -151,10 +209,11 @@ def current_branch() -> str:
 
 def check_bash(data: dict) -> None:
     cmd = (data.get("tool_input", {}) or {}).get("command", "") or ""
+    texto = enmascarar_mensajes(cmd)
     for rx, why in BASH_RULES:
-        if rx.search(cmd):
+        if rx.search(texto):
             block(why)
-    if WRITE_GIT.search(cmd) and current_branch() in PROTECTED_BRANCHES:
+    if WRITE_GIT.search(texto) and current_branch() in PROTECTED_BRANCHES:
         block(f"estás en '{current_branch()}'. No se hacen commits ni merges aquí: "
               "crea un worktree con una rama nueva desde origin/develop y abre un PR.")
 
