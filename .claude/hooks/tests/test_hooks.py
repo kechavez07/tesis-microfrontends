@@ -137,7 +137,7 @@ OWNERSHIP = [
     ("arquitecto en un repositorio ajeno fuera de /tmp", "arquitecto",
      lambda: f"{_ctx['ajeno']}/docs/adr/x.md", 2),
     ("arquitecto en ~/x.txt", "arquitecto", lambda: os.path.expanduser("~/x.txt"), 2),
-    ("traversal /tmp/../home", "infra", lambda: "/tmp/../home/kike/x", 2),
+    ("traversal /tmp/../home", "infra", lambda: "/tmp/../home/usuario/x", 2),
     ("rol desconocido no se restringe", "nadie", lambda: os.path.expanduser("~/x"), 0),
 ]
 
