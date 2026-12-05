@@ -1,7 +1,7 @@
 # Propuesta: huecos de especificación de la tabla del PR 2
 
 - **Issue:** #36 (ola 0, prioridad 1: desbloquea el login)
-- **ADR:** `docs/adr/ADR-0012-identidad-auth-svc-bff.md` (aceptado). Ningún ADR nuevo: las decisiones de este cambio aplican D1, D5, D10, D11 y R10 sin modificarlas.
+- **ADR:** `docs/adr/ADR-0012-identidad-auth-svc-bff.md` (aceptado) y `docs/adr/ADR-0018-sub-bff-y-sin-limite-por-ip.md` (aceptado; `sub=bff` y descarte del límite por IP).
 - **Decisiones que toca:** D1 (ninguna credencial ni `sesion_ref` en el navegador), D4 (logout coordinado), D5 (`sub` del token interno en la llamada de contraseña), D10 (consentimiento antes del reto de enrolamiento), D11 (bloqueos), D12/R10 (`revocada_en` lo escribe `auth-svc`).
 
 ## Problema
