@@ -1,0 +1,206 @@
+openapi: 3.1.0
+info:
+  title: bio-svc — API interna consumida por auth-svc
+  version: 0.1.0
+  summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
+  description: |
+    Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
+    `auth-svc` (D6, D10). Lo implementa `services/bio-svc`; lo consume `services/auth-svc`.
+
+    **Autenticación.** `Authorization: Bearer <jwt>`: token interno `aud=bio-svc` emitido por el `bff`
+    y reenviado por `auth-svc` (`contracts/token-interno/contrato.md`, excepción `bio-svc`: clave
+    pública en `/run/secrets/jwt_public_key`). `bio-svc` comprueba que `sub` coincide con
+    `usuario_ref` del cuerpo o de la ruta; si no, 401. Un token con `sub=bff` se rechaza (TOK-016).
+
+    **Datos biométricos (R8, D10).** Los fotogramas solo existen en memoria; nada se escribe a disco
+    ni a logs (BIO-007). Ninguna respuesta contiene imágenes, embeddings ni identificadores de otras
+    cuentas (BIO-006, BIO-014). `bio-db` guarda `nonce_hash`, nunca el nonce.
+
+    **Propósito del reto.** Cada `reto_liveness` tiene `proposito` (`LOGIN` o `ENROLAMIENTO`). El
+    consumo es atómico y filtra por propósito: `UPDATE … WHERE consumido_en IS NULL AND expira_en > now()
+    AND proposito = <esperado> AND usuario_ref = … AND sesion_ref = …`. Un nonce de otro propósito
+    responde 409 y no se consume (BIO-022).
+
+    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11.
+servers:
+  - url: http://bio-svc:8000
+    description: Red interna net-bio.
+security:
+  - tokenInterno: []
+paths:
+  /retos:
+    post:
+      operationId: crearReto
+      summary: Emite un reto de liveness de 60 s (BIO-001, BIO-019).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [usuario_ref, sesion_ref, proposito]
+              properties:
+                usuario_ref: { type: string, format: uuid }
+                sesion_ref:
+                  type: string
+                  format: uuid
+                  description: Presesión (login) o sesión (enrolamiento). Equivale a `presesion_ref` del diagrama 6.
+                proposito: { $ref: '#/components/schemas/Proposito' }
+      responses:
+        '201':
+          description: Reto persistido con `nonce_hash`, `gesto`, `proposito` y `expira_en ≤ emitido_en + 60 s`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /verificaciones:
+    post:
+      operationId: verificar
+      summary: Verificación 1:1 para el login (BIO-004..006). Solo acepta retos `LOGIN`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '200':
+          description: Decisión. `auth-svc` aplica contadores y bloqueos (D11).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionVerificacion' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+  /enrolamientos:
+    post:
+      operationId: enrolar
+      summary: Crea y activa la plantilla cifrada (diagrama 7, pasos 6–11). Solo acepta retos `ENROLAMIENTO`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '201':
+          description: Plantilla `ACTIVA`; la anterior pasa a `REVOCADA` en la misma transacción (BIO-015).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultado]
+                properties:
+                  resultado: { type: string, const: ACTIVADA }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+        '422':
+          description: |
+            No superado. `motivo` es solo para la auditoría de `auth-svc`, que responde al navegador con
+            un cuerpo genérico. `EN_REVISION` = coincide con otra cuenta; se crea el caso de revisión
+            sin devolver ningún identificador (BIO-014).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultado, motivo]
+                properties:
+                  resultado: { type: string, const: NO_SUPERADO }
+                  motivo: { type: string, enum: [FALLO_PAD, FALLO_GESTO, FALLO_CALIDAD, EN_REVISION] }
+  /plantillas/{usuario_ref}:
+    delete:
+      operationId: suprimirPlantilla
+      summary: Supresión física de la plantilla al revocar el consentimiento (BIO-018). Idempotente.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: usuario_ref
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: No queda ninguna plantilla del usuario. }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+components:
+  securitySchemes:
+    tokenInterno:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=at+jwt, aud=bio-svc)
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    NoAutorizado:
+      description: Token inválido o `sub` distinto de `usuario_ref`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RetoInvalido:
+      description: Nonce inexistente, expirado, consumido, de otro usuario o sesión, o de otro propósito. Se registra `NONCE_INVALIDO`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DemasiadoGrande:
+      description: Demasiados fotogramas o demasiado grandes.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Proposito:
+      type: string
+      enum: [LOGIN, ENROLAMIENTO]
+    Reto:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, nonce, instruccion, expira_en]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        instruccion: { type: string }
+        expira_en: { type: string, format: date-time }
+    CapturaFacial:
+      type: object
+      required: [usuario_ref, sesion_ref, challenge_id, nonce, frames]
+      properties:
+        usuario_ref: { type: string, format: uuid }
+        sesion_ref: { type: string, format: uuid }
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        frames:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items: { type: string, contentMediaType: image/jpeg }
+    DecisionVerificacion:
+      type: object
+      additionalProperties: false
+      required: [pad_ok, reto_ok, match, puntaje]
+      description: Únicos campos permitidos (BIO-006). Nunca embedding ni imágenes.
+      properties:
+        pad_ok: { type: boolean }
+        reto_ok: { type: boolean }
+        match: { type: boolean }
+        puntaje: { type: number, minimum: -1, maximum: 1 }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }

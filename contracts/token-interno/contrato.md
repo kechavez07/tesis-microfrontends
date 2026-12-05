@@ -15,10 +15,10 @@ Claims:
 | Claim | Valor | Obligatorio |
 |---|---|---|
 | `iss` | `https://bff.internal` | Sí |
-| `sub` | UUID de `usuario.id` | Sí |
+| `sub` | UUID de `usuario.id`; o la cadena `bff` solo en la llamada a `POST /password` de `auth-svc`, donde aún no hay usuario (RFC 9068 §2.2). Cualquier otro endpoint de cualquier consumidor rechaza `sub=bff` con 401 (TOK-016) | Sí |
 | `aud` | **un solo valor**: `auth-svc`, `bio-svc`, `admin-svc`, `academico-svc` o `biblioteca-svc` | Sí |
 | `roles` | arreglo de `ESTUDIANTE`, `DOCENTE`, `ADMIN`, `BIBLIOTECARIO` | Sí (vacío en llamadas de login) |
-| `amr` | `["pwd","face"]` o `["pwd","otp"]` | Sí en sesión activa |
+| `amr` | `["pwd","face"]` o `["pwd","otp"]` | Sí en sesión activa (o `PENDIENTE_ENROLAMIENTO`); ausente en la llamada de contraseña y en las de presesión |
 | `iat`, `exp` | `exp - iat ≤ 300` | Sí |
 | `jti` | UUID aleatorio | Sí |
 | `sid` | hash del identificador de sesión (para auditoría) | No |

@@ -1,0 +1,436 @@
+openapi: 3.1.0
+info:
+  title: bff — autenticación y sesión (navegador ↔ bff)
+  version: 0.1.0
+  summary: Rutas /bff/auth/* y /bff/session que usan shell y mf-sso.
+  description: |
+    Contrato público del `bff` para el login de dos factores, el enrolamiento facial, el logout
+    y la lectura de la sesión. Lo consumen `apps/shell` y `apps/mf-sso`; lo implementa `services/bff`.
+
+    Reglas que aplican a todas las rutas:
+    - **R1 / D1.** Ninguna respuesta lleva un token, una aserción ni un identificador interno de
+      sesión (`sesion_ref`, `usuario_ref`, `sid`). La única credencial es la cookie opaca
+      `__Host-presid` (presesión) o `__Host-sid` (sesión), con
+      `HttpOnly; Secure; SameSite=Strict; Path=/` y sin `Domain`. `csrfToken` no es un JWT.
+    - **R2.** Mismo origen; sin CORS con credenciales. Toda petición que cambia estado exige
+      `Origin` igual al propio (si no → 403, sin consultar `session-store`).
+    - **CSRF.** Con `__Host-sid`, toda petición que cambia estado exige `X-CSRF-Token` igual al
+      secreto de la sesión (SES-004). Las rutas de presesión (`password`, `totp`,
+      `face/challenge`, `face/verify`) no tienen secreto CSRF todavía: las protegen `Origin`,
+      `SameSite=Strict` y, salvo las multipart, `Content-Type: application/json`.
+    - **R6.** Las imágenes faciales solo viajan como `multipart/form-data` a `/bff/auth/face/verify`
+      y `/bff/auth/face/enroll`. Tamaño máximo validado en `edge-proxy` y en el `bff` (413).
+    - **R14.** Cuerpos de error genéricos (`Error`): nunca revelan si la cuenta existe, qué control
+      biométrico falló ni con qué cuenta coincide un rostro.
+    - **Convención de 401.** 401 significa «no hay sesión válida para esta ruta» (el shell publica
+      `session:ended`). 403 significa CSRF/`Origin` inválido o estado/`amr` insuficiente.
+    - Sin límite de peticiones por IP (descartado en `openspec/changes/huecos-spec-tabla-pr2/design.md`).
+      Los 429 de este contrato son bloqueos por cuenta (D11), no límites por IP.
+
+    Fuentes: diagramas 3, 4, 7 y 8; D1, D2, D4, D9, D11; ADR-0012; escenarios AUT-001..004,
+    AUT-007, AUT-011, AUT-012, BIO-001..005, BIO-009, BIO-012, BIO-019..023, SES-001..004, SES-011..014.
+servers:
+  - url: /
+    description: Mismo origen, detrás de edge-proxy.
+tags:
+  - name: login
+  - name: enrolamiento
+  - name: sesion
+paths:
+  /bff/auth/password:
+    post:
+      tags: [login]
+      operationId: loginPassword
+      summary: Primer factor. Crea una presesión; no da acceso a datos (AUT-001, AUT-002).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialPassword' }
+      responses:
+        '200':
+          description: Contraseña válida. Presesión creada (`PENDIENTE_ROSTRO` o `PENDIENTE_TOTP`).
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=300`. Nunca `__Host-sid`.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiguienteFactor' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401':
+          description: |
+            Respuesta uniforme para cuenta inexistente, cuenta bloqueada (contraseña o TOTP, AUT-012)
+            o contraseña incorrecta (AUT-004). Mismo código y mismo cuerpo en todos los casos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: credenciales_invalidas }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /bff/auth/totp:
+    post:
+      tags: [login]
+      operationId: loginTotp
+      summary: Segundo factor TOTP. Aceptado en `PENDIENTE_TOTP` y en `PENDIENTE_ROSTRO` (elección de la alternativa).
+      security:
+        - presesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodigoTotp' }
+      responses:
+        '204':
+          description: |
+            TOTP válido. Sesión con `amr = ["pwd","otp"]` e identificador regenerado (AUT-007, SES-003).
+            El estado lo da después `GET /bff/session` (`ACTIVA`, o `PENDIENTE_ENROLAMIENTO` cuando
+            #82 lo active).
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/` y `__Host-presid=; Max-Age=0`.'
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401':
+          description: |
+            Código incorrecto o reutilizado, presesión inexistente o expirada, o cuenta bloqueada.
+            Al quinto fallo en la presesión, o si la cuenta queda bloqueada, además expira
+            `__Host-presid` (AUT-011, AUT-012).
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=; Max-Age=0` cuando la presesión se elimina.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: verificacion_no_superada }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /bff/auth/face/challenge:
+    post:
+      tags: [login]
+      operationId: retoLogin
+      summary: Reto de liveness para el login. Solo en `PENDIENTE_ROSTRO` (BIO-001).
+      security:
+        - presesion: []
+      responses:
+        '201':
+          description: Reto emitido; `bio-db` guarda solo `nonce_hash`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '429': { $ref: '#/components/responses/Bloqueado' }
+  /bff/auth/face/verify:
+    post:
+      tags: [login]
+      operationId: verificarRostro
+      summary: Verificación facial del login (BIO-004). Fotogramas por multipart (R6).
+      security:
+        - presesion: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '204':
+          description: Verificación correcta. Sesión `ACTIVA` con `amr = ["pwd","face"]` e identificador regenerado.
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/` y `__Host-presid=; Max-Age=0`.'
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401':
+          description: |
+            «Verificación no superada», sin indicar qué control falló (BIO-005). Si la biometría acaba
+            de quedar deshabilitada (fallo n.º 50, BIO-010), `siguiente_factor` es `TOTP` y la
+            presesión sigue viva para `/bff/auth/totp`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorVerificacion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+        '429': { $ref: '#/components/responses/Bloqueado' }
+  /bff/auth/face/enroll/challenge:
+    post:
+      tags: [enrolamiento]
+      operationId: retoEnrolamiento
+      summary: Reto de liveness para enrolar (BIO-019, BIO-023).
+      description: |
+        Exige sesión con `amr` que incluya `pwd` y `otp`, en estado `ACTIVA` o
+        `PENDIENTE_ENROLAMIENTO`, y consentimiento biométrico vigente (lo comprueba `auth-svc`).
+        El reto queda con `proposito = ENROLAMIENTO`: su nonce no sirve en `/bff/auth/face/verify` (BIO-022).
+      security:
+        - sesion: []
+          csrf: []
+      responses:
+        '201':
+          description: Reto de enrolamiento emitido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403':
+          description: CSRF u `Origin` inválido, `amr` sin `otp` (BIO-020) o sin consentimiento vigente (BIO-021). Cuerpo genérico.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
+  /bff/auth/face/enroll:
+    post:
+      tags: [enrolamiento]
+      operationId: enrolarRostro
+      summary: Enrolamiento facial (BIO-012). Mismas condiciones que el reto de enrolamiento.
+      security:
+        - sesion: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '201':
+          description: Plantilla cifrada activada; la anterior, si existía, revocada en la misma transacción (BIO-015).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoEnrolamiento' }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+        '422':
+          description: |
+            Enrolamiento no superado: PAD, gesto, calidad o coincidencia con otra cuenta (BIO-014).
+            Mismo cuerpo en todos los casos; nunca se devuelve un identificador.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: enrolamiento_no_superado }
+  /bff/auth/logout:
+    post:
+      tags: [sesion]
+      operationId: logout
+      summary: Cierra la sesión (SES-011..014).
+      description: |
+        Orden: 1) `Origin` y CSRF (si fallan → 403, la sesión sigue); 2) borrar `sess:{sid_hash}` y
+        quitarlo de `user_sessions:{usuario_id}`; 3) expirar la cookie; 4) pedir a `auth-svc` que
+        registre `revocada_en` (`POST /sesiones/{sesion_ref}/revocacion`, `auth-svc.yaml`). Si el
+        paso 4 falla, la respuesta sigue siendo 204 y se registra el error (SES-013). El `bff` nunca
+        escribe en `auth-db` (R10).
+      security:
+        - sesion: []
+          csrf: []
+      responses:
+        '204':
+          description: Sesión cerrada.
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=; Max-Age=0; HttpOnly; Secure; SameSite=Strict; Path=/`.'
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /bff/session:
+    get:
+      tags: [sesion]
+      operationId: leerSesion
+      summary: Perfil, roles y token anti-CSRF de la sesión (diagrama 3, paso 27; `contracts/shell-api.md`).
+      description: |
+        Con `__Host-presid` o sin cookie responde 401 (AUT-002). Renueva el TTL de inactividad.
+        El shell guarda `csrfToken` solo en memoria.
+      security:
+        - sesion: []
+      responses:
+        '200':
+          description: Sesión vigente.
+          headers:
+            Cache-Control:
+              description: '`no-store`.'
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sesion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+components:
+  securitySchemes:
+    presesion:
+      type: apiKey
+      in: cookie
+      name: __Host-presid
+      description: Cookie opaca de presesión (TTL 300 s). Nunca da acceso a `/graphql/*` ni a `/bff/session`.
+    sesion:
+      type: apiKey
+      in: cookie
+      name: __Host-sid
+      description: Cookie opaca de sesión (inactividad 15 min, absoluta 8 h).
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Igual al secreto CSRF de la sesión; comparación en tiempo constante.
+  responses:
+    SolicitudInvalida:
+      description: Cuerpo mal formado o que no cumple el esquema.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: solicitud_invalida }
+    NoAutenticado:
+      description: Sin cookie válida para esta ruta, o presesión/sesión expirada o revocada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: no_autenticado }
+    Prohibido:
+      description: '`Origin` ajeno, `Content-Type` no permitido, CSRF inválido, o estado/`amr` insuficiente.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: prohibido }
+    RetoInvalido:
+      description: Nonce inexistente, expirado, consumido, de otra presesión o de otro propósito (BIO-002, BIO-003, BIO-022).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: reto_invalido }
+    DemasiadoGrande:
+      description: La captura supera el tamaño o el número de fotogramas permitido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: carga_demasiado_grande }
+    Bloqueado:
+      description: Bloqueo facial temporal de la cuenta (5 fallos consecutivos → 30 s, BIO-009).
+      headers:
+        Retry-After:
+          description: Segundos hasta `bloqueado_hasta`.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: intente_mas_tarde }
+  schemas:
+    CredencialPassword:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+    SiguienteFactor:
+      type: object
+      additionalProperties: false
+      required: [siguiente_factor]
+      properties:
+        siguiente_factor: { type: string, enum: [FACE, TOTP] }
+    CodigoTotp:
+      type: object
+      additionalProperties: false
+      required: [codigo]
+      properties:
+        codigo: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+    Reto:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, nonce, instruccion, expira_en]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        nonce:
+          type: string
+          minLength: 32
+          maxLength: 128
+          description: Valor de un solo uso; el servidor solo guarda su hash.
+        instruccion:
+          type: string
+          description: Gesto que debe hacer el usuario (p. ej. «gire a la izquierda y parpadee»).
+        expira_en:
+          type: string
+          format: date-time
+          description: Como máximo 60 s después de la emisión.
+    CapturaFacial:
+      type: object
+      required: [challenge_id, nonce, frames]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        frames:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items:
+            type: string
+            contentMediaType: image/jpeg
+            description: Fotograma JPEG. Solo en memoria; nunca se escribe a disco ni a logs (R8).
+    ResultadoEnrolamiento:
+      type: object
+      additionalProperties: false
+      required: [resultado]
+      properties:
+        resultado: { type: string, const: ENROLADO }
+    Sesion:
+      type: object
+      additionalProperties: false
+      required: [perfil, roles, csrfToken, estado, expiraInactividadEn, expiraAbsolutaEn]
+      properties:
+        perfil:
+          type: object
+          additionalProperties: false
+          required: [usuarioId, nombre]
+          properties:
+            usuarioId: { type: string, format: uuid }
+            nombre: { type: string, maxLength: 150 }
+        roles:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [ESTUDIANTE, DOCENTE, ADMIN, BIBLIOTECARIO] }
+        csrfToken:
+          type: string
+          minLength: 32
+          description: Secreto anti-CSRF de la sesión. No es un JWT ni una credencial de acceso.
+        estado:
+          type: string
+          enum: [ACTIVA, PENDIENTE_ENROLAMIENTO]
+          description: |
+            `PENDIENTE_ENROLAMIENTO` está reservado: pwd + otp superados, pero el usuario no tiene
+            plantilla activa. Solo da acceso a las rutas de condiciones y enrolamiento, a
+            `/bff/session` y a `/bff/auth/logout`. Lo activa #82; hasta entonces el `bff` solo emite `ACTIVA`.
+        expiraInactividadEn:
+          type: string
+          format: date-time
+          description: Para avisar antes de caducar (alcance funcional, sesión).
+        expiraAbsolutaEn: { type: string, format: date-time }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum:
+            - solicitud_invalida
+            - credenciales_invalidas
+            - no_autenticado
+            - prohibido
+            - verificacion_no_superada
+            - reto_invalido
+            - carga_demasiado_grande
+            - intente_mas_tarde
+            - enrolamiento_no_superado
+    ErrorVerificacion:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string, const: verificacion_no_superada }
+        siguiente_factor:
+          type: string
+          const: TOTP
+          description: Solo presente cuando la biometría acaba de quedar deshabilitada (BIO-010).
