@@ -52,7 +52,7 @@ Motivo de descartar YOLO: la detección de personas se resuelve mejor contando c
 
 Limitación a mencionar en la tesis: un cambio grande de aspecto (afeitarse la barba) puede provocar un falso rechazo; las salidas son TOTP y la revocación con nuevo registro.
 
-**Enrolamiento obligatorio (decisión del 3-dic):** se justifica como caso de estudio con participantes voluntarios que firman un consentimiento informado de investigación. Requiere ADR que modifique el inamovible 4 y D10. Se mantienen TOTP como respaldo ante fallos (D11) y la revocación en «Mi cuenta». Mencionarlo en Limitaciones.
+**Enrolamiento obligatorio (decisión del 3-dic):** se justifica como caso de estudio con participantes voluntarios que firman un consentimiento informado de investigación. La recoge ADR-0016, que modifica D10/R8 y la alternativa TOTP de D9. Se mantienen TOTP como respaldo ante fallos (D11) y la revocación en «Mi cuenta». Mencionarlo en Limitaciones.
 
 ## 2. Portal (`shell`)
 | Elemento | Comportamiento |

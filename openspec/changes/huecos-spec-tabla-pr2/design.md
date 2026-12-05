@@ -59,7 +59,7 @@ Tras contraseña + TOTP, un usuario sin plantilla (primer ingreso o tras revocar
 - `auth-svc.yaml` devuelve `enrolamiento_requerido` en `GET /perfil`; el `bff` ya llama a `/perfil` al activar la sesión, así que basta con que #82 use ese dato.
 - `contracts/token-interno/contrato.md` admite `amr` en `PENDIENTE_ENROLAMIENTO`.
 
-Lo que cierra #82, y no este cambio: el ADR que modifica el inamovible 4 y D10 (enrolamiento obligatorio); qué rutas exactas permite el estado (condiciones/consentimiento, enrolamiento, `GET /bff/session`, logout) y qué responde el resto (`/graphql/*`, propuesta: 403, no 401, para no disparar `session:ended`); el valor en el enum `sesion.estado` de `auth-db`; la transición a `ACTIVA` al enrolar; y los escenarios. Hasta entonces el `bff` solo emite `ACTIVA`.
+Lo que cierra #82, y no este cambio: el enrolamiento obligatorio, que ADR-0016 decide (modifica D10/R8 y la alternativa TOTP de D9); qué rutas exactas permite el estado (condiciones/consentimiento, enrolamiento, `GET /bff/session`, logout) y qué responde el resto (`/graphql/*`, propuesta: 403, no 401, para no disparar `session:ended`); el valor en el enum `sesion.estado` de `auth-db`; la transición a `ACTIVA` al enrolar; y los escenarios. Hasta entonces el `bff` solo emite `ACTIVA`.
 
 ## Límite por IP: descartado
 
