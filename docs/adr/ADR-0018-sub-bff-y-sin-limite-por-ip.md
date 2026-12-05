@@ -1,4 +1,4 @@
-# ADR-0015: `sub=bff` en la llamada de contraseña y sin límite por IP en `/bff/auth/*`
+# ADR-0018: `sub=bff` en la llamada de contraseña y sin límite por IP en `/bff/auth/*`
 
 - **Estado:** aceptado
 - **Fecha:** 2026-12-05
@@ -35,7 +35,7 @@ El cambio SDD `openspec/changes/huecos-spec-tabla-pr2` (issue #36, PR #108) dej�
 - `contracts/token-interno/contrato.md` ya recoge `sub=bff` y que `amr` no va en las llamadas de contraseña y presesión (PR #108). `contracts/openapi/auth-svc.yaml` marca `POST /password` como el único endpoint con `sub=bff`.
 - Cada consumidor del token interno añade una prueba de rechazo de `sub=bff` (TOK-016; tareas 6 y 9 de `huecos-spec-tabla-pr2`). Se suma a las «Pruebas mínimas» del contrato del token.
 - `auth-svc` mantiene `estado_bloqueo.fallos_totp` y un contador de fallos por presesión (AUT-011, AUT-012).
-- En el diagrama 5, la fila P4 pasa de «límite por IP en el `bff`: pendiente (#36)» a «descartado (ADR-0015)», con el límite de TOTP como control añadido.
+- En el diagrama 5, la fila P4 pasa de «límite por IP en el `bff`: pendiente (#36)» a «descartado (ADR-0018)», con el límite de TOTP como control añadido.
 - **Riesgo residual (va a Limitaciones de la tesis):** el *password spraying* (una contraseña probada contra muchas cuentas) no lo frena un bloqueo por cuenta, y nada limita el coste de CPU de Argon2id ante peticiones anónimas masivas.
 - **Trabajo futuro:** límite por IP en el borde cuando haya un despliegue con IPs reales (el VPS de ADR-0014), con `trusted_proxies` explícito para no fiarse del `X-Forwarded-For` que envíe el cliente.
 - Un bloqueo de 15 min por TOTP puede servir para bloquear a otro usuario, pero exige conocer su contraseña. Se acepta, igual que en el bloqueo por contraseña.
