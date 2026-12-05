@@ -53,14 +53,16 @@ mf-sso → POST /bff/auth/totp/configuracion/confirmacion {codigo}
   auth-svc: código válido del secreto provisional → activado_en=now, ultimo_paso_usado,
             sesion→PENDIENTE_ENROLAMIENTO amr={pwd,otp} → aserción (ADR-0012)
   bff: valida la aserción, GET /perfil (enrolamiento_requerido=true), regenera id (SES-003),
-       sess:{sid_hash}{estado: PENDIENTE_ENROLAMIENTO, expira_absoluta: now+15 min}
+       sess:{sid_hash}{estado: PENDIENTE_ENROLAMIENTO, expira_absoluta: now+15 min},
+       SADD user_sessions:{U} sid_hash
        → 204, Set-Cookie __Host-sid, __Host-presid=; Max-Age=0                              (AUT-021)
 shell → GET /bff/session → estado PENDIENTE_ENROLAMIENTO → redirige a /sso                  (FE-008)
 mf-sso → GET /bff/auth/condiciones → {version, texto}
 mf-sso → POST /bff/auth/condiciones/aceptacion {version}                                    (BIO-024)
 mf-sso → POST /bff/auth/face/enroll/challenge → POST /bff/auth/face/enroll (multipart)     (BIO-023, BIO-012)
   auth-svc: plantilla activada → rostro_enrolado=true, sesion→ACTIVA
-  bff: regenera sid y csrf, sess{estado: ACTIVA} → 201 con Set-Cookie __Host-sid             (SES-018)
+  bff: regenera sid y csrf, sess{estado: ACTIVA}; en user_sessions:{U}, SREM sid_hash anterior
+       y SADD el nuevo (en la misma transacción MULTI) → 201 con Set-Cookie __Host-sid             (SES-018)
 ```
 
 La confirmación del TOTP usa una ruta propia y no `POST /bff/auth/totp` para que la ruta del login no tenga que distinguir entre un secreto activo y uno provisional ([AUT-019]).
@@ -74,7 +76,7 @@ La confirmación del TOTP usa una ruta propia y no `POST /bff/auth/totp` para qu
 ### Las dos capas de `PENDIENTE_ENROLAMIENTO`
 
 1. **Lista blanca en el `bff`** ([SES-015], [SES-016]). Un *guard* global que se ejecuta antes que cualquier manejador. Si la sesión está en `PENDIENTE_ENROLAMIENTO` y el par `(método, ruta)` no está en la lista de la tabla «Estados», responde 403 `prohibido`. La lista es explícita (nunca un prefijo como `/bff/auth/*`), y una ruta nueva queda denegada hasta que alguien la añada a propósito.
-2. **Emisor de tokens** ([TOK-017]). La función que firma los tokens internos recibe la sesión y rechaza `aud ∈ {admin-svc, academico-svc, biblioteca-svc}` si `estado ≠ ACTIVA`. Aunque la capa 1 fallara, el servicio de dominio recibiría la petición sin token válido y respondería 401 (R4).
+2. **Emisor de tokens** ([TOK-017]). La función que firma los tokens internos recibe la sesión y rechaza `aud ∈ {admin-svc, academico-svc, biblioteca-svc}` si `estado ≠ ACTIVA`, y `aud = bio-svc` si el estado no es `PENDIENTE_ROSTRO`, `PENDIENTE_ENROLAMIENTO` ni `ACTIVA` (tabla en `contracts/token-interno/contrato.md`). Aunque la capa 1 fallara, el servicio de dominio recibiría la petición sin token válido y respondería 401 (R4).
 
 Se responde 403 y no 401 porque el shell trata un 401 como fin de sesión (`contracts/shell-api.md`) y la sesión sigue siendo válida.
 
@@ -100,7 +102,7 @@ bff → auth-svc POST /consentimiento/revocacion {sesion_ref, ip} (X-Token-Bio)
 auth-svc tx1: revocado_en=now (si es nulo), rostro_enrolado=false,
               todas las sesion de U → REVOCADA (REVOCACION_CONSENTIMIENTO),
               auditoría REVOCACION_CONSENTIMIENTO
-auth-svc → bio-svc DELETE /plantillas/{U}   (un intento, timeout corto)
+auth-svc → bio-svc DELETE /plantillas/{U}?creadas_antes=<revocado_en>   (un intento, timeout corto)
   ├─ 204   → tx2: suprimida_en=now, auditoría SUPRESION_PLANTILLA                 (BIO-025)
   └─ fallo → suprimida_en queda nulo: supresión pendiente                          (BIO-026)
 auth-svc → 204 (en los dos casos)
@@ -111,6 +113,7 @@ bff: DEL todas las sess:* de user_sessions:{U}, Set-Cookie __Host-sid=; Max-Age=
 - **La plantilla deja de usarse en el acto.** `auth-svc` comprueba que el consentimiento está vigente **antes** de llamar a `bio-svc` en `POST /face/challenge` y `POST /face/verify`; si no lo está, responde 403 sin llamar a `bio-svc` y sin contar un fallo facial ([BIO-028]). Cubre una presesión en `PENDIENTE_ROSTRO` creada antes de revocar; las presesiones nuevas ya reciben `siguiente_factor = TOTP` porque `rostro_enrolado = false`.
 - **Reintento sin intervención del usuario** ([BIO-027]). `auth-svc` ejecuta una tarea periódica cada `SUPRESION_REINTENTO_S` (60 s por defecto) que busca `consentimiento_biometrico` con `revocado_en` no nulo y `suprimida_en` nulo y llama a `DELETE /plantillas/{U}`. Al confirmar, pone `suprimida_en` y audita `SUPRESION_PLANTILLA`. Es idempotente (`bio-svc` responde 204 aunque no quede plantilla) y segura con varias réplicas (`SELECT … FOR UPDATE SKIP LOCKED`). No hay número máximo de intentos (D10, LOPDP); cada fallo se registra con su `correlation_id`. Credencial ante `bio-svc`: ver «Pendiente de decisión».
 - **Sin reto de enrolamiento con una supresión pendiente** ([BIO-026]). `POST /face/enroll/challenge` vuelve a intentar la supresión con el `X-Token-Bio` de la petición; si falla, responde 503 y no pide el reto. Así no puede existir una plantilla nueva mientras la anterior siga sin suprimir.
+- **Índice `user_sessions:{U}`.** Contiene toda `sess:*` de U, también las de `PENDIENTE_ENROLAMIENTO`, y se actualiza en cada regeneración del `sid` (al confirmar el primer TOTP y al enrolar). Así, la revocación borra también una sesión de U que esté a medio enrolar en otro dispositivo ([BIO-025]).
 - La revocación es idempotente: repetirla no cambia el `revocado_en` original. `POST /bff/auth/consentimiento/revocacion` no está en la lista blanca de `PENDIENTE_ENROLAMIENTO`.
 
 ### Credencial de la tarea de reintento ante `bio-svc` (ADR-0019)
@@ -118,13 +121,15 @@ bff: DEL todas las sess:* de user_sessions:{U}, Set-Cookie __Host-sid=; Max-Age=
 La tarea de reintento no tiene una petición del usuario detrás ni, por tanto, un token del `bff`. `auth-svc` firma para cada intento un **token de supresión** con una clave propia (no la de la aserción):
 
 ```
-auth-svc (tarea) → bio-svc DELETE /plantillas/{U}
-  Authorization: Bearer <ES256, typ=supresion+jwt, iss=auth-svc, aud=bio-svc, sub=U, exp-iat ≤ 60, jti>
-bio-svc: valida alg, firma (auth_supresion_public_key), typ, iss, aud, exp, ruta = DELETE /plantillas/{sub};
-         en una transacción: INSERT jti_supresion(jti, expira_en) + borrado → 204
+auth-svc (tarea) → bio-svc DELETE /plantillas/{U}?creadas_antes=<revocado_en>
+  Authorization: Bearer <ES256, typ=supresion+jwt, iss=auth-svc, aud=bio-svc, sub=U, creadas_antes, exp-iat ≤ 60, jti>
+bio-svc: valida alg, firma (auth_supresion_public_key), typ, iss, aud, exp, ruta = DELETE /plantillas/{sub},
+         claim creadas_antes = parámetro; en una transacción: INSERT jti_supresion(jti, expira_en)
+         + DELETE plantilla_biometrica WHERE usuario_ref = U AND creada_en < creadas_antes → 204
          jti repetido, otra ruta u otro sub → 401                                              (TOK-018)
 ```
 
+- **Borrado acotado a la revocación** ([BIO-029]). Todo `DELETE /plantillas/{U}` lleva `creadas_antes = revocado_en` y solo borra plantillas con `creada_en` anterior. Un reintento que llega tarde (en curso mientras el usuario vuelve a dar su consentimiento y se enrola) no puede borrar la plantilla nueva. Se descartó serializar el reintento con el reto de enrolamiento: exigiría un bloqueo compartido entre `auth-svc` y `bio-svc` (ADR-0019).
 - Un token nuevo por intento; nunca se guarda ni se registra (R11).
 - Los Docker secrets `auth_supresion_signing_key` (`auth-svc`) y `auth_supresion_public_key` (`bio-svc`) los crea #86; sin ellos el servicio no arranca (R12).
 - La revocación y el reto de enrolamiento siguen usando el `X-Token-Bio` del `bff`: el token de supresión solo lo usa la tarea.
@@ -157,6 +162,7 @@ bio-svc: valida alg, firma (auth_supresion_public_key), typ, iss, aud, exp, ruta
 | `auth-db.condiciones` (nueva, o configuración versionada) | `version`, `texto`, `vigente_desde`. La implementación puede leerla de un archivo versionado en la imagen; el contrato solo exige `GET /condiciones/vigente`. |
 | Redis `presess:*` | `estado` admite los dos estados nuevos. |
 | Redis `sess:*` | `+ estado` (`ACTIVA` o `PENDIENTE_ENROLAMIENTO`) y `expira_absoluta` de 15 min en `PENDIENTE_ENROLAMIENTO`. |
+| Redis `user_sessions:{U}` | Incluye también las `sess:*` en `PENDIENTE_ENROLAMIENTO`; al regenerar el `sid`, el anterior sale y el nuevo entra en la misma transacción. |
 
 ## Diagramas afectados
 
@@ -179,6 +185,7 @@ La tarea 12 los actualiza.
 | El secreto TOTP se filtra por logs o caché | `Cache-Control: no-store`; nunca en logs (R11, [AUT-020]); cifrado con `totp_key` en reposo. Es el único secreto que llega al navegador, por la naturaleza de TOTP; no es una credencial de sesión (R1). |
 | Bloqueo de 15 min provocado a propósito contra otro usuario | Exige intentos contra su cuenta; aceptado, como en [AUT-012]. El *password spraying* sigue siendo riesgo residual (descarte del límite por IP, cambio `huecos-spec-tabla-pr2`). |
 | Robo de la clave de supresión o de `auth-svc` | Solo permite borrar plantillas (no leerlas, enrolar ni verificar), un `jti` por borrado, tokens de ≤ 60 s y clave separada de la aserción (ADR-0019, consecuencias). |
+| Un reintento tardío borra una plantilla creada tras volver a dar el consentimiento | `creadas_antes = revocado_en` en todo borrado; `bio-svc` solo borra plantillas anteriores ([BIO-029]). |
 | Supresión de la plantilla sin confirmar | La plantilla deja de usarse al revocar ([BIO-028]); reintento periódico idempotente sin intervención del usuario ([BIO-027]); ningún reto de enrolamiento con supresión pendiente ([BIO-026]). |
 | El usuario cree que su plantilla ya no existe cuando la supresión sigue pendiente | La plantilla ya no se usa para nada; la supresión se completa sola y queda auditada (`SUPRESION_PLANTILLA`). El 204 confirma la revocación, no la supresión física. |
 | Intentos de enrolamiento sin límite en `PENDIENTE_ENROLAMIENTO` (coste de la comparación 1:N) | TTL de 15 min; límite de 3 intentos con #83. |

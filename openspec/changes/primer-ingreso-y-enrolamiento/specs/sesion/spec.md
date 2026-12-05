@@ -39,6 +39,7 @@ Solo un enrolamiento correcto DEBE pasar la sesión de `PENDIENTE_ENROLAMIENTO` 
 - **WHEN** `POST /bff/auth/face/enroll` termina con 201 `{resultado: "ENROLADO"}`
 - **THEN** la respuesta lleva `Set-Cookie: __Host-sid` con un identificador distinto del anterior, y la cookie anterior recibe 401
 - **AND** `GET /bff/session` con la cookie nueva responde `estado: "ACTIVA"` y un `csrfToken` distinto del anterior
+- **AND** `user_sessions:{U}` contiene el `sid_hash` nuevo y no el anterior
 - **AND** la fila `sesion` de `auth-db` tiene `estado = ACTIVA`, y a partir de ahí rigen la inactividad de 15 min y la expiración absoluta de 8 h ([SES-006], [SES-007])
 
 #### Scenario: [SES-019] Un enrolamiento fallido no activa la sesión

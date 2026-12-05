@@ -167,9 +167,10 @@ paths:
       responses:
         '200':
           description: |
-            Nuevo hash Argon2id, `debe_cambiar = false`, `cambiado_en = now()`, `fallos_password = 0`;
-            fila `sesion` a `PENDIENTE_CONFIG_TOTP` (o a `PENDIENTE_TOTP`/`PENDIENTE_ROSTRO` si el
-            TOTP ya estaba activado, con el `siguiente_factor` correspondiente).
+            Nuevo hash Argon2id, `debe_cambiar = false`, `cambiado_en = now()`, `fallos_password = 0`.
+            Si el TOTP no está activado: fila `sesion` a `PENDIENTE_CONFIG_TOTP` y
+            `siguiente_factor = CONFIGURAR_TOTP`. Si ya está activado (`activado_en` no nulo): fila a
+            `PENDIENTE_TOTP` y `siguiente_factor = TOTP`; nunca se vuelve a configurar (AUT-016).
           content:
             application/json:
               schema:
@@ -177,7 +178,7 @@ paths:
                 additionalProperties: false
                 required: [siguiente_factor]
                 properties:
-                  siguiente_factor: { type: string, enum: [CONFIGURAR_TOTP, TOTP, FACE] }
+                  siguiente_factor: { type: string, enum: [CONFIGURAR_TOTP, TOTP] }
         '400':
           description: '`password_nueva` con menos de 12 o más de 256 caracteres, o igual a la actual (AUT-017). No cambia nada ni cuenta como fallo.'
           content:
@@ -198,7 +199,9 @@ paths:
       description: |
         Genera un secreto aleatorio de al menos 160 bits, lo guarda cifrado con `totp_key` en
         `factor_totp.secreto_cifrado` con `activado_en` nulo y sustituye cualquier secreto
-        provisional anterior. Nunca registra el secreto ni la URI (R11).
+        provisional anterior. Nunca registra el secreto ni la URI (R11). Si el usuario ya tiene un
+        TOTP activado (`activado_en` no nulo), responde 403 sin generar ni sustituir nada (AUT-016):
+        un secreto activo nunca se reemplaza por esta ruta.
       parameters:
         - $ref: '#/components/parameters/RequestId'
       requestBody:
@@ -217,7 +220,12 @@ paths:
                 required: [otpauth_uri]
                 properties:
                   otpauth_uri: { type: string, pattern: '^otpauth://totp/' }
-        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '401':
+          description: Token inválido, `sesion` ajena o en otro estado, o cuenta bloqueada (`presesion_terminada = true`, AUT-022).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorPresesion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
   /totp/configuracion/confirmacion:
     post:
       operationId: confirmarTotp
@@ -327,8 +335,9 @@ paths:
         Exige `amr` del token con `pwd` y `otp`, `sesion` en `ACTIVA` o `PENDIENTE_ENROLAMIENTO` y
         consentimiento biométrico vigente (`revocado_en` nulo). Si falla cualquiera, 403 sin llamar a
         `bio-svc` (BIO-020, BIO-021). Si queda una supresión pendiente (un consentimiento anterior con
-        `revocado_en` no nulo y `suprimida_en` nulo), antes llama a `DELETE /plantillas/{usuario_ref}`
-        de `bio-svc` con el `X-Token-Bio` recibido: si lo confirma, pone `suprimida_en` y sigue; si
+        `revocado_en` no nulo y `suprimida_en` nulo), antes llama a
+        `DELETE /plantillas/{usuario_ref}?creadas_antes=<revocado_en>` de `bio-svc` con el
+        `X-Token-Bio` recibido: si lo confirma, pone `suprimida_en` y sigue; si
         falla, 503 sin pedir el reto (BIO-026).
       parameters:
         - $ref: '#/components/parameters/RequestId'
@@ -448,7 +457,8 @@ paths:
         1. En una transacción: `revocado_en = now()` (si es nulo; idempotente), `rostro_enrolado = false`,
            todas las filas `sesion` del usuario a `REVOCADA` con `motivo_revocacion =
            REVOCACION_CONSENTIMIENTO`, y `auditoria` `REVOCACION_CONSENTIMIENTO`.
-        2. Un intento de `DELETE /plantillas/{usuario_ref}` en `bio-svc` con el `X-Token-Bio` recibido.
+        2. Un intento de `DELETE /plantillas/{usuario_ref}?creadas_antes=<revocado_en>` en `bio-svc`
+           con el `X-Token-Bio` recibido.
            Si responde 204: `suprimida_en = now()` y `auditoria` `SUPRESION_PLANTILLA`. Si falla, la
            supresión queda pendiente (`suprimida_en` nulo) y la completa la tarea de reintento de
            `auth-svc` (BIO-027).

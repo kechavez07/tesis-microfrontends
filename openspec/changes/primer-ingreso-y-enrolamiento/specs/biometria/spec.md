@@ -22,11 +22,11 @@ Revocar el consentimiento DEBE revocarlo en el acto, revocar todas las sesiones 
 
 #### Scenario: [BIO-025] La revocación suprime la plantilla y cierra todas las sesiones
 - **Nivel**: servicio
-- **GIVEN** un usuario U con plantilla activa, consentimiento vigente y dos sesiones `ACTIVA` en `user_sessions:{U}`
+- **GIVEN** un usuario U con plantilla activa y consentimiento vigente, con dos sesiones `ACTIVA` (una de ellas obtenida al enrolar desde `PENDIENTE_ENROLAMIENTO`, con el `sid` regenerado) y una tercera en `PENDIENTE_ENROLAMIENTO` en otro navegador
 - **WHEN** desde una de ellas envía `POST /bff/auth/consentimiento/revocacion` con CSRF válido
 - **THEN** `auth-svc` pone `revocado_en` en el consentimiento, `rostro_enrolado = false` y `estado = REVOCADA` con `motivo_revocacion = REVOCACION_CONSENTIMIENTO` en todas las filas `sesion` de U, y llama a `DELETE /plantillas/{U}` de `bio-svc`
 - **AND** al confirmar `bio-svc` la supresión, `consentimiento_biometrico.suprimida_en` no es nulo y quedan una `auditoria` `REVOCACION_CONSENTIMIENTO` y otra `SUPRESION_PLANTILLA`, ambas sin datos biométricos
-- **AND** el `bff` responde 204 con `Set-Cookie: __Host-sid=; Max-Age=0`, ninguna `sess:*` de `user_sessions:{U}` existe y la siguiente petición de la otra sesión recibe 401
+- **AND** el `bff` responde 204 con `Set-Cookie: __Host-sid=; Max-Age=0`, `user_sessions:{U}` no existe o está vacío, no queda ninguna `sess:*` de U (ni la de `PENDIENTE_ENROLAMIENTO` ni la del `sid` anterior al enrolamiento) y la siguiente petición de cada una de las otras dos sesiones recibe 401
 - **AND** sin `X-CSRF-Token` o con `Origin` ajeno responde 403 y no cambia nada en `auth-db`, `bio-db` ni `session-store`
 
 #### Scenario: [BIO-026] Si bio-svc no confirma la supresión, la revocación se completa y la supresión queda pendiente
@@ -42,9 +42,17 @@ Revocar el consentimiento DEBE revocarlo en el acto, revocar todas las sesiones 
 - **Nivel**: servicio
 - **GIVEN** un usuario U con el consentimiento revocado, `suprimida_en` nulo y la plantilla todavía en `bio-db`, sin ninguna sesión ni petición de U
 - **WHEN** `bio-svc` vuelve a responder 204 a `DELETE /plantillas/{U}`
-- **THEN** en un plazo de 2 × `SUPRESION_REINTENTO_S` (60 s por defecto), sin ninguna petición del navegador, `bio-db` no tiene plantillas de U, `suprimida_en` no es nulo y queda una `auditoria` `SUPRESION_PLANTILLA` sin datos biométricos
+- **THEN** en un plazo de 2 × `SUPRESION_REINTENTO_S` (60 s por defecto), sin ninguna petición del navegador, `bio-db` no tiene plantillas de U creadas antes de `revocado_en`, `suprimida_en` no es nulo y queda una `auditoria` `SUPRESION_PLANTILLA` sin datos biométricos
 - **AND** el `revocado_en` original no cambia, y una ejecución más del reintento no llama otra vez a `bio-svc` ni cambia `suprimida_en`
 - **AND** mientras `bio-svc` siga fallando, cada intento queda en el log de `auth-svc` con su `correlation_id`, y `suprimida_en` sigue nulo
+
+#### Scenario: [BIO-029] Un borrado que llega tarde no suprime la plantilla nueva
+- **Nivel**: servicio
+- **GIVEN** un usuario U que revocó su consentimiento en el instante T, con su plantilla anterior (`creada_en < T`) ya suprimida, que después dio un consentimiento nuevo y tiene una plantilla `ACTIVA` con `creada_en > T`
+- **WHEN** llega a `bio-svc` un `DELETE /plantillas/U?creadas_antes=T` tardío, con un token de supresión válido o con un token del `bff` reenviado por `auth-svc`
+- **THEN** responde 204 y la plantilla `ACTIVA` de U sigue en `bio-db` sin cambios
+- **AND** si además quedara una plantilla de U con `creada_en < T`, esa misma petición la borra y conserva la nueva
+- **AND** sin `creadas_antes` responde 400, y con un token de supresión cuyo claim `creadas_antes` sea distinto del parámetro responde 401; en los dos casos no se borra nada
 
 #### Scenario: [BIO-028] Con el consentimiento revocado no hay login facial aunque la plantilla exista
 - **Nivel**: servicio

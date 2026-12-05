@@ -1,6 +1,6 @@
 # Contrato: token interno por servicio (D5)
 
-Emisor único de tokens internos: `bff`. Única excepción: el **token de supresión** que firma `auth-svc` (`typ=supresion+jwt`, `iss=auth-svc`, `aud=bio-svc`, `exp - iat ≤ 60`, `jti` de un solo uso), con su propia clave y válido solo en `DELETE /plantillas/{usuario_ref}` de `bio-svc` para reintentar supresiones pendientes (ADR-0019, TOK-018). No es un token interno: ningún consumidor de esta sección lo acepta. Consumidores: `auth-svc`, `bio-svc` (solo desde `auth-svc`), `admin-svc`, `academico-svc`, `biblioteca-svc`.
+Emisor único de tokens internos: `bff`. Única excepción: el **token de supresión** que firma `auth-svc` (`typ=supresion+jwt`, `iss=auth-svc`, `aud=bio-svc`, claim `creadas_antes`, `exp - iat ≤ 60`, `jti` de un solo uso), con su propia clave y válido solo en `DELETE /plantillas/{usuario_ref}` de `bio-svc` para reintentar supresiones pendientes (ADR-0019, TOK-018). No es un token interno: ningún consumidor de esta sección lo acepta. Consumidores: `auth-svc`, `bio-svc` (solo desde `auth-svc`), `admin-svc`, `academico-svc`, `biblioteca-svc`.
 
 ## Formato
 
@@ -32,11 +32,12 @@ La función del `bff` que firma los tokens recibe el estado de la sesión o pres
 | Estado | `aud` permitidos |
 |---|---|
 | Sin usuario (llamada a `POST /password`, `sub=bff`) | `auth-svc` |
-| Presesión (`PENDIENTE_*` con `__Host-presid`) | `auth-svc`, `bio-svc` |
+| Presesión en `PENDIENTE_ROSTRO` | `auth-svc`, `bio-svc` |
+| Presesión en `PENDIENTE_TOTP`, `PENDIENTE_CAMBIO_PASSWORD` o `PENDIENTE_CONFIG_TOTP` | `auth-svc` |
 | `PENDIENTE_ENROLAMIENTO` | `auth-svc`, `bio-svc` |
 | `ACTIVA` | todos: `auth-svc`, `bio-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc` |
 
-Nunca se firma un token con `aud` `admin-svc`, `academico-svc` o `biblioteca-svc` si la sesión no está en `ACTIVA`.
+Nunca se firma un token con `aud` `admin-svc`, `academico-svc` o `biblioteca-svc` si la sesión no está en `ACTIVA`, ni uno con `aud=bio-svc` fuera de `PENDIENTE_ROSTRO`, `PENDIENTE_ENROLAMIENTO` y `ACTIVA` (los únicos estados con rutas que llegan a `bio-svc`).
 
 ## JWKS
 

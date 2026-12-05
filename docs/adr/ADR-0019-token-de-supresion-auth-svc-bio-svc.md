@@ -26,14 +26,16 @@ Una tarea periódica de `auth-svc` no tiene una petición del usuario detrás y,
 | `iss` | `auth-svc` |
 | `aud` | `bio-svc` |
 | `sub` | `usuario_ref` (U) cuya plantilla se suprime |
+| `creadas_antes` | `revocado_en` del consentimiento revocado; debe ser igual al parámetro `creadas_antes` de la ruta |
 | `iat`, `exp` | `exp - iat ≤ 60` |
 | `jti` | UUID aleatorio, de un solo uso |
 
 Reglas de `bio-svc`:
 
-1. Lo acepta **solo** en `DELETE /plantillas/{usuario_ref}` y solo si `sub` es igual a `{usuario_ref}`. En cualquier otra ruta, o con otro `sub`, responde 401.
-2. Valida, con fallo cerrado: `alg` en lista blanca (`ES256`), firma con la clave pública de supresión, `typ`, `iss`, `aud`, `exp` (tolerancia ≤ 30 s), `exp - iat ≤ 60` y `jti` no consumido. Guarda el `jti` en `bio-db` (`jti_supresion`, hasta `exp`) en la misma transacción que el borrado; un `jti` repetido responde 401.
-3. Un token del `bff` (`typ=at+jwt`) sigue siendo válido en esa ruta, para la revocación y para el reto de enrolamiento ([BIO-025], [BIO-026]). Un token de supresión nunca es válido como token interno, ni al revés: cada esquema exige su `typ`, su `iss` y su clave.
+1. Lo acepta **solo** en `DELETE /plantillas/{usuario_ref}?creadas_antes=…`, solo si `sub` es igual a `{usuario_ref}` y el claim `creadas_antes` es igual al parámetro. En cualquier otra ruta, con otro `sub` o con otro `creadas_antes`, responde 401.
+2. **El borrado se limita a las plantillas anteriores a la revocación** (`creada_en < creadas_antes`), también con el token del `bff`. Un reintento que llega tarde (en curso mientras el usuario da un consentimiento nuevo y se enrola) no borra la plantilla nueva ([BIO-029]; hallazgo medio de `revisor-seguridad` en #113). Se prefiere a serializar el reintento con el reto de enrolamiento porque no necesita un bloqueo compartido entre `auth-svc` y `bio-svc` y sigue siendo idempotente. `auth-db` y `bio-db` corren en el mismo anfitrión y comparten reloj; además, una plantilla nueva exige antes un consentimiento nuevo, un reto y un enrolamiento, de modo que se crea siempre bastante después de `revocado_en`.
+3. Valida, con fallo cerrado: `alg` en lista blanca (`ES256`), firma con la clave pública de supresión, `typ`, `iss`, `aud`, `exp` (tolerancia ≤ 30 s), `exp - iat ≤ 60` y `jti` no consumido. Guarda el `jti` en `bio-db` (`jti_supresion`, hasta `exp`) en la misma transacción que el borrado; un `jti` repetido responde 401.
+4. Un token del `bff` (`typ=at+jwt`) sigue siendo válido en esa ruta, para la revocación y para el reto de enrolamiento ([BIO-025], [BIO-026]). Un token de supresión nunca es válido como token interno, ni al revés: cada esquema exige su `typ`, su `iss` y su clave.
 
 **Clave nueva, no la de la aserción.** `auth-svc` firma con un par ES256 propio: `auth_supresion_signing_key` (en `auth-svc`) y `auth_supresion_public_key` (en `bio-svc`, `SUPRESION_PUBLIC_KEY_FILE`). Los Docker secrets los crea #86 (`infra`). Ningún servicio arranca si falta el suyo (R12). Motivos:
 
@@ -53,7 +55,7 @@ Reglas de `bio-svc`:
 
 ## Consecuencias
 
-- **Contratos.** `contracts/token-interno/contrato.md` (el `bff` sigue siendo el único emisor de **tokens internos**; se documenta la excepción y se remite a este ADR) y `contracts/openapi/auth-bio.yaml` 0.2.0 (esquema `tokenSupresion` en `DELETE /plantillas/{usuario_ref}`). Escenario [TOK-018].
+- **Contratos.** `contracts/token-interno/contrato.md` (el `bff` sigue siendo el único emisor de **tokens internos**; se documenta la excepción y se remite a este ADR) y `contracts/openapi/auth-bio.yaml` 0.2.0 (esquema `tokenSupresion` y parámetro obligatorio `creadas_antes` en `DELETE /plantillas/{usuario_ref}`; el único llamador es `auth-svc`, que aún no está implementado). Escenarios [TOK-018] y [BIO-029].
 - **Código.** `auth-svc`: firmador de tokens de supresión que solo usa la tarea de reintento. `bio-svc`: validador del esquema, comprobación de ruta y `sub`, tabla `jti_supresion` (migración de expansión, R13).
 - **Infra (#86).** Docker secrets `auth_supresion_signing_key` y `auth_supresion_public_key`.
 - **Diagramas.** 5: nuevo flujo autenticado `auth-svc` → `bio-svc` con su propia clave. 6: `bio-db.jti_supresion`. 7: reintento de la supresión pendiente. Los actualiza la tarea 12 del cambio.

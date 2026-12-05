@@ -160,7 +160,10 @@ paths:
             schema: { $ref: '#/components/schemas/CambioPassword' }
       responses:
         '200':
-          description: Contraseña cambiada. La presesión pasa a `PENDIENTE_CONFIG_TOTP` sin renovar su TTL; no hay `__Host-sid`.
+          description: |
+            Contraseña cambiada, sin renovar el TTL de la presesión y sin `__Host-sid`. Si el TOTP no
+            está activado, `CONFIGURAR_TOTP` y la presesión pasa a `PENDIENTE_CONFIG_TOTP`; si ya lo
+            está, `TOTP` y pasa a `PENDIENTE_TOTP` (AUT-016).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SiguienteFactor' }
@@ -212,9 +215,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConfiguracionTotp' }
-        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '401':
+          description: Presesión inexistente o expirada, o cuenta bloqueada con la presesión abierta (se elimina y expira `__Host-presid`, AUT-022).
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=; Max-Age=0` cuando la presesión se elimina.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: no_autenticado }
         '403':
-          description: '`Origin` inválido o presesión en otro estado (AUT-019).'
+          description: '`Origin` inválido, presesión en otro estado (AUT-019) o TOTP ya activado (AUT-016).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

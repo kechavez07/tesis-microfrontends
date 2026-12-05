@@ -19,7 +19,7 @@
 3. En `PENDIENTE_ENROLAMIENTO` solo se permiten las condiciones, el enrolamiento, `GET /bff/session` y el logout. `/graphql/*` responde **403**, no 401, para no disparar `session:ended` ([SES-015], [FE-008]). Dura 15 min como máximo ([SES-017]).
 4. Dos capas de defensa: lista blanca con fallo cerrado en el `bff` ([SES-016]) y emisor de tokens que no firma para `admin-svc`, `academico-svc` ni `biblioteca-svc` fuera de `ACTIVA` ([TOK-017]).
 5. Solo registrar el rostro pasa la sesión a `ACTIVA`, con identificador regenerado ([SES-018], [SES-019]).
-6. Aceptación de las condiciones versionadas ([BIO-024]) y revocación en «Mi cuenta» con supresión física y cierre de todas las sesiones ([BIO-025]). Si `bio-svc` falla, el consentimiento queda revocado en el acto, `auth-svc` deja de usar la plantilla y reintenta la supresión sin intervención del usuario hasta completarla ([BIO-026]–[BIO-028]; corrección aprobada el 5-dic en #82).
+6. Aceptación de las condiciones versionadas ([BIO-024]) y revocación en «Mi cuenta» con supresión física y cierre de todas las sesiones ([BIO-025]). Si `bio-svc` falla, el consentimiento queda revocado en el acto, `auth-svc` deja de usar la plantilla y reintenta la supresión sin intervención del usuario hasta completarla ([BIO-026]–[BIO-028]; corrección aprobada el 5-dic en #82). Todo borrado se limita a las plantillas anteriores a la revocación ([BIO-029]).
 7. Bloqueo por contraseña de 15 min, uniforme con [AUT-004] ([AUT-013], [AUT-014]).
 8. Comando `crear_admin` de `auth-svc` con la contraseña desde un Docker secret ([AUT-024], [AUT-025]). El secreto `admin_password_inicial` lo crea #86 (`infra`), no este cambio.
 9. Deltas aditivos de contrato: `bff-auth.yaml`, `auth-svc.yaml` y `auth-bio.yaml` 0.2.0, `token-interno/contrato.md`, `shell-api.md` y `README.md`.
@@ -34,7 +34,7 @@
 - **Reenrolamiento tras 50 fallos ([BIO-010])**: lo gestiona Administración (diagrama 7, «Reenrolamiento tras 50 fallos»). `biometria_deshabilitada` no lleva a `PENDIENTE_ENROLAMIENTO`.
 - **Volver a aceptar las condiciones cuando cambie su versión**: el consentimiento vigente es el último no revocado; exigir la versión nueva a quien aceptó una anterior queda como trabajo futuro.
 - Reinicio de contraseña por el administrador (`mf-admin`).
-- La actualización de los diagramas 3, 6, 7 y 8 va como tarea (tarea 12 de `tasks.md`).
+- La actualización de los diagramas 3, 5, 6, 7 y 8 va como tarea (tarea 12 de `tasks.md`).
 
 ## Escenarios
 
@@ -67,6 +67,7 @@
 | BIO-026 | biometria | servicio | Si `bio-svc` no confirma la supresión, la revocación se completa y la supresión queda pendiente |
 | BIO-027 | biometria | servicio | La supresión pendiente se reintenta sin intervención del usuario |
 | BIO-028 | biometria | servicio | Con el consentimiento revocado no hay login facial aunque la plantilla exista |
+| BIO-029 | biometria | servicio | Un borrado que llega tarde no suprime la plantilla nueva |
 | FE-008 | composicion-frontend | aceptacion | El shell lleva a `/sso` una sesión pendiente de enrolamiento |
 
 **Modificados** (ADR-0016): [BIO-012] (también en `PENDIENTE_ENROLAMIENTO`), [BIO-013] (sin opción de continuar con TOTP), [BIO-018] (el siguiente ingreso exige registrarse).

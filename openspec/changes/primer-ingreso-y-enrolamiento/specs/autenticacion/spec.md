@@ -41,6 +41,7 @@ Un usuario con contraseña temporal (`credencial_password.debe_cambiar = true`) 
 - **THEN** recibe 200 con `{siguiente_factor: "CONFIGURAR_TOTP"}` y sin `Set-Cookie: __Host-sid`
 - **AND** `credencial_password.hash` verifica la contraseña nueva y no la temporal, `debe_cambiar = false` y `cambiado_en` no nulo
 - **AND** la presesión pasa a `PENDIENTE_CONFIG_TOTP` y la fila `sesion` de `auth-db` también
+- **AND** si el usuario ya tenía un TOTP activado, el mismo cambio responde `{siguiente_factor: "TOTP"}`, la presesión pasa a `PENDIENTE_TOTP` y `POST /totp/configuracion` de `auth-svc` con esa fila responde 403 sin cambiar `factor_totp`
 
 #### Scenario: [AUT-017] Una contraseña nueva fuera de la política se rechaza
 - **Nivel**: servicio
@@ -56,6 +57,7 @@ Un usuario con contraseña temporal (`credencial_password.debe_cambiar = true`) 
 - **THEN** responde 401 genérico con `Set-Cookie: __Host-presid=; Max-Age=0` y `presess:{presid_hash}` ya no existe
 - **AND** la cuenta queda bloqueada como en [AUT-013] y el hash no cambia
 - **AND** con `fallos_password` menor que 4, el mismo error responde 401 genérico, incrementa `fallos_password` y la presesión sigue viva
+- **AND** si la cuenta queda bloqueada desde otra presesión mientras esta sigue abierta, una `password_actual` **correcta** responde también 401 genérico con `__Host-presid=; Max-Age=0`, y ni el hash ni `debe_cambiar` cambian
 
 #### Scenario: [AUT-019] Una presesión de primer ingreso no se salta pasos
 - **Nivel**: servicio
@@ -77,7 +79,7 @@ Un usuario con contraseña temporal (`credencial_password.debe_cambiar = true`) 
 - **GIVEN** una presesión en `PENDIENTE_CONFIG_TOTP` con un secreto provisional emitido
 - **WHEN** envía `POST /bff/auth/totp/configuracion/confirmacion` con un código válido de ese secreto
 - **THEN** recibe 204 con `Set-Cookie: __Host-sid` (`HttpOnly; Secure; SameSite=Strict; Path=/`, sin `Domain`) y `__Host-presid=; Max-Age=0`, y ningún token en el cuerpo
-- **AND** `GET /bff/session` con la cookie nueva responde 200 con `estado: "PENDIENTE_ENROLAMIENTO"`
+- **AND** `GET /bff/session` con la cookie nueva responde 200 con `estado: "PENDIENTE_ENROLAMIENTO"` y su `sid_hash` está en `user_sessions:{U}`
 - **AND** la petición con la `__Host-presid` anterior recibe 401
 
 #### Scenario: [AUT-022] Un código de confirmación incorrecto no activa TOTP
@@ -86,6 +88,7 @@ Un usuario con contraseña temporal (`credencial_password.debe_cambiar = true`) 
 - **WHEN** envía `POST /bff/auth/totp/configuracion/confirmacion` con un código incorrecto
 - **THEN** responde 401 genérico sin `__Host-sid`, `factor_totp.activado_en` sigue nulo y se registra `intento_autenticacion` con `factor = TOTP` y `resultado = FALLO_CREDENCIAL`
 - **AND** el fallo cuenta para el límite por presesión de [AUT-011] y el de la cuenta de [AUT-012]
+- **AND** si la cuenta queda bloqueada desde otra presesión (`cuenta_bloqueada_hasta > now()`) mientras esta sigue abierta, un código **válido** en `POST /bff/auth/totp/configuracion/confirmacion`, o una llamada a `POST /bff/auth/totp/configuracion`, responde 401 genérico con `Set-Cookie: __Host-presid=; Max-Age=0`, `presess:{presid_hash}` ya no existe, `activado_en` sigue nulo y no se emite `__Host-sid`
 
 #### Scenario: [AUT-023] Sin rostro registrado, el TOTP lleva a PENDIENTE_ENROLAMIENTO
 - **Nivel**: servicio
