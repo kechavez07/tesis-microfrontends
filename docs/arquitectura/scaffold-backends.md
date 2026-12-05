@@ -151,5 +151,5 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 
 El scaffold no implementa nada del alcance, pero los agentes deben saber qué viene después para no cerrarse puertas:
 - `bio-svc` incorporará MediaPipe en Python (Face Detector, Face Landmarker y Object Detector con EfficientDet-Lite) antes de Silent-Face y ArcFace (#68). Sus pesos irán en la etapa `models` con hash, como los demás, tras #61.
-- `auth-svc` tendrá bloqueo por contraseña (5 fallos → 15 min) y el flujo de primer ingreso (cambio de contraseña, TOTP, condiciones y rostro): escenarios nuevos del #36.
+- `auth-svc` tendrá bloqueo por contraseña (5 fallos → 15 min) y el flujo de primer ingreso (cambio de contraseña, TOTP, condiciones y rostro): escenarios del cambio SDD `openspec/changes/primer-ingreso-y-enrolamiento/` (#82).
 - `mf-sso` va por ruta (zona externa); no afecta a los backends.
