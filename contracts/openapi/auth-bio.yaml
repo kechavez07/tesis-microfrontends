@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bio-svc — API interna consumida por auth-svc
-  version: 0.1.0
+  version: 0.2.0
   summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
   description: |
     Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
@@ -12,6 +12,15 @@ info:
     pública en `/run/secrets/jwt_public_key`). `bio-svc` comprueba que `sub` coincide con
     `usuario_ref` del cuerpo o de la ruta; si no, 401. Un token con `sub=bff` se rechaza (TOK-016).
 
+    **Token de supresión (0.2.0, ADR-0019).** Solo `DELETE /plantillas/{usuario_ref}` acepta además un
+    token firmado por `auth-svc` para reintentar supresiones pendientes sin petición del usuario
+    (BIO-027): cabecera `alg=ES256`, `typ=supresion+jwt`; claims `iss=auth-svc`, `aud=bio-svc`,
+    `sub` = `usuario_ref` de la ruta, `iat`, `exp` (`exp - iat ≤ 60`) y `jti` de un solo uso.
+    `bio-svc` lo valida con la clave pública de `/run/secrets/auth_supresion_public_key`
+    (`SUPRESION_PUBLIC_KEY_FILE`) y fallo cerrado, y guarda el `jti` en `jti_supresion` en la misma
+    transacción que el borrado. En cualquier otra ruta, con otro `sub` o con un `jti` repetido → 401
+    (TOK-018). Un token de supresión nunca vale como `tokenInterno`, ni al revés.
+
     **Datos biométricos (R8, D10).** Los fotogramas solo existen en memoria; nada se escribe a disco
     ni a logs (BIO-007). Ninguna respuesta contiene imágenes, embeddings ni identificadores de otras
     cuentas (BIO-006, BIO-014). `bio-db` guarda `nonce_hash`, nunca el nonce.
@@ -21,7 +30,7 @@ info:
     AND proposito = <esperado> AND usuario_ref = … AND sesion_ref = …`. Un nonce de otro propósito
     responde 409 y no se consume (BIO-022).
 
-    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11.
+    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11; ADR-0019.
 servers:
   - url: http://bio-svc:8000
     description: Red interna net-bio.
@@ -124,7 +133,14 @@ paths:
   /plantillas/{usuario_ref}:
     delete:
       operationId: suprimirPlantilla
-      summary: Supresión física de la plantilla al revocar el consentimiento (BIO-018). Idempotente.
+      summary: Supresión física de la plantilla al revocar el consentimiento (BIO-018, BIO-025..027). Idempotente.
+      description: |
+        Acepta el token interno del `bff` reenviado por `auth-svc` (revocación y reto de enrolamiento)
+        o el token de supresión de `auth-svc` (tarea de reintento, ADR-0019). En los dos casos `sub`
+        debe ser igual a `usuario_ref`. Responde 204 aunque no quede ninguna plantilla.
+      security:
+        - tokenInterno: []
+        - tokenSupresion: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - name: usuario_ref
@@ -140,6 +156,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT (ES256, typ=at+jwt, aud=bio-svc)
+    tokenSupresion:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=supresion+jwt, iss=auth-svc, aud=bio-svc, exp - iat ≤ 60)
+      description: Solo válido en `DELETE /plantillas/{usuario_ref}` con `sub` igual a `usuario_ref` (ADR-0019, TOK-018).
   parameters:
     RequestId:
       name: X-Request-Id
@@ -148,7 +169,7 @@ components:
       schema: { type: string, format: uuid }
   responses:
     NoAutorizado:
-      description: Token inválido o `sub` distinto de `usuario_ref`.
+      description: Token inválido, `sub` distinto de `usuario_ref`, o token de supresión fuera de `DELETE /plantillas/{usuario_ref}` o con `jti` ya usado.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

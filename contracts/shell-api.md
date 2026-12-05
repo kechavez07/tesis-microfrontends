@@ -28,7 +28,17 @@ type SessionEvent =
 - Canal `BroadcastChannel('auth')`. Solo transporta eventos, nunca credenciales.
 - Al recibir `session:ended`, cada MFE limpia su estado en memoria y cachés de Apollo; el shell redirige a `/sso`.
 - Toda llamada de datos usa `POST /graphql/<módulo>` (`admin`, `academico` o `biblioteca`) con `Content-Type: application/json`. Cada MFE usa solo el endpoint de su módulo; no hay consultas entre módulos (ADR-0011). Un módulo desconocido devuelve 404.
-- 401 del `bff` significa "sesión terminada" (el `bff` nunca devuelve 200 con `UNAUTHENTICATED`). 403 significa "CSRF u Origin inválido" o "rol insuficiente".
+- 401 del `bff` significa "sesión terminada" (el `bff` nunca devuelve 200 con `UNAUTHENTICATED`). 403 significa "CSRF u Origin inválido", "rol insuficiente" o "sesión pendiente de enrolamiento"; nunca es fin de sesión: `authFetch` no lanza `SessionEndedError` ni se publica `session:ended`.
+
+## Sesión pendiente de enrolamiento (FE-008)
+
+`GET /bff/session` puede responder `estado: "PENDIENTE_ENROLAMIENTO"` (`contracts/openapi/bff-auth.yaml` 0.2.0, ADR-0016): el usuario superó contraseña y TOTP, pero aún debe aceptar las condiciones y registrar el rostro.
+
+- En ese estado el shell no monta ningún MFE de dominio (`mf-admin`, `mf-academico`, `mf-biblioteca`), no descarga su `remoteEntry` ni sus bundles, no llama a `/graphql/*` y lleva al usuario a `/sso`, venga de la ruta que venga.
+- `getSession()` devuelve `null` mientras la sesión no esté en `ACTIVA`, y no se publica `session:started` hasta entonces.
+- `mf-sso` completa el flujo con `GET /bff/auth/condiciones`, `POST /bff/auth/condiciones/aceptacion` y `POST /bff/auth/face/enroll*`. Tras un enrolamiento correcto (201, cookie y `csrfToken` regenerados), el shell vuelve a leer `GET /bff/session`, guarda el `csrfToken` nuevo y, ya en `ACTIVA`, publica `session:started`.
+- Cualquier otra petición en ese estado responde 403. El estado caduca a los 15 min; el 401 siguiente sí es fin de sesión (`session:ended`, `reason: 'expired'`).
+- «Mi cuenta» (solo en `ACTIVA`) revoca el consentimiento con `POST /bff/auth/consentimiento/revocacion`; tras el 204 el shell publica `session:ended` con `reason: 'revoked'`.
 
 ## Adaptadores por stack
 
