@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: bff — autenticación y sesión (navegador ↔ bff)
-  version: 0.1.0
+  version: 0.2.0
   summary: Rutas /bff/auth/* y /bff/session que usan shell y mf-sso.
   description: |
-    Contrato público del `bff` para el login de dos factores, el enrolamiento facial, el logout
-    y la lectura de la sesión. Lo consumen `apps/shell` y `apps/mf-sso`; lo implementa `services/bff`.
+    Contrato público del `bff` para el login de dos factores, el primer ingreso, el enrolamiento
+    facial, el consentimiento biométrico, el logout y la lectura de la sesión. Lo consumen `apps/shell` y `apps/mf-sso`; lo implementa `services/bff`.
 
     Reglas que aplican a todas las rutas:
     - **R1 / D1.** Ninguna respuesta lleva un token, una aserción ni un identificador interno de
@@ -15,8 +15,9 @@ info:
     - **R2.** Mismo origen; sin CORS con credenciales. Toda petición que cambia estado exige
       `Origin` igual al propio (si no → 403, sin consultar `session-store`).
     - **CSRF.** Con `__Host-sid`, toda petición que cambia estado exige `X-CSRF-Token` igual al
-      secreto de la sesión (SES-004). Las rutas de presesión (`password`, `totp`,
-      `face/challenge`, `face/verify`) no tienen secreto CSRF todavía: las protegen `Origin`,
+      secreto de la sesión (SES-004). Las rutas de presesión (`password`, `password/cambio`,
+      `totp`, `totp/configuracion`, `totp/configuracion/confirmacion`, `face/challenge`,
+      `face/verify`) no tienen secreto CSRF todavía: las protegen `Origin`,
       `SameSite=Strict` y, salvo las multipart, `Content-Type: application/json`.
     - **R6.** Las imágenes faciales solo viajan como `multipart/form-data` a `/bff/auth/face/verify`
       y `/bff/auth/face/enroll`. Tamaño máximo validado en `edge-proxy` y en el `bff` (413).
@@ -27,14 +28,39 @@ info:
     - Sin límite de peticiones por IP (descartado en `openspec/changes/huecos-spec-tabla-pr2/design.md`).
       Los 429 de este contrato son bloqueos por cuenta (D11), no límites por IP.
 
-    Fuentes: diagramas 3, 4, 7 y 8; D1, D2, D4, D9, D11; ADR-0012; escenarios AUT-001..004,
-    AUT-007, AUT-011, AUT-012, BIO-001..005, BIO-009, BIO-012, BIO-019..023, SES-001..004, SES-011..014.
+    **Estados y rutas permitidas (0.2.0, cambio `primer-ingreso-y-enrolamiento`).** El `bff` comprueba
+    el estado antes de ejecutar el manejador; una ruta no permitida en el estado actual responde 403
+    `prohibido` sin llamar a ningún servicio (AUT-019, SES-016).
+
+    | Estado | Cookie | Rutas permitidas |
+    |---|---|---|
+    | `PENDIENTE_ROSTRO` | `__Host-presid` | `totp`, `face/challenge`, `face/verify` |
+    | `PENDIENTE_TOTP` | `__Host-presid` | `totp` |
+    | `PENDIENTE_CAMBIO_PASSWORD` | `__Host-presid` | `password/cambio` |
+    | `PENDIENTE_CONFIG_TOTP` | `__Host-presid` | `totp/configuracion`, `totp/configuracion/confirmacion` |
+    | `PENDIENTE_ENROLAMIENTO` | `__Host-sid` | lista blanca de abajo |
+    | `ACTIVA` | `__Host-sid` | todas las de sesión salvo `condiciones` y `condiciones/aceptacion` |
+
+    **Lista blanca de `PENDIENTE_ENROLAMIENTO`** (exacta por método y ruta, nunca por prefijo):
+    `GET /bff/session`, `POST /bff/auth/logout`, `GET /bff/auth/condiciones`,
+    `POST /bff/auth/condiciones/aceptacion`, `POST /bff/auth/face/enroll/challenge`,
+    `POST /bff/auth/face/enroll`. Cualquier otra petición con esa sesión, incluidas `/graphql/*` y las
+    rutas que se añadan en el futuro, responde **403** `prohibido` (fallo cerrado, SES-015, SES-016),
+    no 401: la sesión sigue siendo válida y el shell no debe publicar `session:ended`. El estado dura
+    como máximo 15 min desde su creación, aunque haya actividad (SES-017). Además, el emisor de tokens
+    internos no firma para los servicios de dominio fuera de `ACTIVA` (TOK-017).
+
+    Fuentes: diagramas 3, 4, 7 y 8; D1, D2, D4, D5, D9, D10, D11; ADR-0012, ADR-0016; escenarios
+    AUT-001..004, AUT-007, AUT-011..023, BIO-001..005, BIO-009, BIO-012, BIO-013, BIO-018..028,
+    SES-001..004, SES-011..019, FE-008.
 servers:
   - url: /
     description: Mismo origen, detrás de edge-proxy.
 tags:
   - name: login
+  - name: primer-ingreso
   - name: enrolamiento
+  - name: consentimiento
   - name: sesion
 paths:
   /bff/auth/password:
@@ -49,7 +75,11 @@ paths:
             schema: { $ref: '#/components/schemas/CredencialPassword' }
       responses:
         '200':
-          description: Contraseña válida. Presesión creada (`PENDIENTE_ROSTRO` o `PENDIENTE_TOTP`).
+          description: |
+            Contraseña válida y cuenta no bloqueada. Presesión creada según `siguiente_factor`:
+            `CAMBIO_PASSWORD` → `PENDIENTE_CAMBIO_PASSWORD` (contraseña temporal, AUT-015);
+            `CONFIGURAR_TOTP` → `PENDIENTE_CONFIG_TOTP` (TOTP sin activar); `TOTP` → `PENDIENTE_TOTP`;
+            `FACE` → `PENDIENTE_ROSTRO`.
           headers:
             Set-Cookie:
               description: '`__Host-presid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=300`. Nunca `__Host-sid`.'
@@ -60,8 +90,9 @@ paths:
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401':
           description: |
-            Respuesta uniforme para cuenta inexistente, cuenta bloqueada (contraseña o TOTP, AUT-012)
-            o contraseña incorrecta (AUT-004). Mismo código y mismo cuerpo en todos los casos.
+            Respuesta uniforme para cuenta inexistente, cuenta bloqueada (5 contraseñas fallidas →
+            15 min, AUT-013; o TOTP, AUT-012) o contraseña incorrecta (AUT-004). Mismo código y mismo
+            cuerpo en todos los casos, sin `Set-Cookie` (AUT-014).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -83,8 +114,8 @@ paths:
         '204':
           description: |
             TOTP válido. Sesión con `amr = ["pwd","otp"]` e identificador regenerado (AUT-007, SES-003).
-            El estado lo da después `GET /bff/session` (`ACTIVA`, o `PENDIENTE_ENROLAMIENTO` cuando
-            #82 lo active).
+            El estado lo da después `GET /bff/session`: `ACTIVA`, o `PENDIENTE_ENROLAMIENTO` si el
+            usuario no tiene rostro registrado o consentimiento vigente (AUT-023).
           headers:
             Set-Cookie:
               description: '`__Host-sid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/` y `__Host-presid=; Max-Age=0`.'
@@ -103,7 +134,148 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: verificacion_no_superada }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: '`Origin` o `Content-Type` inválido, o presesión en un estado distinto de `PENDIENTE_TOTP` y `PENDIENTE_ROSTRO` (AUT-019).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
+  /bff/auth/password/cambio:
+    post:
+      tags: [primer-ingreso]
+      operationId: cambiarPasswordTemporal
+      summary: Cambio de la contraseña temporal en el primer ingreso (AUT-016..018). Solo en `PENDIENTE_CAMBIO_PASSWORD`.
+      description: |
+        `auth-svc` verifica `password_actual` con Argon2id y aplica la política: `password_nueva` de
+        12 a 256 caracteres y distinta de la actual, sin reglas de composición (AUT-017). `mf-sso`
+        puede avisar antes, pero solo decide `auth-svc`. Una `password_actual` incorrecta cuenta para
+        el bloqueo de la cuenta como en `/bff/auth/password` (AUT-018). Ni el `bff` ni `auth-svc`
+        registran las contraseñas (R11).
+      security:
+        - presesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CambioPassword' }
+      responses:
+        '200':
+          description: |
+            Contraseña cambiada, sin renovar el TTL de la presesión y sin `__Host-sid`. Si el TOTP no
+            está activado, `CONFIGURAR_TOTP` y la presesión pasa a `PENDIENTE_CONFIG_TOTP`; si ya lo
+            está, `TOTP` y pasa a `PENDIENTE_TOTP` (AUT-016).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiguienteFactor' }
+              example: { siguiente_factor: CONFIGURAR_TOTP }
+        '400':
+          description: Cuerpo mal formado o `password_nueva` fuera de la política. Nada cambia (AUT-017).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: solicitud_invalida }
+        '401':
+          description: |
+            `password_actual` incorrecta, presesión inexistente o expirada, o cuenta bloqueada. Si la
+            cuenta queda o está bloqueada, la presesión se elimina y expira `__Host-presid` (AUT-018).
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=; Max-Age=0` cuando la presesión se elimina.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: credenciales_invalidas }
+        '403':
+          description: '`Origin` o `Content-Type` inválido, o presesión en otro estado (AUT-019).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
+  /bff/auth/totp/configuracion:
+    post:
+      tags: [primer-ingreso]
+      operationId: configurarTotp
+      summary: Genera el secreto TOTP provisional (AUT-020). Solo en `PENDIENTE_CONFIG_TOTP`.
+      description: |
+        `auth-svc` genera un secreto aleatorio de al menos 160 bits y lo guarda cifrado con
+        `activado_en` nulo. Una nueva llamada en la misma presesión lo sustituye. `mf-sso` dibuja el QR
+        en el navegador a partir de `otpauth_uri`, sin servicios externos (R15). Ni la URI ni el
+        secreto aparecen en logs (R11). Es el único secreto que llega al navegador, por la naturaleza
+        de TOTP; no es una credencial de sesión (R1).
+      security:
+        - presesion: []
+      responses:
+        '200':
+          description: Secreto provisional emitido.
+          headers:
+            Cache-Control:
+              description: '`no-store`.'
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguracionTotp' }
+        '401':
+          description: Presesión inexistente o expirada, o cuenta bloqueada con la presesión abierta (se elimina y expira `__Host-presid`, AUT-022).
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=; Max-Age=0` cuando la presesión se elimina.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: no_autenticado }
+        '403':
+          description: '`Origin` inválido, presesión en otro estado (AUT-019) o TOTP ya activado (AUT-016).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
+  /bff/auth/totp/configuracion/confirmacion:
+    post:
+      tags: [primer-ingreso]
+      operationId: confirmarTotp
+      summary: Confirma el primer código TOTP y crea la sesión en `PENDIENTE_ENROLAMIENTO` (AUT-021, AUT-022).
+      description: |
+        Ruta distinta de `/bff/auth/totp` para que el login nunca acepte un secreto provisional
+        (AUT-019). Con un código válido del secreto provisional, `auth-svc` activa el TOTP y devuelve
+        una aserción con `amr = ["pwd","otp"]`; el `bff` la valida (ADR-0012), regenera el
+        identificador (SES-003) y crea la sesión en `PENDIENTE_ENROLAMIENTO` con expiración absoluta
+        de 15 min. Los fallos cuentan para los límites de AUT-011 y AUT-012.
+      security:
+        - presesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodigoTotp' }
+      responses:
+        '204':
+          description: TOTP activado. Sesión en `PENDIENTE_ENROLAMIENTO`; ningún token en el cuerpo.
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=<opaco>; HttpOnly; Secure; SameSite=Strict; Path=/` y `__Host-presid=; Max-Age=0`.'
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401':
+          description: |
+            Código incorrecto, sin secreto provisional, presesión inexistente o expirada, o cuenta
+            bloqueada. `activado_en` sigue nulo. Al quinto fallo en la presesión, o si la cuenta queda
+            bloqueada, además expira `__Host-presid`.
+          headers:
+            Set-Cookie:
+              description: '`__Host-presid=; Max-Age=0` cuando la presesión se elimina.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: verificacion_no_superada }
+        '403':
+          description: '`Origin` o `Content-Type` inválido, o presesión en otro estado (AUT-019).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
   /bff/auth/face/challenge:
     post:
       tags: [login]
@@ -118,7 +290,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Reto' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            `Origin` inválido, presesión en otro estado (AUT-019), o consentimiento biométrico revocado
+            después de crear la presesión (BIO-028): no se llama a `bio-svc` ni cuenta como fallo
+            facial, y la presesión puede seguir con `/bff/auth/totp`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
         '429': { $ref: '#/components/responses/Bloqueado' }
   /bff/auth/face/verify:
     post:
@@ -151,7 +331,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorVerificacion' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: '`Origin` inválido, presesión en otro estado, o consentimiento revocado (BIO-028; sin llamar a `bio-svc`, sin aserción y sin contar fallo facial).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: prohibido }
         '409': { $ref: '#/components/responses/RetoInvalido' }
         '413': { $ref: '#/components/responses/DemasiadoGrande' }
         '429': { $ref: '#/components/responses/Bloqueado' }
@@ -180,6 +365,14 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: prohibido }
+        '503':
+          description: |
+            Queda pendiente la supresión de una plantilla anterior (consentimiento revocado) y
+            `bio-svc` no la confirma en este momento. No se emite el reto (BIO-026).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: intente_mas_tarde }
   /bff/auth/face/enroll:
     post:
       tags: [enrolamiento]
@@ -198,7 +391,15 @@ paths:
                 contentType: image/jpeg
       responses:
         '201':
-          description: Plantilla cifrada activada; la anterior, si existía, revocada en la misma transacción (BIO-015).
+          description: |
+            Plantilla cifrada activada; la anterior, si existía, revocada en la misma transacción
+            (BIO-015). Si la sesión estaba en `PENDIENTE_ENROLAMIENTO`, pasa a `ACTIVA` con el
+            identificador y el secreto CSRF regenerados (SES-018); el shell vuelve a leer
+            `GET /bff/session`. Un 409 o 422 no cambia el estado ni lleva `Set-Cookie` (SES-019).
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=<opaco nuevo>; HttpOnly; Secure; SameSite=Strict; Path=/`, solo al pasar de `PENDIENTE_ENROLAMIENTO` a `ACTIVA`.'
+              schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResultadoEnrolamiento' }
@@ -215,6 +416,78 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: enrolamiento_no_superado }
+  /bff/auth/condiciones:
+    get:
+      tags: [consentimiento]
+      operationId: leerCondiciones
+      summary: Texto y versión vigentes de las condiciones del consentimiento biométrico (D10). Solo en `PENDIENTE_ENROLAMIENTO`.
+      security:
+        - sesion: []
+      responses:
+        '200':
+          description: Condiciones vigentes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Condiciones' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /bff/auth/condiciones/aceptacion:
+    post:
+      tags: [consentimiento]
+      operationId: aceptarCondiciones
+      summary: Registra el consentimiento biométrico (BIO-024). Solo en `PENDIENTE_ENROLAMIENTO`.
+      description: |
+        `auth-svc` guarda `consentimiento_biometrico` con la versión, la IP, `otorgado_en` y el hash
+        de evidencia. Solo acepta la versión vigente. La sesión sigue en `PENDIENTE_ENROLAMIENTO`:
+        aceptar no da acceso a datos; solo registrar el rostro lo hace (ADR-0016).
+      security:
+        - sesion: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AceptacionCondiciones' }
+      responses:
+        '204': { description: Consentimiento registrado. }
+        '400':
+          description: Cuerpo mal formado o `version` distinta de la vigente. No se registra nada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: solicitud_invalida }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /bff/auth/consentimiento/revocacion:
+    post:
+      tags: [consentimiento]
+      operationId: revocarConsentimiento
+      summary: Revoca el consentimiento biométrico desde «Mi cuenta» (BIO-025, BIO-026). Solo en `ACTIVA`.
+      description: |
+        `auth-svc` revoca el consentimiento y todas las sesiones del usuario en el acto e intenta
+        suprimir la plantilla en `bio-svc`. Si la supresión no se confirma, queda pendiente y
+        `auth-svc` la reintenta sin intervención del usuario (BIO-027); la respuesta al navegador es
+        la misma. El `bff` borra todas las `sess:*` de `user_sessions:{usuario_id}` y expira la cookie.
+        El 204 confirma la revocación del consentimiento, no la supresión física. No está en la lista
+        blanca de `PENDIENTE_ENROLAMIENTO`.
+      security:
+        - sesion: []
+          csrf: []
+      responses:
+        '204':
+          description: Consentimiento revocado y todas las sesiones del usuario cerradas. Las demás pestañas y dispositivos reciben 401 en su siguiente petición.
+          headers:
+            Set-Cookie:
+              description: '`__Host-sid=; Max-Age=0; HttpOnly; Secure; SameSite=Strict; Path=/`.'
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503':
+          description: '`auth-svc` no responde. No se revoca nada y la sesión sigue.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: intente_mas_tarde }
   /bff/auth/logout:
     post:
       tags: [sesion]
@@ -270,7 +543,7 @@ components:
       type: apiKey
       in: cookie
       name: __Host-sid
-      description: Cookie opaca de sesión (inactividad 15 min, absoluta 8 h).
+      description: Cookie opaca de sesión. En `ACTIVA`, inactividad 15 min y absoluta 8 h; en `PENDIENTE_ENROLAMIENTO`, absoluta 15 min desde su creación (SES-017).
     csrf:
       type: apiKey
       in: header
@@ -330,7 +603,41 @@ components:
       additionalProperties: false
       required: [siguiente_factor]
       properties:
-        siguiente_factor: { type: string, enum: [FACE, TOTP] }
+        siguiente_factor: { type: string, enum: [FACE, TOTP, CAMBIO_PASSWORD, CONFIGURAR_TOTP] }
+    CambioPassword:
+      type: object
+      additionalProperties: false
+      required: [password_actual, password_nueva]
+      properties:
+        password_actual: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+        password_nueva:
+          type: string
+          minLength: 12
+          maxLength: 256
+          writeOnly: true
+          description: Distinta de la actual (lo comprueba `auth-svc`). Sin reglas de composición.
+    ConfiguracionTotp:
+      type: object
+      additionalProperties: false
+      required: [otpauth_uri]
+      properties:
+        otpauth_uri:
+          type: string
+          pattern: '^otpauth://totp/'
+          description: URI con el secreto provisional (≥ 160 bits). Nunca en logs ni en caché.
+    Condiciones:
+      type: object
+      additionalProperties: false
+      required: [version, texto]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 32 }
+        texto: { type: string }
+    AceptacionCondiciones:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 32 }
     CodigoTotp:
       type: object
       additionalProperties: false
@@ -399,9 +706,11 @@ components:
           type: string
           enum: [ACTIVA, PENDIENTE_ENROLAMIENTO]
           description: |
-            `PENDIENTE_ENROLAMIENTO` está reservado: pwd + otp superados, pero el usuario no tiene
-            plantilla activa. Solo da acceso a las rutas de condiciones y enrolamiento, a
-            `/bff/session` y a `/bff/auth/logout`. Lo activa #82; hasta entonces el `bff` solo emite `ACTIVA`.
+            `PENDIENTE_ENROLAMIENTO`: pwd + otp superados, pero el usuario no tiene rostro registrado
+            o consentimiento vigente (ADR-0016). Solo da acceso a la lista blanca de la descripción
+            general (condiciones, enrolamiento, `/bff/session` y `/bff/auth/logout`); el resto,
+            `/graphql/*` incluido, responde 403. Dura como máximo 15 min. El shell no monta ningún
+            MFE y lleva a `/sso` (FE-008).
         expiraInactividadEn:
           type: string
           format: date-time
