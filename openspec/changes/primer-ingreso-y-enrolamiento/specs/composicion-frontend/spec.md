@@ -12,5 +12,5 @@ Si `GET /bff/session` responde `estado = PENDIENTE_ENROLAMIENTO`, el shell NO DE
 - **GIVEN** un navegador con una sesión en `PENDIENTE_ENROLAMIENTO`
 - **WHEN** abre `/`, `/academico` o `/biblioteca`
 - **THEN** termina en `/sso` mostrando el paso de condiciones o de registro del rostro
-- **AND** durante el recorrido no se carga ningún `remoteEntry` ni bundle de `mf-academico`, `mf-biblioteca` o `mf-admin`, y no hay ninguna petición a `/graphql/*`
+- **AND** durante el recorrido no se pide ningún `manifest.json` ni script de `/mf/academico/` o `/mf/biblioteca/` ni ningún documento de `/admin` (ADR-0015), y no hay ninguna petición a `/graphql/*`
 - **AND** no se publica `session:ended` en `BroadcastChannel('auth')` y la cookie sigue siendo válida (`GET /bff/session` responde 200)
