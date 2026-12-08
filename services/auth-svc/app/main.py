@@ -1,7 +1,9 @@
 """Aplicación HTTP. `uvicorn --factory app.main:build_app`; nunca migra al arrancar (R13)."""
 
+import contextlib
 import ipaddress
 import os
+import threading
 import uuid
 from functools import partial
 
@@ -10,14 +12,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from sqlalchemy import create_engine
 
 from app import internal_token
 from app.config import load_settings
 from app.login import Repository, verify_password
 from app.logs import log
 from app.passwords import PasswordVerifier, VerifierSaturated
-from app.repository import SqlRepository
+from app.repository import build_repository
+
+HEALTH_DEADLINE_S = 2
 
 
 class PasswordRequest(BaseModel):
@@ -145,29 +148,36 @@ def create_app(
 
     # Hilo propio: las peticiones que esperan a Argon2id llenan el threadpool compartido.
     health_limiter = anyio.CapacityLimiter(1)
+    # Al vencer el plazo se abandona el hilo y el limitador libera su hueco: este candado
+    # impide que cada sonda siguiente deje otro hilo colgado.
+    ping_running = threading.Lock()
+
+    def exclusive_ping() -> None:
+        if not ping_running.acquire(blocking=False):
+            raise TimeoutError("ping anterior sin terminar")
+        try:
+            repository.ping()
+        finally:
+            ping_running.release()
 
     @app.get("/health")
     async def health():
-        try:
-            await anyio.to_thread.run_sync(repository.ping, limiter=health_limiter)
-        except Exception:
-            return JSONResponse({"status": "error"}, status_code=503)
-        return {"status": "ok"}
+        # Un ping fallido o un plazo vencido acaban en el mismo 503, sin detalles.
+        with contextlib.suppress(Exception), anyio.move_on_after(HEALTH_DEADLINE_S):
+            await anyio.to_thread.run_sync(
+                exclusive_ping, limiter=health_limiter, abandon_on_cancel=True
+            )
+            return {"status": "ok"}
+        return JSONResponse({"status": "error"}, status_code=503)
 
     return app
 
 
 def build_app() -> FastAPI:
     settings = load_settings(os.environ)
-    engine = create_engine(
-        settings.database_url,
-        pool_pre_ping=True,
-        hide_parameters=True,
-        connect_args={"connect_timeout": 3},
-    )
     keys = internal_token.JwksCache(partial(internal_token.fetch_jwks, settings.bff_jwks_url))
     return create_app(
-        repository=SqlRepository(engine),
+        repository=build_repository(settings.database_url),
         key_resolver=keys.get,
         verifier=PasswordVerifier(concurrency=settings.argon2_concurrency),
     )

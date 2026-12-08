@@ -1,15 +1,37 @@
 import uuid
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, create_engine, select, text
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session as OrmSession
+from sqlalchemy.pool import NullPool
 
 from app.login import Account
 from app.models import Audit, AuthAttempt, LockState, PasswordCredential, Session, User
 
+PING_TIMEOUT_S = 2
+
+
+def build_repository(url: URL) -> "SqlRepository":
+    engine = create_engine(
+        url, pool_pre_ping=True, hide_parameters=True, connect_args={"connect_timeout": 3}
+    )
+    # Conexión propia para la salud: plazos cortos y sin esperar al grupo de las peticiones.
+    ping_engine = create_engine(
+        url,
+        poolclass=NullPool,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": PING_TIMEOUT_S,
+            "options": f"-c statement_timeout={PING_TIMEOUT_S * 1000}",
+        },
+    )
+    return SqlRepository(engine, ping_engine=ping_engine)
+
 
 class SqlRepository:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, *, ping_engine: Engine | None = None) -> None:
         self._engine = engine
+        self._ping_engine = ping_engine or engine
 
     def find_account(self, email: str) -> Account | None:
         query = (
@@ -64,7 +86,7 @@ class SqlRepository:
         )
 
     def ping(self) -> None:
-        with self._engine.connect() as connection:
+        with self._ping_engine.connect() as connection:
             connection.execute(text("SELECT 1"))
 
     def _insert(self, row) -> None:
