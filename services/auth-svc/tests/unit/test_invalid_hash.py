@@ -16,8 +16,8 @@ class SpyHasher:
 
 @pytest.mark.parametrize(
     "stored",
-    ["no-es-un-hash", "", "$1$abc$def", "$argon2id$basura"],
-    ids=["texto", "vacio", "otro_algoritmo", "argon2_corrupto"],
+    ["no-es-un-hash", "", "$1$abc$def", "$argon2id$basura", "$argon2id$ñ", "contraseña"],
+    ids=["texto", "vacio", "otro_algoritmo", "argon2_corrupto", "argon2_no_ascii", "no_ascii"],
 )
 def test_aut_005_un_hash_inservible_verifica_contra_el_ficticio(verifier, stored):
     """[AUT-005] Sin esto respondería al instante y se distinguiría."""

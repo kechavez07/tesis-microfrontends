@@ -4,7 +4,7 @@ import secrets
 import threading
 
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from argon2.exceptions import VerificationError, VerifyMismatchError
 
 
 class VerifierSaturated(Exception):
@@ -42,7 +42,8 @@ class PasswordVerifier:
             return self._hasher.verify(password_hash, password)
         except VerifyMismatchError:
             return False
-        except (VerificationError, InvalidHashError):
+        # ValueError incluye InvalidHashError y el UnicodeEncodeError de un hash no ASCII.
+        except (VerificationError, ValueError):
             # Hash inservible: falla al instante; se paga el coste con el ficticio (AUT-005).
             self._spend_cost(password)
             return False
