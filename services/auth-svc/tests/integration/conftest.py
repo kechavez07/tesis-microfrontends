@@ -2,19 +2,12 @@ import os
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
+
+from app.config import load_database_settings
 
 
 @pytest.fixture(scope="session")
 def engine():
-    url = URL.create(
-        "postgresql+psycopg",
-        username=os.environ["DB_USER"],
-        password=os.environ["DB_PASSWORD"],
-        host=os.environ["DB_HOST"],
-        port=int(os.environ["DB_PORT"]),
-        database=os.environ["DB_NAME"],
-    )
-    engine = create_engine(url)
+    engine = create_engine(load_database_settings(os.environ).database_url)
     yield engine
     engine.dispose()

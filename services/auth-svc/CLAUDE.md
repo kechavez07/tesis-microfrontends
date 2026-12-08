@@ -22,12 +22,12 @@ Usuarios, Argon2id, TOTP, roles y permisos, `estado_bloqueo`, `intento_autentica
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
-Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DB_HOST=… -e DB_PORT=… -e DB_NAME=… -e DB_USER=… -e DB_PASSWORD=… t make ci`.
 
 Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt` y luego `pytest tests/unit -x`.
 
 ## Configuración de base de datos
-Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
+Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña **solo** de `DB_PASSWORD_FILE`; `DATABASE_URL` se ignora. Mientras el CI entregue `DB_PASSWORD`, `make` la pasa a un fichero temporal. Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
 
 ## Tests obligatorios
 Enumeración (mismo mensaje y tiempo comparable) · bloqueo 5 → 30 s · deshabilitación a los 50 · TOTP reutilizado rechazado · cambio de contraseña sin la actual rechazado · casos de `contracts/token-interno/contrato.md`.
