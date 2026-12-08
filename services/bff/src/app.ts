@@ -1,7 +1,8 @@
 import 'reflect-metadata';
-import { type DynamicModule, Module } from '@nestjs/common';
+import { type DynamicModule, Module, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
+import express from 'express';
 import { GenericExceptionFilter } from './errors';
 import { HealthController, REDIS, type RedisPing } from './health.controller';
 import { requestLogger, type WriteLog } from './logging';
@@ -20,10 +21,14 @@ export interface AppDependencies {
 
 @Module({})
 class AppModule {
-  static register(deps: AppDependencies, sessions: SessionService): DynamicModule {
+  static register(
+    deps: AppDependencies,
+    sessions: SessionService,
+    extraControllers: Type[],
+  ): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SessionController],
+      controllers: [HealthController, SessionController, ...extraControllers],
       providers: [
         { provide: REDIS, useValue: deps.redis },
         { provide: SessionService, useValue: sessions },
@@ -32,12 +37,22 @@ class AppModule {
   }
 }
 
-export async function createApp(deps: AppDependencies): Promise<NestExpressApplication> {
+/** `extraControllers` lets tests mount probe handlers behind the same pipeline. */
+export async function createApp(
+  deps: AppDependencies,
+  extraControllers: Type[] = [],
+): Promise<NestExpressApplication> {
   const sessions = new SessionService(deps.sessions, deps.now);
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(deps, sessions), {
-    logger: false,
-    bodyParser: false,
-  });
+  // Route exactly as the CSRF middleware compares paths. Express reads these once, when it
+  // builds its router, and the ExpressAdapter constructor already does: set them first.
+  const server = express();
+  server.enable('case sensitive routing');
+  server.enable('strict routing');
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.register(deps, sessions, extraControllers),
+    new ExpressAdapter(server),
+    { logger: false, bodyParser: false },
+  );
   app.disable('x-powered-by');
   // The logger goes first so that requests rejected by the body parser are logged too.
   app.use(requestLogger(deps.writeLog));
