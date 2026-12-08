@@ -37,18 +37,23 @@ const sameSecret = (given: string, expected: string): boolean =>
  * by default. Order: Origin and Content-Type (no store access), then session and token.
  */
 export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
-  const reject = (req: Request, res: Response, event: string): void => {
-    // Audit entry (SES-005): event and route only, never header values (R11).
+  // Event and route only: never header values or exception messages (R11).
+  const record = (req: Request, res: Response, level: 'warn' | 'error', event: string): void => {
     writeLog(
       JSON.stringify({
         time: new Date().toISOString(),
-        level: 'warn',
+        level,
         event,
         correlation_id: res.locals.correlationId,
         method: req.method,
         path: req.path,
       }),
     );
+  };
+
+  // Audit entry of a rejected request (SES-005).
+  const reject = (req: Request, res: Response, event: string): void => {
+    record(req, res, 'warn', event);
     res.status(403).json({ error: 'prohibido' });
   };
 
@@ -86,6 +91,7 @@ export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
       next();
     } catch {
       // Express middleware bypasses the Nest exception filter (R14).
+      record(req, res, 'error', 'session_check_failed');
       res.status(500).json({ error: 'error_interno' });
     }
   };

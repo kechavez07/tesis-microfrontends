@@ -10,8 +10,9 @@ interface Entry<T> {
 }
 
 /**
- * Test double with the same expiry and atomicity semantics as the port. The Redis
- * adapter is verified separately against a real Redis (tests/integration).
+ * In-memory test double: expires entries by the injected clock and consumes a presession
+ * once. It does not index sessions by user (`user_sessions:*`); that index and real
+ * atomicity are verified only against Redis (tests/integration).
  */
 export class InMemorySessionRepository implements SessionRepository {
   readonly presessions = new Map<string, Entry<PresessionRecord>>();

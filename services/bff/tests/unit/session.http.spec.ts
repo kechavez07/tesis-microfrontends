@@ -211,6 +211,35 @@ describe('session over HTTP', () => {
       expect(lines.join('\n')).not.toContain('ECONNREFUSED');
     });
 
+    it('R11 R14 a session store failure is logged as a generic error event', async () => {
+      const { sid, csrf, cookie } = await signIn();
+      repository.find = () => Promise.reject(new Error('ECONNREFUSED session-store:6379'));
+
+      await post('/graphql/admin', {
+        Cookie: cookie,
+        'X-CSRF-Token': csrf,
+        'X-Request-Id': 'req-store',
+      });
+
+      const errors = lines
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((entry) => entry.level === 'error');
+      // The exact set of fields: nothing from the exception or the request headers.
+      expect(errors).toEqual([
+        {
+          time: expect.any(String),
+          level: 'error',
+          event: 'session_check_failed',
+          correlation_id: 'req-store',
+          method: 'POST',
+          path: '/graphql/admin',
+        },
+      ]);
+      for (const secret of ['ECONNREFUSED', 'session-store', sid, csrf]) {
+        expect(lines.join('\n')).not.toContain(secret);
+      }
+    });
+
     it.each(['/GraphQL/admin', '/BFF/auth/logout', '/bff/auth/logout/', '/anything'])(
       '[SES-004] the check cannot be skipped through the path %s',
       async (path) => {
