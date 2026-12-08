@@ -12,6 +12,7 @@ ISSUER = "https://bff.internal"
 AUDIENCE = "auth-svc"
 MAX_LIFETIME_S = 300
 LEEWAY_S = 30
+FETCH_TIMEOUT_S = 3
 
 KeyResolver = Callable[[str], object | None]
 
@@ -66,7 +67,7 @@ def parse_jwks(document: dict) -> dict:
 
 def fetch_jwks(url: str) -> dict:
     # El esquema http/https se valida al cargar la configuración.
-    with urllib.request.urlopen(url, timeout=3) as response:  # noqa: S310
+    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_S) as response:  # noqa: S310
         return parse_jwks(json.load(response))
 
 
@@ -85,17 +86,38 @@ class JwksCache:
         self._clock = clock
         self._keys: dict = {}
         self._last_download: float | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # protege la caché; nunca se descarga dentro
+        self._in_flight: threading.Event | None = None
 
     def get(self, kid: str) -> object | None:
         with self._lock:
-            if kid not in self._keys and self._may_download():
-                self._last_download = self._clock()
-                try:
-                    self._keys = self._fetch()
-                except Exception:  # fallo cerrado: se conserva la caché y el kid sigue sin existir
+            if kid in self._keys:
+                return self._keys[kid]
+            in_flight = self._in_flight
+            if in_flight is None:
+                if not self._may_download():
                     return None
+                self._last_download = self._clock()
+                done = self._in_flight = threading.Event()
+        if in_flight is None:
+            self._download(done)
+        else:  # solo espera quien no tiene su clave
+            in_flight.wait(FETCH_TIMEOUT_S)
+        with self._lock:
             return self._keys.get(kid)
+
+    def _download(self, done: threading.Event) -> None:
+        keys = None
+        try:
+            keys = self._fetch()
+        except Exception:  # noqa: S110 - fallo cerrado: se conserva la caché
+            pass
+        finally:
+            with self._lock:
+                if keys is not None:
+                    self._keys = keys
+                self._in_flight = None
+            done.set()
 
     def _may_download(self) -> bool:
         return (
