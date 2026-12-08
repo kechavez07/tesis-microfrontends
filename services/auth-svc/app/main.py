@@ -5,6 +5,7 @@ import os
 import uuid
 from functools import partial
 
+import anyio.to_thread
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -142,10 +143,13 @@ def create_app(
             "siguiente_factor": pending.next_factor,
         }
 
+    # Hilo propio: las peticiones que esperan a Argon2id llenan el threadpool compartido.
+    health_limiter = anyio.CapacityLimiter(1)
+
     @app.get("/health")
-    def health():
+    async def health():
         try:
-            repository.ping()
+            await anyio.to_thread.run_sync(repository.ping, limiter=health_limiter)
         except Exception:
             return JSONResponse({"status": "ok"}, status_code=503)  # scaffold §3.2
         return {"status": "ok"}
