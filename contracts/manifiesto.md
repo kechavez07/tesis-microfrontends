@@ -34,7 +34,7 @@ Ruta: `/mf/<nombre>/manifest.json`. `Content-Type: application/json`, `Cache-Con
 |---|---|
 | `nombre` | Igual al `nombre` del registro. |
 | `elemento` | Igual al `Elemento` del registro; nombre de custom element válido con prefijo `mf-`. |
-| `entry` | Ruta absoluta del mismo origen que empieza por `/mf/<nombre>/`, termina en `.js`, lleva hash de contenido en el nombre y no contiene `..`, `//`, `?`, `#` ni esquema. |
+| `entry` | Lista blanca, no lista negra: cumple `^/mf/<nombre>/[A-Za-z0-9_-]+\.[0-9a-f]{8,}\.js$` (con `<nombre>` literal del registro) **y** `new URL(entry, location.origin)` tiene `origin === location.origin` y `pathname === entry`. Así se rechazan, entre otros, `..`, `%2e%2e`, `\`, `//`, `?`, `#`, subdirectorios, otro `<nombre>` y cualquier esquema. |
 | `integrity` | `sha384-` seguido del SHA-384 en base64 del archivo `entry` tal como se sirve (`^sha384-[A-Za-z0-9+/]{64}$`). |
 
 Campos desconocidos se ignoran. Lo genera la imagen del módulo después de compilar, a partir del archivo resultante; no se escribe a mano.
@@ -52,8 +52,8 @@ Campos desconocidos se ignoran. Lo genera la imagen del módulo después de comp
 1. Resuelve el prefijo de la URL en el registro. Sin sesión `ACTIVA` no carga nada ([FE-008], [FE-021]).
 2. Si el rol no lo permite: «Sin acceso», sin peticiones a `/mf/<nombre>/` ([FE-002]).
 3. Pide `/mf/<nombre>/manifest.json` (`cache: 'no-cache'`) una vez por documento. Si la respuesta no es 200 o el manifiesto no cumple la tabla anterior: «Módulo no disponible», sin insertar script (fallo cerrado, [FE-011]).
-4. Si `customElements.get(elemento)` no existe, inserta una vez por documento `<script type="module" src="<entry>" integrity="<integrity>">` en `document.head`. Si el script falla (red o integridad): «Módulo no disponible», sin crear el elemento ni reintentar en bucle ([FE-010]).
-5. Espera a `customElements.whenDefined(elemento)` y monta un elemento nuevo ([FE-017], `contracts/shell-api.md`).
+4. Si el shell todavía no ha insertado el script de ese módulo en este documento y `customElements.get(elemento)` **ya existe**, otro código definió el elemento: «Módulo no disponible», sin insertar el script ni crear el elemento (fallo cerrado, obligatorio, [FE-011]). Si no existe, inserta una vez por documento `<script type="module" src="<entry>" integrity="<integrity>">` en `document.head`. Si el script falla (red o integridad): «Módulo no disponible», sin crear el elemento ni reintentar en bucle ([FE-010]).
+5. Espera a `customElements.whenDefined(elemento)` con un plazo de **10 s**. Si vence: «Módulo no disponible», sin crear el elemento ([FE-010]). Si se cumple, monta un elemento nuevo ([FE-017], `contracts/shell-api.md`).
 
 ## Límite de la integridad
 

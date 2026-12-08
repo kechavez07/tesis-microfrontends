@@ -32,7 +32,7 @@ type SessionEvent =
 
 ## `window.__shell` (ADR-0015, FE-015)
 
-- El shell define `window.__shell` antes de insertar el script de cualquier módulo, con `Object.defineProperty` (`writable: false`, `configurable: false`) y el objeto congelado (`Object.freeze`). Un módulo no puede sustituirlo ni cambiar sus funciones.
+- El shell define `window.__shell` antes de insertar el script de cualquier módulo, con `Object.defineProperty` (`writable: false`, `configurable: false`) y el objeto congelado (`Object.freeze`). Esto impide sustituirlo por accidente; no aísla módulos maliciosos: los módulos son código de confianza que corre en el mismo realm que el shell (ADR-0015, «Riesgos residuales»).
 - Un módulo lee `window.__shell` al conectarse. Si no existe, no muestra datos ni hace peticiones (fallo cerrado).
 - Al arrancar, el shell llama a `GET /bff/session`: 200 `ACTIVA` → monta; 200 `PENDIENTE_ENROLAMIENTO` o 401 → `/sso`; cualquier otro error o fallo de red → mensaje genérico con «Reintentar», sin montar módulos ni pedir manifiestos y sin redirigir (FE-021).
 

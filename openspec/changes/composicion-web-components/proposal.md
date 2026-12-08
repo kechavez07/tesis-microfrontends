@@ -35,12 +35,12 @@
 | ID | Capacidad | Nivel | Resumen |
 |---|---|---|---|
 | FE-009 | composicion-frontend | aceptacion | El shell carga el módulo desde su manifiesto con `integrity` |
-| FE-010 | composicion-frontend | servicio | Si el script de entrada falla, no se monta el elemento |
-| FE-011 | composicion-frontend | servicio | Un manifiesto inválido no inserta ningún script |
+| FE-010 | composicion-frontend | servicio | Si el script de entrada falla o no define el elemento en 10 s, no se monta |
+| FE-011 | composicion-frontend | servicio | Un manifiesto inválido o un elemento ya definido no inserta ningún script |
 | FE-012 | composicion-frontend | aceptacion | Una ruta inexistente bajo `/mf/<nombre>/` responde 404, nunca el `index.html` |
 | FE-013 | composicion-frontend | aceptacion | Una ruta profunda carga el shell y monta el módulo sin cambiar la URL |
 | FE-014 | composicion-frontend | aceptacion | Shell y módulos comparten un solo historial |
-| FE-015 | composicion-frontend | servicio | `window.__shell` existe antes de cargar módulos y no se puede sustituir |
+| FE-015 | composicion-frontend | servicio | `window.__shell` existe antes de cargar módulos y no se sustituye por accidente |
 | FE-016 | composicion-frontend | aceptacion | Sin sesión, un módulo montado no muestra datos del usuario |
 | FE-017 | composicion-frontend | servicio | Cada montaje crea un elemento nuevo y el script se inserta una vez |
 | FE-018 | composicion-frontend | aceptacion | Ir a `/admin` y volver conserva la sesión |

@@ -35,25 +35,27 @@ El shell DEBE cargar cada módulo montado desde `/mf/<nombre>/manifest.json` con
 - **AND** la respuesta del `entry` lleva `Cache-Control` con `immutable`
 - **AND** hay exactamente un elemento `mf-academico` en el documento
 
-#### Scenario: [FE-010] Si el script de entrada falla, no se monta el elemento
+#### Scenario: [FE-010] Si el script de entrada falla o no define el elemento, no se monta
 - **Nivel**: servicio
 - **GIVEN** el cargador del shell con un manifiesto válido de `academico`
-- **WHEN** el `<script>` insertado emite `error` (fallo de red o de integridad)
-- **THEN** el shell muestra "Módulo no disponible"
+- **WHEN** el `<script>` insertado emite `error` (fallo de red o de integridad), o carga pero `customElements.whenDefined('mf-academico')` no se cumple en 10 s (reloj simulado)
+- **THEN** en cada caso el shell muestra "Módulo no disponible"
 - **AND** no crea ningún elemento `mf-academico`
 - **AND** no inserta un segundo `<script>` para ese módulo en el mismo montaje
+- **AND** en el caso del plazo, antes de los 10 s no muestra "Módulo no disponible"
 
-#### Scenario: [FE-011] Un manifiesto inválido no inserta ningún script
+#### Scenario: [FE-011] Un manifiesto inválido o un elemento ya definido no inserta ningún script
 - **Nivel**: servicio
 - **GIVEN** el cargador del shell
-- **WHEN** `/mf/academico/manifest.json` responde 404, o un JSON cuyo `entry` no empieza por `/mf/academico/` (por ejemplo `https://otro.example/x.js` o `/mf/biblioteca/x.js`), o cuyo `integrity` no es `sha384-` con 64 caracteres en base64, o cuyo `elemento` no es `mf-academico`
+- **WHEN** `/mf/academico/manifest.json` responde 404, o un JSON cuyo `entry` no cumple la lista blanca de `contracts/manifiesto.md` (por ejemplo `https://otro.example/x.js`, `//otro.example/mf/academico/a.3f2a1c9b.js`, `/mf/biblioteca/a.3f2a1c9b.js`, `/mf/academico/../biblioteca/a.3f2a1c9b.js`, `/mf/academico/%2e%2e/biblioteca/a.3f2a1c9b.js`, `/mf/academico\..\biblioteca\a.3f2a1c9b.js`, `/mf/academico/a.js` sin hash o `/mf/academico/a.3f2a1c9b.js?x=1`), o cuyo `integrity` no es `sha384-` con 64 caracteres en base64, o cuyo `elemento` no es `mf-academico`; o el manifiesto es válido pero `customElements.get('mf-academico')` ya existe antes de que el shell inserte el script de `academico` (lo definió otro código)
 - **THEN** en cada caso el shell muestra "Módulo no disponible"
 - **AND** no inserta ningún `<script>` ni crea ningún elemento `mf-academico`
+- **AND** con el manifiesto válido `entry` `/mf/academico/mf-academico.3f2a1c9b.js` y el elemento sin definir, sí inserta el `<script>` (control positivo)
 
 #### Scenario: [FE-012] Una ruta inexistente bajo /mf/ responde 404
 - **Nivel**: aceptacion
-- **WHEN** se piden `/mf/academico/no-existe.js` y `/mf/biblioteca/no-existe/manifest.json`
-- **THEN** ambas respuestas son 404
+- **WHEN** se piden `/mf/academico/no-existe.js`, `/mf/biblioteca/no-existe/manifest.json`, `/mf/otro/manifest.json` y `/mf/otro/x.3f2a1c9b.js`
+- **THEN** todas las respuestas son 404
 - **AND** ninguna lleva `Content-Type: text/html` ni el contenido del `index.html` del shell o del módulo
 
 ### Requisito: Rutas y un solo historial
@@ -76,9 +78,9 @@ El shell DEBE cargar cada módulo montado desde `/mf/<nombre>/manifest.json` con
 - **AND** tras el segundo "Atrás" la URL es `/academico`
 
 ### Requisito: Contrato del shell en el navegador
-El shell DEBE exponer `window.__shell` antes de cargar módulos, sin que estos puedan sustituirlo, y DEBE montar cada módulo en un elemento nuevo que muestra datos solo con sesión.
+El shell DEBE exponer `window.__shell` antes de cargar módulos, protegido contra la sustitución accidental (no aísla módulos maliciosos, ADR-0015), y DEBE montar cada módulo en un elemento nuevo que muestra datos solo con sesión.
 
-#### Scenario: [FE-015] window.__shell existe antes de cargar módulos y no se puede sustituir
+#### Scenario: [FE-015] window.__shell existe antes de cargar módulos y no se sustituye por accidente
 - **Nivel**: servicio
 - **GIVEN** el shell arrancado con una sesión `ACTIVA`
 - **WHEN** el cargador inserta el primer `<script>` de un módulo
@@ -125,6 +127,7 @@ Cada módulo DEBE renderizar en su `shadowRoot`, incluidos sus diálogos, y la c
 - **WHEN** recorre `/`, `/academico`, una subruta de `/academico`, `/biblioteca` y una subruta de `/biblioteca`
 - **THEN** no se dispara ningún evento `securitypolicyviolation`
 - **AND** la cabecera `Content-Security-Policy` del documento tiene `script-src` sin `'unsafe-inline'` ni `'unsafe-eval'`
+- **AND** tiene `style-src` exactamente `'self' 'unsafe-inline'` e `img-src` exactamente `'self' blob: data:` (ningún origen ajeno ni comodín)
 
 ### Requisito: Excepciones por ruta conservando la sesión
 `/sso` y `/admin` DEBEN ser documentos propios a los que se llega por navegación de documento, y la sesión NO DEBE cambiar al ir y volver.
