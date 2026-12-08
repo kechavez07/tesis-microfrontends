@@ -96,8 +96,8 @@ def test_r14_la_espera_maxima_por_defecto_es_de_2_s():
     assert PasswordVerifier().max_wait_s == 2
 
 
-@pytest.mark.parametrize(("cpus", "expected"), [(6, 6), (None, 2)])
-def test_r14_la_concurrencia_por_defecto_son_los_nucleos(monkeypatch, cpus, expected):
+@pytest.mark.parametrize(("cpus", "expected"), [(1, 1), (3, 3), (4, 4), (64, 4), (None, 2)])
+def test_r14_la_concurrencia_por_defecto_son_los_nucleos_hasta_4(monkeypatch, cpus, expected):
     from app.passwords import default_concurrency
 
     monkeypatch.setattr("os.cpu_count", lambda: cpus)

@@ -11,8 +11,12 @@ class VerifierSaturated(Exception):
     """No hubo hueco para verificar a tiempo."""
 
 
+MAX_CONCURRENCY = 16  # a ~64 MiB por verificación, 1 GiB
+
+
 def default_concurrency() -> int:
-    return os.cpu_count() or 2
+    # Tope bajo: en un contenedor `os.cpu_count()` puede contar los núcleos del anfitrión.
+    return min(os.cpu_count() or 2, 4)
 
 
 class PasswordVerifier:

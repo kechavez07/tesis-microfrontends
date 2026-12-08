@@ -17,7 +17,7 @@ Usuarios, Argon2id, TOTP, roles y permisos, `estado_bloqueo`, `intento_autentica
 - `FastAPI(docs_url=None, redoc_url=None, openapi_url=None)` en producción; `DEBUG` desactivado.
 - Secretos desde `/run/secrets/*`; arranque falla si falta uno.
 - `auditoria` es solo inserción.
-- Como máximo `ARGON2_CONCURRENCIA` verificaciones Argon2id a la vez (opcional; por defecto `os.cpu_count()` o 2); sin hueco en 2 s, 503 `servicio_no_disponible`.
+- Como máximo `ARGON2_CONCURRENCIA` verificaciones Argon2id a la vez (opcional, entre 1 y 16, fuera de rango no arranca; por defecto `min(os.cpu_count() or 2, 4)`); sin hueco en 2 s, 503 `servicio_no_disponible`.
 
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):

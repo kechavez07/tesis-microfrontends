@@ -78,7 +78,7 @@ def test_r12_la_clave_de_la_asercion_debe_ser_ec_p256(env, tmp_path):
     assert "no-es-un-pem" not in str(error.value)
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, 6), ("3", 3)])
+@pytest.mark.parametrize(("value", "expected"), [(None, 4), ("1", 1), ("3", 3), ("16", 16)])
 def test_r12_concurrencia_de_argon2_configurable(env, monkeypatch, value, expected):
     from app.config import load_settings
 
@@ -89,7 +89,7 @@ def test_r12_concurrencia_de_argon2_configurable(env, monkeypatch, value, expect
     assert load_settings(env).argon2_concurrency == expected
 
 
-@pytest.mark.parametrize("value", ["", "0", "-1", "2.5", "muchas", "²"])
+@pytest.mark.parametrize("value", ["", "0", "-1", "17", "1000", "2.5", "muchas", "²"])
 def test_r12_concurrencia_de_argon2_invalida_impide_arrancar(env, value):
     from app.config import ConfigError, load_settings
 
@@ -109,6 +109,23 @@ def test_r12_el_arranque_aplica_la_concurrencia_de_argon2(env, monkeypatch):
     main.build_app()
 
     assert captured["verifier"].concurrency == 3
+
+
+def test_r12_el_log_de_arranque_nombra_la_concurrencia_fuera_de_rango(env):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.main import build_app; build_app()"],
+        cwd=Path(__file__).parents[2],
+        env={**env, "ARGON2_CONCURRENCIA": "17", "PYTHONPATH": ":".join(sys.path)},
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "ARGON2_CONCURRENCIA debe ser un entero entre 1 y 16" in result.stderr
 
 
 def test_r12_el_arranque_falla_sin_secretos():

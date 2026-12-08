@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from sqlalchemy.engine import URL
 
-from app.passwords import default_concurrency
+from app.passwords import MAX_CONCURRENCY, default_concurrency
 
 
 class ConfigError(Exception):
@@ -45,7 +45,7 @@ class Settings(DatabaseSettings):
 
 
 def _concurrency(env: Mapping[str, str], name: str) -> int:
-    """Opcional; si está definida debe ser un entero positivo."""
+    """Opcional; si está definida debe ser un entero entre 1 y `MAX_CONCURRENCY`."""
     raw = env.get(name)
     if raw is None:
         return default_concurrency()
@@ -53,8 +53,8 @@ def _concurrency(env: Mapping[str, str], name: str) -> int:
         value = int(raw)
     except ValueError:
         value = 0
-    if value < 1:
-        raise ConfigError(f"{name} debe ser un entero mayor que 0")
+    if not 1 <= value <= MAX_CONCURRENCY:
+        raise ConfigError(f"{name} debe ser un entero entre 1 y {MAX_CONCURRENCY}")
     return value
 
 
