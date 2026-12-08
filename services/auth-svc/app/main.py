@@ -15,7 +15,7 @@ from app import internal_token
 from app.config import load_settings
 from app.login import Repository, verify_password
 from app.logs import log
-from app.passwords import PasswordVerifier
+from app.passwords import PasswordVerifier, VerifierSaturated
 from app.repository import SqlRepository
 
 
@@ -88,6 +88,12 @@ def create_app(
     async def invalid_request(request: Request, _: RequestValidationError):
         return _error(400, "solicitud_invalida")
 
+    @app.exception_handler(VerifierSaturated)
+    async def saturated(request: Request, _: VerifierSaturated):
+        # Sin `intento_autenticacion`: `resultado_intento` no tiene un valor para este rechazo.
+        log("password_saturated", correlation_id=request.state.correlation_id)
+        return _error(503, "servicio_no_disponible")
+
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, error: HTTPException):
         return _error(error.status_code, str(error.detail))
@@ -156,4 +162,8 @@ def build_app() -> FastAPI:
         connect_args={"connect_timeout": 3},
     )
     keys = internal_token.JwksCache(partial(internal_token.fetch_jwks, settings.bff_jwks_url))
-    return create_app(repository=SqlRepository(engine), key_resolver=keys.get)
+    return create_app(
+        repository=SqlRepository(engine),
+        key_resolver=keys.get,
+        verifier=PasswordVerifier(concurrency=settings.argon2_concurrency),
+    )

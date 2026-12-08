@@ -8,6 +8,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from sqlalchemy.engine import URL
 
+from app.passwords import default_concurrency
+
 
 class ConfigError(Exception):
     pass
@@ -39,6 +41,21 @@ class Settings(DatabaseSettings):
     totp_key: str = field(repr=False)
     smtp_password: str = field(repr=False)
     assertion_signing_key: ec.EllipticCurvePrivateKey = field(repr=False)
+    argon2_concurrency: int
+
+
+def _concurrency(env: Mapping[str, str], name: str) -> int:
+    """Opcional; si está definida debe ser un entero positivo."""
+    raw = env.get(name)
+    if raw is None:
+        return default_concurrency()
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ConfigError(f"{name} debe ser un entero mayor que 0")
+    return value
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -95,4 +112,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         totp_key=_secret(env, "TOTP_KEY_FILE"),
         smtp_password=_secret(env, "SMTP_PASSWORD_FILE"),
         assertion_signing_key=_signing_key(env, "AUTH_ASSERTION_SIGNING_KEY_FILE"),
+        argon2_concurrency=_concurrency(env, "ARGON2_CONCURRENCIA"),
     )

@@ -78,6 +78,39 @@ def test_r12_la_clave_de_la_asercion_debe_ser_ec_p256(env, tmp_path):
     assert "no-es-un-pem" not in str(error.value)
 
 
+@pytest.mark.parametrize(("value", "expected"), [(None, 6), ("3", 3)])
+def test_r12_concurrencia_de_argon2_configurable(env, monkeypatch, value, expected):
+    from app.config import load_settings
+
+    monkeypatch.setattr("os.cpu_count", lambda: 6)
+    if value is not None:
+        env["ARGON2_CONCURRENCIA"] = value
+
+    assert load_settings(env).argon2_concurrency == expected
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "2.5", "muchas", "²"])
+def test_r12_concurrencia_de_argon2_invalida_impide_arrancar(env, value):
+    from app.config import ConfigError, load_settings
+
+    env["ARGON2_CONCURRENCIA"] = value
+
+    with pytest.raises(ConfigError, match="ARGON2_CONCURRENCIA"):
+        load_settings(env)
+
+
+def test_r12_el_arranque_aplica_la_concurrencia_de_argon2(env, monkeypatch):
+    from app import main
+
+    captured = {}
+    monkeypatch.setattr(main.os, "environ", {**env, "ARGON2_CONCURRENCIA": "3"})
+    monkeypatch.setattr(main, "create_app", lambda **kwargs: captured.update(kwargs))
+
+    main.build_app()
+
+    assert captured["verifier"].concurrency == 3
+
+
 def test_r12_el_arranque_falla_sin_secretos():
     import subprocess
     import sys
