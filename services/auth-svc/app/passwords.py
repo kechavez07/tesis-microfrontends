@@ -1,9 +1,10 @@
+import contextlib
 import os
 import secrets
 import threading
 
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 
 class VerifierSaturated(Exception):
@@ -35,7 +36,15 @@ class PasswordVerifier:
             raise VerifierSaturated
         try:
             return self._hasher.verify(password_hash, password)
+        except VerifyMismatchError:
+            return False
         except (VerificationError, InvalidHashError):
+            # Hash inservible: falla al instante; se paga el coste con el ficticio (AUT-005).
+            self._spend_cost(password)
             return False
         finally:
             self._slots.release()
+
+    def _spend_cost(self, password: str) -> None:
+        with contextlib.suppress(VerificationError):
+            self._hasher.verify(self.dummy_hash, password)
