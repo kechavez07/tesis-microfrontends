@@ -1,0 +1,73 @@
+import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+export interface Config {
+  jwtSigningKey: KeyObject;
+  authAssertionPublicKey: KeyObject;
+  redis: { host: string; port: number; password: string };
+}
+
+/** Its message names the offending variable and never includes a value (R11). */
+export class ConfigError extends Error {}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name]?.trim();
+  if (!value) {
+    throw new ConfigError(`${name} is required`);
+  }
+  return value;
+}
+
+function secret(env: NodeJS.ProcessEnv, name: string): string {
+  const path = required(env, name);
+  let content: string;
+  try {
+    content = readFileSync(path, 'utf8').trim();
+  } catch {
+    throw new ConfigError(`${name} points to a file that cannot be read`);
+  }
+  if (!content) {
+    throw new ConfigError(`${name} points to an empty file`);
+  }
+  return content;
+}
+
+function p256Key(env: NodeJS.ProcessEnv, name: string, type: 'private' | 'public'): KeyObject {
+  const pem = secret(env, name);
+  const invalid = new ConfigError(`${name} must be a P-256 ${type} key in PEM format`);
+  // createPublicKey would silently derive a public key from a private one.
+  if (type === 'public' && pem.includes('PRIVATE KEY')) {
+    throw invalid;
+  }
+  let key: KeyObject;
+  try {
+    key = type === 'private' ? createPrivateKey(pem) : createPublicKey(pem);
+  } catch {
+    throw invalid;
+  }
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
+    throw invalid;
+  }
+  return key;
+}
+
+function port(env: NodeJS.ProcessEnv, name: string): number {
+  const value = required(env, name);
+  const parsed = Number(value);
+  if (!/^\d+$/.test(value) || parsed < 1 || parsed > 65535) {
+    throw new ConfigError(`${name} must be a port number`);
+  }
+  return parsed;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  return {
+    jwtSigningKey: p256Key(env, 'JWT_SIGNING_KEY_FILE', 'private'),
+    authAssertionPublicKey: p256Key(env, 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'public'),
+    redis: {
+      host: required(env, 'REDIS_HOST'),
+      port: port(env, 'REDIS_PORT'),
+      password: secret(env, 'REDIS_PASSWORD_FILE'),
+    },
+  };
+}
