@@ -51,5 +51,6 @@ class PasswordVerifier:
             self._slots.release()
 
     def _spend_cost(self, password: str) -> None:
+        # Sin `ValueError`: una contraseña no codificable debe propagarse, no ser un `False`.
         with contextlib.suppress(VerificationError):
             self._hasher.verify(self.dummy_hash, password)
