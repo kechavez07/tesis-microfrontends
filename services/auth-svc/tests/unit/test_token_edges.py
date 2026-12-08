@@ -3,6 +3,7 @@ import time
 import uuid
 
 import jwt
+import pytest
 from support import KID, ec_key, internal_token
 
 
@@ -29,6 +30,22 @@ def test_tok_005_un_iat_futuro_se_rechaza(login, add_account, signing_key):
     token = internal_token(signing_key, iat=future, exp=future + 60)
 
     assert login(token=token).status_code == 401
+
+
+@pytest.mark.parametrize("claim", ["exp", "iat"])
+def test_tok_005_un_tiempo_como_texto_se_rechaza(
+    login, add_account, signing_key, repository, claim
+):
+    """[TOK-005] Fallo cerrado con 401 y auditoría, no con un error interno."""
+    add_account()
+    now = int(time.time())
+    times = {"iat": now, "exp": now + 60}
+    times[claim] = str(times[claim])
+
+    response = login(token=internal_token(signing_key, **times))
+
+    assert response.status_code == 401
+    assert len(repository.audit) == 1
 
 
 def test_tok_006_tras_el_intervalo_se_vuelve_a_descargar():

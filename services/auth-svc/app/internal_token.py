@@ -40,6 +40,9 @@ def validate(token: str, key_resolver: KeyResolver) -> dict:
         )
     except jwt.PyJWTError:
         raise InvalidToken from None
+    # PyJWT acepta tiempos escritos como texto; aquí deben ser números.
+    if not all(isinstance(claims[name], int | float) for name in ("iat", "exp")):
+        raise InvalidToken
     # `aud` es un solo valor; PyJWT aceptaría una lista que lo contenga.
     if claims["aud"] != AUDIENCE or claims["exp"] - claims["iat"] > MAX_LIFETIME_S:
         raise InvalidToken
