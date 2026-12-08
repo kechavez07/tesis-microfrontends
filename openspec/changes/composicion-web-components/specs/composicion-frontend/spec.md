@@ -50,7 +50,7 @@ El shell DEBE cargar cada módulo montado desde `/mf/<nombre>/manifest.json` con
 - **WHEN** `/mf/academico/manifest.json` responde 404, o un JSON cuyo `entry` no cumple la lista blanca de `contracts/manifiesto.md` (por ejemplo `https://otro.example/x.js`, `//otro.example/mf/academico/a.3f2a1c9b.js`, `/mf/biblioteca/a.3f2a1c9b.js`, `/mf/academico/../biblioteca/a.3f2a1c9b.js`, `/mf/academico/%2e%2e/biblioteca/a.3f2a1c9b.js`, `/mf/academico\..\biblioteca\a.3f2a1c9b.js`, `/mf/academico/a.js` sin hash o `/mf/academico/a.3f2a1c9b.js?x=1`), o cuyo `integrity` no es `sha384-` con 64 caracteres en base64, o cuyo `elemento` no es `mf-academico`; o el manifiesto es válido pero `customElements.get('mf-academico')` ya existe antes de que el shell inserte el script de `academico` (lo definió otro código)
 - **THEN** en cada caso el shell muestra "Módulo no disponible"
 - **AND** no inserta ningún `<script>` ni crea ningún elemento `mf-academico`
-- **AND** con el manifiesto válido `entry` `/mf/academico/mf-academico.3f2a1c9b.js` y el elemento sin definir, sí inserta el `<script>` (control positivo)
+- **AND** con el manifiesto válido `entry` `/mf/academico/mf-academico.3f2a1c9b.js` y el elemento sin definir, sí inserta el `<script>`; lo mismo con un hash en base64url, `entry` `/mf/academico/mf-academico.Bk_3x9-Q.js` (controles positivos)
 
 #### Scenario: [FE-012] Una ruta inexistente bajo /mf/ responde 404
 - **Nivel**: aceptacion
