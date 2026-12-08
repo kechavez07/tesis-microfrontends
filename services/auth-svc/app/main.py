@@ -151,7 +151,7 @@ def create_app(
         try:
             await anyio.to_thread.run_sync(repository.ping, limiter=health_limiter)
         except Exception:
-            return JSONResponse({"status": "ok"}, status_code=503)  # scaffold §3.2
+            return JSONResponse({"status": "error"}, status_code=503)
         return {"status": "ok"}
 
     return app

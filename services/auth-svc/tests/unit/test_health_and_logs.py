@@ -18,7 +18,7 @@ def test_r14_salud_sin_base_responde_503_generico(client, repository):
     response = client.get("/health")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "ok"}  # scaffold §3.2: mismo cuerpo que con 200
+    assert response.json() == {"status": "error"}  # sin detalles, igual que el bff
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
