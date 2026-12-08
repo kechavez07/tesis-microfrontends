@@ -4,15 +4,8 @@ import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { createApp } from '../../src/app';
 import { createRedis } from '../../src/redis';
-
-// CI provides a disposable Redis through REDIS_URL; there is no default on purpose.
-function redisSettings() {
-  if (!process.env.REDIS_URL) {
-    throw new Error('REDIS_URL is required for integration tests');
-  }
-  const url = new URL(process.env.REDIS_URL);
-  return { host: url.hostname, port: Number(url.port), password: url.password };
-}
+import { RedisSessionRepository } from '../../src/session/redis-session.repository';
+import { redisSettings } from '../support/redis-settings';
 
 describe('health against a real Redis (R14)', () => {
   let redis: Redis;
@@ -21,7 +14,9 @@ describe('health against a real Redis (R14)', () => {
   beforeAll(async () => {
     redis = createRedis(redisSettings());
     await once(redis, 'ready');
-    app = await createApp({ redis, writeLog: () => undefined });
+    const sessions = new RedisSessionRepository(redis);
+    const appOrigin = 'https://plataforma.example';
+    app = await createApp({ redis, sessions, appOrigin, writeLog: () => undefined });
   });
 
   afterAll(async () => {

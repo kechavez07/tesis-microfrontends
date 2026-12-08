@@ -26,6 +26,7 @@ describe('configuration fails closed (R12)', () => {
   };
 
   const validEnv = (): NodeJS.ProcessEnv => ({
+    APP_ORIGIN: 'https://plataforma.example',
     JWT_SIGNING_KEY_FILE: file('jwt_signing_key', ec.privateKey),
     AUTH_ASSERTION_PUBLIC_KEY_FILE: file('auth_assertion_public_key', ec.publicKey),
     REDIS_PASSWORD_FILE: file('redis_password', 'fictitious-redis-password\n'),
@@ -42,7 +43,31 @@ describe('configuration fails closed (R12)', () => {
   });
 
   const secrets = ['JWT_SIGNING_KEY_FILE', 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'REDIS_PASSWORD_FILE'];
-  const required = [...secrets, 'REDIS_HOST', 'REDIS_PORT'];
+  const required = [...secrets, 'REDIS_HOST', 'REDIS_PORT', 'APP_ORIGIN'];
+
+  it.each(['https://plataforma.example', 'https://localhost', 'https://localhost:8443'])(
+    'R2 accepts APP_ORIGIN=%s as it is',
+    (origin) => {
+      expect(loadConfig({ ...validEnv(), APP_ORIGIN: origin }).appOrigin).toBe(origin);
+    },
+  );
+
+  it.each([
+    'http://plataforma.example',
+    'plataforma.example',
+    'https://plataforma.example/',
+    'https://plataforma.example/sso',
+    'https://plataforma.example?a=1',
+    'https://plataforma.example#top',
+    'https://user@plataforma.example',
+    'https://Plataforma.example',
+    'https://plataforma.example:443',
+    'https://a.example,https://b.example',
+    'null',
+    '*',
+  ])('R2 refuses to start with APP_ORIGIN=%s and names the variable', (origin) => {
+    expect(() => loadConfig({ ...validEnv(), APP_ORIGIN: origin })).toThrow('APP_ORIGIN');
+  });
 
   it('R12 loads both keys and the Redis settings, trimming the password', () => {
     const config = loadConfig(validEnv());

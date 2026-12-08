@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 export interface Config {
+  appOrigin: string;
   jwtSigningKey: KeyObject;
   authAssertionPublicKey: KeyObject;
   redis: { host: string; port: number; password: string };
@@ -60,8 +61,25 @@ function port(env: NodeJS.ProcessEnv, name: string): number {
   return parsed;
 }
 
+/** R2: compared verbatim with the Origin header, so it must already be in canonical form. */
+function httpsOrigin(env: NodeJS.ProcessEnv, name: string): string {
+  const value = required(env, name);
+  const invalid = new ConfigError(`${name} must be an exact https origin, without a path`);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw invalid;
+  }
+  if (url.protocol !== 'https:' || url.origin !== value || value.includes('*')) {
+    throw invalid;
+  }
+  return value;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
+    appOrigin: httpsOrigin(env, 'APP_ORIGIN'),
     jwtSigningKey: p256Key(env, 'JWT_SIGNING_KEY_FILE', 'private'),
     authAssertionPublicKey: p256Key(env, 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'public'),
     redis: {

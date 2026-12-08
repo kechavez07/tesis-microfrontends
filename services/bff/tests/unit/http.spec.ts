@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createApp } from '../../src/app';
+import { InMemorySessionRepository } from '../support/in-memory-session.repository';
 
 describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
   let app: NestExpressApplication;
@@ -10,7 +11,12 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
   beforeEach(async () => {
     lines = [];
     ping = jest.fn().mockResolvedValue('PONG');
-    app = await createApp({ redis: { ping }, writeLog: (line) => lines.push(line) });
+    app = await createApp({
+      redis: { ping },
+      sessions: new InMemorySessionRepository(Date.now),
+      appOrigin: 'https://plataforma.example',
+      writeLog: (line) => lines.push(line),
+    });
   });
 
   afterEach(async () => {
@@ -70,13 +76,18 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
       .set('X-CSRF-Token', 'csrf-secret')
       .send({ password: 'body-secret' });
 
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).not.toMatch(/cookie-secret|token-secret|csrf-secret|query-secret|body-secret/);
+    // The audit entry of the rejection and the request line.
+    expect(logEntries().map((entry) => entry.level)).toEqual(['warn', 'info']);
+    expect(lines.join('\n')).not.toMatch(
+      /cookie-secret|token-secret|csrf-secret|query-secret|body-secret/,
+    );
   });
 
   it('R14 a malformed JSON body gets a generic error', async () => {
     const response = await request(app.getHttpServer())
-      .post('/bff/unknown')
+      // A presession route with its own origin, so that the body parser is reached.
+      .post('/bff/auth/password')
+      .set('Origin', 'https://plataforma.example')
       .set('Content-Type', 'application/json')
       .send('{"password": "body-secret');
 

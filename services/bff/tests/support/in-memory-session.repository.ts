@@ -1,0 +1,65 @@
+import type {
+  PresessionRecord,
+  SessionRecord,
+  SessionRepository,
+} from '../../src/session/session.repository';
+
+interface Entry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+/**
+ * Test double with the same expiry and atomicity semantics as the port. The Redis
+ * adapter is verified separately against a real Redis (tests/integration).
+ */
+export class InMemorySessionRepository implements SessionRepository {
+  readonly presessions = new Map<string, Entry<PresessionRecord>>();
+  readonly sessions = new Map<string, Entry<SessionRecord>>();
+  calls = 0;
+
+  constructor(private readonly now: () => number) {}
+
+  async savePresession(hash: string, record: PresessionRecord, ttl: number): Promise<void> {
+    this.calls += 1;
+    this.presessions.set(hash, { value: record, expiresAt: this.now() + ttl * 1000 });
+  }
+
+  async findPresession(hash: string): Promise<PresessionRecord | null> {
+    this.calls += 1;
+    return this.live(this.presessions, hash);
+  }
+
+  async promote(
+    presidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttl: number,
+  ): Promise<boolean> {
+    this.calls += 1;
+    if (!this.live(this.presessions, presidHash)) {
+      return false;
+    }
+    this.presessions.delete(presidHash);
+    this.sessions.set(sidHash, { value: record, expiresAt: this.now() + ttl * 1000 });
+    return true;
+  }
+
+  async find(hash: string): Promise<SessionRecord | null> {
+    this.calls += 1;
+    return this.live(this.sessions, hash);
+  }
+
+  async renew(hash: string, ttl: number): Promise<void> {
+    this.calls += 1;
+    const entry = this.sessions.get(hash);
+    if (entry) {
+      entry.expiresAt = this.now() + ttl * 1000;
+    }
+  }
+
+  private live<T>(map: Map<string, Entry<T>>, hash: string): T | null {
+    const entry = map.get(hash);
+    return entry && entry.expiresAt > this.now() ? entry.value : null;
+  }
+}

@@ -1,0 +1,92 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
+import type { WriteLog } from '../logging';
+import { readCookie, SESSION_COOKIE } from './cookies';
+import type { SessionService } from './session.service';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// bff-auth.yaml#CSRF: these have no session yet. Exact paths, never prefixes.
+const PRESESSION_PATHS = new Set([
+  '/bff/auth/password',
+  '/bff/auth/password/cambio',
+  '/bff/auth/totp',
+  '/bff/auth/totp/configuracion',
+  '/bff/auth/totp/configuracion/confirmacion',
+  '/bff/auth/face/challenge',
+  '/bff/auth/face/verify',
+]);
+
+// R6: facial captures are the only multipart requests.
+const MULTIPART_PATHS = new Set(['/bff/auth/face/verify', '/bff/auth/face/enroll']);
+
+export interface CsrfOptions {
+  appOrigin: string;
+  sessions: SessionService;
+  writeLog: WriteLog;
+}
+
+const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+
+/** Comparing digests keeps the comparison constant-time for any input length. */
+const sameSecret = (given: string, expected: string): boolean =>
+  timingSafeEqual(digest(given), digest(expected));
+
+/**
+ * Protects every state-changing request, matched or not, so that a new route is covered
+ * by default. Order: Origin and Content-Type (no store access), then session and token.
+ */
+export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
+  const reject = (req: Request, res: Response, event: string): void => {
+    // Audit entry (SES-005): event and route only, never header values (R11).
+    writeLog(
+      JSON.stringify({
+        time: new Date().toISOString(),
+        level: 'warn',
+        event,
+        correlation_id: res.locals.correlationId,
+        method: req.method,
+        path: req.path,
+      }),
+    );
+    res.status(403).json({ error: 'prohibido' });
+  };
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (SAFE_METHODS.has(req.method)) {
+      next();
+      return;
+    }
+    if (req.get('origin') !== appOrigin) {
+      reject(req, res, 'origin_rejected');
+      return;
+    }
+    const expectedType = MULTIPART_PATHS.has(req.path) ? 'multipart/form-data' : 'application/json';
+    if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== expectedType) {
+      reject(req, res, 'content_type_rejected');
+      return;
+    }
+    if (req.method === 'POST' && PRESESSION_PATHS.has(req.path)) {
+      next();
+      return;
+    }
+    try {
+      const sid = readCookie(req.get('cookie'), SESSION_COOKIE);
+      const session = sid ? await sessions.peek(sid) : null;
+      if (!sid || !session) {
+        res.status(401).json({ error: 'no_autenticado' });
+        return;
+      }
+      if (!sameSecret(req.get('x-csrf-token') ?? '', session.csrfSecret)) {
+        reject(req, res, 'csrf_token_rejected');
+        return;
+      }
+      // Only accepted requests count as activity.
+      await sessions.touch(sid);
+      next();
+    } catch {
+      // Express middleware bypasses the Nest exception filter (R14).
+      res.status(500).json({ error: 'error_interno' });
+    }
+  };
+}

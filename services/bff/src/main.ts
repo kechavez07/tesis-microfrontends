@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { type Config, ConfigError, loadConfig } from './config';
 import { createRedis } from './redis';
+import { RedisSessionRepository } from './session/redis-session.repository';
 
 const PORT = 3000;
 
@@ -16,7 +17,12 @@ async function main(): Promise<void> {
   // Configuration is validated before opening the port (R12).
   const config: Config = loadConfig(process.env);
   const redis = createRedis(config.redis);
-  const app = await createApp({ redis, writeLog });
+  const app = await createApp({
+    redis,
+    sessions: new RedisSessionRepository(redis),
+    appOrigin: config.appOrigin,
+    writeLog,
+  });
   process.once('SIGTERM', () => {
     void app.close().finally(() => redis.disconnect());
   });
