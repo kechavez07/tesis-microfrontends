@@ -1,0 +1,125 @@
+"""Configuración con fallo cerrado (R12). Los errores nombran la variable, nunca el valor."""
+
+import base64
+import binascii
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+from sqlalchemy.engine import URL
+
+TEMPLATE_KEY_BYTES = 32
+_PUBLIC_PEM = re.compile(r"-----BEGIN PUBLIC KEY-----.+?-----END PUBLIC KEY-----", re.DOTALL)
+_DECIMAL = re.compile(r"\d+(\.\d+)?", re.ASCII)
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class DatabaseSettings:
+    db_host: str
+    db_port: int
+    db_name: str
+    db_user: str
+    db_password: str = field(repr=False)
+
+    @property
+    def database_url(self) -> URL:
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.db_user,
+            password=self.db_password,
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Settings(DatabaseSettings):
+    template_key: bytes = field(repr=False)
+    jwt_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
+    tau: float
+
+
+def _required(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise ConfigError(f"falta la variable obligatoria {name}")
+    return value
+
+
+def _secret(env: Mapping[str, str], name: str) -> str:
+    path = Path(_required(env, name))
+    try:
+        value = path.read_text(encoding="utf-8").rstrip("\r\n")
+    except (OSError, UnicodeDecodeError):
+        raise ConfigError(f"no se puede leer el archivo indicado por {name}") from None
+    if not value.strip():
+        raise ConfigError(f"el archivo indicado por {name} está vacío")
+    return value
+
+
+def _template_key(env: Mapping[str, str], name: str) -> bytes:
+    try:
+        key = base64.b64decode(_secret(env, name), validate=True)
+    except binascii.Error:
+        key = b""
+    if len(key) != TEMPLATE_KEY_BYTES:
+        raise ConfigError(f"{name} debe contener 32 bytes en base64 (AES-256)")
+    return key
+
+
+def _public_keys(env: Mapping[str, str], name: str) -> tuple[ec.EllipticCurvePublicKey, ...]:
+    """Una o varias claves públicas EC P-256: puede haber dos durante una rotación."""
+    keys = []
+    for block in _PUBLIC_PEM.findall(_secret(env, name)):
+        try:
+            key = load_pem_public_key(block.encode())
+        except ValueError:
+            key = None
+        if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(
+            key.curve, ec.SECP256R1
+        ):
+            raise ConfigError(f"{name} solo admite claves públicas EC P-256 en PEM")
+        keys.append(key)
+    if not keys:
+        raise ConfigError(f"{name} no contiene ninguna clave pública en PEM")
+    return tuple(keys)
+
+
+def _tau(env: Mapping[str, str], name: str) -> float:
+    raw = _required(env, name)
+    value = float(raw) if _DECIMAL.fullmatch(raw) else 0.0
+    if not 0.0 < value < 1.0:
+        raise ConfigError(f"{name} debe ser un número decimal en el intervalo (0, 1)")
+    return value
+
+
+def load_database_settings(env: Mapping[str, str]) -> DatabaseSettings:
+    host = _required(env, "DB_HOST")
+    port = _required(env, "DB_PORT")
+    if not port.isdigit():
+        raise ConfigError("DB_PORT no es un número")
+    return DatabaseSettings(
+        db_host=host,
+        db_port=int(port),
+        db_name=_required(env, "DB_NAME"),
+        db_user=_required(env, "DB_USER"),
+        db_password=_secret(env, "DB_PASSWORD_FILE"),
+    )
+
+
+def load_settings(env: Mapping[str, str]) -> Settings:
+    database = load_database_settings(env)
+    return Settings(
+        **vars(database),
+        template_key=_template_key(env, "TEMPLATE_KEY_FILE"),
+        jwt_public_keys=_public_keys(env, "JWT_PUBLIC_KEY_FILE"),
+        tau=_tau(env, "BIO_UMBRAL_TAU"),
+    )

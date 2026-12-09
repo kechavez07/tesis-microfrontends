@@ -13,6 +13,7 @@ CLAUDE.md
 CLAUDE.local.md
 *.nuevo
 Dockerfile*
+!Dockerfile
 .dockerignore
 .venv
 **/__pycache__

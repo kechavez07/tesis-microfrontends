@@ -1,0 +1,76 @@
+"""Static checks of the image and layout (scaffold-backends.md §3.4, §3.5 and §5.3)."""
+
+import re
+from pathlib import Path
+
+SERVICE = Path(__file__).parents[2]
+
+
+def _stages() -> dict[str, str]:
+    stages: dict[str, str] = {}
+    name = None
+    for line in (SERVICE / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        if match := re.match(r"FROM\s+\S+\s+AS\s+(\S+)", line):
+            name = match.group(1)
+            stages[name] = ""
+        elif name and not line.startswith("#"):
+            stages[name] += line + "\n"
+    return stages
+
+
+def test_r15_scaffold_has_no_models_stage():
+    stages = _stages()
+
+    assert "models" not in stages
+    assert "--from=models" not in stages["runtime"]
+
+
+def test_r13_runtime_copies_the_app_and_its_migrations():
+    runtime = _stages()["runtime"]
+
+    for line in ("COPY app ./app", "COPY migrations ./migrations", "COPY alembic.ini ."):
+        assert line in runtime
+    assert not (SERVICE / "src").exists()
+
+
+def test_r11_runtime_starts_through_the_factory_without_access_log():
+    runtime = _stages()["runtime"]
+
+    assert "app.main:build_app" in runtime
+    assert "--factory" in runtime
+    assert "--no-access-log" in runtime
+    assert "alembic upgrade" not in runtime
+
+
+def test_r8_runtime_runs_as_non_root():
+    assert re.search(r"^USER 10001$", _stages()["runtime"], re.M)
+
+
+def test_r8_runtime_image_has_no_app_fakes():
+    runtime = _stages()["runtime"]
+
+    assert "fakes" not in "".join(re.findall(r"^COPY .*$", runtime, re.M))
+    assert not re.search(r"^COPY\s+\.\s", runtime, re.M)
+    assert not (SERVICE / "app" / "fakes").exists()
+    # The image build itself fails if the folder ever gets in.
+    assert "RUN test ! -e app/fakes" in runtime
+
+
+def test_r8_fakes_live_only_in_the_ci_stage_and_are_documented():
+    assert "COPY tests/fakes ./app/fakes" in _stages()["runtime-ci"]
+    assert (SERVICE / "tests" / "fakes" / "README.md").is_file()
+
+
+def test_r8_test_image_receives_the_dockerfile_these_checks_read():
+    lines = (SERVICE / ".dockerignore").read_text(encoding="utf-8").splitlines()
+
+    assert "!Dockerfile" in lines
+    assert lines.index("!Dockerfile") > lines.index("Dockerfile*")
+
+
+def test_r13_alembic_is_configured_without_business_tables():
+    assert (SERVICE / "alembic.ini").is_file()
+    env = (SERVICE / "migrations" / "env.py").read_text(encoding="utf-8")
+
+    assert "load_database_settings" in env
+    assert not list((SERVICE / "migrations" / "versions").glob("*.py"))
