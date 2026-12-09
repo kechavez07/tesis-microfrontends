@@ -213,7 +213,7 @@ function Stop-Session($state, [string]$activity, [bool]$automatic) {
     foreach ($key in $summary.Keys) { $row[$key] = $summary[$key] }
 
     $saved = Save-Session $dataDir $row
-    Remove-Item -LiteralPath $stateFile
+    Remove-Item -LiteralPath $stateFile -Force
     $shown = if ($null -eq $hours) { 'sin' } else { $hours }
     Write-Host ("Sesion cerrada ({0} / {1}): {2} h registradas en {3}" -f $state.funcionalidad, $state.fase, $shown, (Split-Path -Leaf $saved))
     Write-Summary $summary
@@ -289,7 +289,7 @@ switch ($Accion) {
 
     'cancelar' {
         if (-not $state) { Write-Host 'No hay una sesion activa.'; return }
-        Remove-Item -LiteralPath $stateFile
+        Remove-Item -LiteralPath $stateFile -Force
         Write-Host 'Sesion cancelada; no se registro nada.'
     }
 
