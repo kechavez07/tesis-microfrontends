@@ -1,0 +1,102 @@
+import type { Redis } from 'ioredis';
+import type { PresessionRecord, SessionRecord, SessionRepository } from './session.repository';
+
+const presessionKey = (hash: string): string => `presess:${hash}`;
+const sessionKey = (hash: string): string => `sess:${hash}`;
+const userKey = (usuarioId: string): string => `user_sessions:${usuarioId}`;
+
+// A script runs atomically: only the caller that deletes the presession stores a session.
+const PROMOTE = `
+if redis.call('DEL', KEYS[1]) == 0 then
+  return 0
+end
+redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+redis.call('SADD', KEYS[3], ARGV[3])
+redis.call('EXPIRE', KEYS[3], ARGV[4])
+return 1
+`;
+
+export class RedisSessionRepository implements SessionRepository {
+  constructor(private readonly redis: Redis) {}
+
+  async savePresession(hash: string, record: PresessionRecord, ttl: number): Promise<void> {
+    const stored = {
+      usuario_ref: record.usuarioRef,
+      sesion_ref: record.sesionRef,
+      siguiente_factor: record.siguienteFactor,
+      creada_en: record.creadaEn,
+    };
+    await this.redis.set(presessionKey(hash), JSON.stringify(stored), 'EX', ttl);
+  }
+
+  async findPresession(hash: string): Promise<PresessionRecord | null> {
+    const raw = await this.redis.get(presessionKey(hash));
+    if (!raw) {
+      return null;
+    }
+    const stored = JSON.parse(raw);
+    return {
+      usuarioRef: stored.usuario_ref,
+      sesionRef: stored.sesion_ref,
+      siguienteFactor: stored.siguiente_factor,
+      creadaEn: stored.creada_en,
+    };
+  }
+
+  async promote(
+    presidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttl: number,
+  ): Promise<boolean> {
+    const stored = {
+      usuario_id: record.usuarioId,
+      nombre: record.nombre,
+      roles: record.roles,
+      estado: record.estado,
+      amr: record.amr,
+      sesion_ref: record.sesionRef,
+      csrf_secret: record.csrfSecret,
+      creada_en: record.creadaEn,
+      expira_absoluta: record.expiraAbsoluta,
+    };
+    // The index lives as long as its newest session can.
+    const indexTtl = Math.ceil((record.expiraAbsoluta - record.creadaEn) / 1000);
+    const result = await this.redis.eval(
+      PROMOTE,
+      3,
+      presessionKey(presidHash),
+      sessionKey(sidHash),
+      userKey(record.usuarioId),
+      JSON.stringify(stored),
+      ttl,
+      sidHash,
+      indexTtl,
+    );
+    return result === 1;
+  }
+
+  async find(hash: string): Promise<SessionRecord | null> {
+    const raw = await this.redis.get(sessionKey(hash));
+    if (!raw) {
+      return null;
+    }
+    const stored = JSON.parse(raw);
+    return {
+      usuarioId: stored.usuario_id,
+      nombre: stored.nombre,
+      roles: stored.roles,
+      estado: stored.estado,
+      amr: stored.amr,
+      sesionRef: stored.sesion_ref,
+      csrfSecret: stored.csrf_secret,
+      creadaEn: stored.creada_en,
+      expiraAbsoluta: stored.expira_absoluta,
+    };
+  }
+
+  // EXPIRE never recreates a key, so a revoked session stays revoked.
+  async renew(hash: string, ttl: number): Promise<void> {
+    await this.redis.expire(sessionKey(hash), ttl);
+  }
+}
