@@ -1,0 +1,78 @@
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import type { Redis } from 'ioredis';
+import { createRedis } from '../../src/redis';
+import { RedisSessionRepository } from '../../src/session/redis-session.repository';
+import { SessionService } from '../../src/session/session.service';
+import { identity, presession, USER_ID } from '../support/identities';
+import { redisSettings } from '../support/redis-settings';
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+describe('sessions in a real Redis', () => {
+  let redis: Redis;
+  let service: SessionService;
+
+  beforeAll(async () => {
+    redis = createRedis(redisSettings());
+    await once(redis, 'ready');
+    service = new SessionService(new RedisSessionRepository(redis));
+  });
+
+  beforeEach(async () => {
+    // The Redis used here is disposable (CI service or local test container).
+    await redis.flushdb();
+  });
+
+  afterAll(() => {
+    redis?.disconnect();
+  });
+
+  it('[SES-003] activation replaces presess:* with sess:* under a new hashed identifier', async () => {
+    const presid = await service.createPresession(presession);
+    expect(await redis.ttl(`presess:${sha256(presid)}`)).toBeGreaterThan(290);
+
+    const sid = (await service.activate(presid, identity)) as string;
+
+    expect(sid).not.toBe(presid);
+    expect(await redis.exists(`presess:${sha256(presid)}`)).toBe(0);
+    expect((await redis.keys('*')).sort()).toEqual(
+      [`sess:${sha256(sid)}`, `user_sessions:${USER_ID}`].sort(),
+    );
+    expect(await redis.smembers(`user_sessions:${USER_ID}`)).toEqual([sha256(sid)]);
+    const stored = (await redis.get(`sess:${sha256(sid)}`)) as string;
+    expect(stored).not.toContain(sid);
+    expect(JSON.parse(stored)).toMatchObject({
+      usuario_id: USER_ID,
+      estado: 'ACTIVA',
+      roles: ['ESTUDIANTE'],
+      amr: ['pwd', 'otp'],
+      csrf_secret: expect.any(String),
+      creada_en: expect.any(Number),
+      expira_absoluta: expect.any(Number),
+    });
+    expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeGreaterThan(890);
+    expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeLessThanOrEqual(900);
+  });
+
+  it('[SES-003] concurrent activations of one presession yield a single session', async () => {
+    const presid = await service.createPresession(presession);
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => service.activate(presid, identity)),
+    );
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await redis.keys('sess:*')).toHaveLength(1);
+  });
+
+  it('[SES-006] renews the inactivity TTL on touch', async () => {
+    const presid = await service.createPresession(presession);
+    const sid = (await service.activate(presid, identity)) as string;
+    await redis.expire(`sess:${sha256(sid)}`, 10);
+
+    await service.touch(sid);
+
+    expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeGreaterThan(890);
+  });
+});
