@@ -59,7 +59,7 @@ class TemplateCipher:
         *,
         usuario_ref: uuid.UUID,
         version_modelo: str,
-        correlation_id: object = None,
+        correlation_id: uuid.UUID,
     ) -> bytes:
         aad = _aad(usuario_ref, version_modelo)
         try:

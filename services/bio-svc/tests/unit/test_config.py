@@ -36,6 +36,7 @@ def test_r12_complete_configuration_keeps_secrets_out_of_repr(env):
     assert settings.tau == 0.5
     assert "fictitious-password" not in repr(settings)
     assert repr(settings.template_key) not in repr(settings)
+    assert "tau" not in repr(settings)
 
 
 @pytest.mark.parametrize("name", SECRET_VARS + PLAIN_VARS)
@@ -96,6 +97,10 @@ def _private_pem():
     )
 
 
+def _foreign_block():
+    return b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+
 def _rsa_public_pem():
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     return key.public_key().public_bytes(
@@ -111,8 +116,20 @@ def _rsa_public_pem():
         _rsa_public_pem,
         lambda: public_pem(ec.SECP384R1()),
         lambda: public_pem() + _rsa_public_pem(),
+        lambda: _private_pem() + public_pem(),
+        lambda: public_pem() + _private_pem(),
+        lambda: public_pem() + _foreign_block(),
     ],
-    ids=["garbage", "private_key", "rsa", "p384", "one_of_two_invalid"],
+    ids=[
+        "garbage",
+        "private_key",
+        "rsa",
+        "p384",
+        "one_of_two_invalid",
+        "private_then_public",
+        "public_then_private",
+        "public_and_certificate",
+    ],
 )
 def test_r12_jwt_public_key_must_be_ec_p256(env, tmp_path, make):
     path = tmp_path / "bad_pem"
@@ -138,6 +155,26 @@ def test_r12_migration_needs_only_database_variables(env):
     database = {k: v for k, v in env.items() if k.startswith("DB_")}
 
     assert load_database_settings(database).db_name == "bio"
+
+
+def test_r12_startup_refuses_a_private_key_in_the_public_key_file_and_names_the_variable(
+    env, tmp_path
+):
+    path = tmp_path / "mixed"
+    path.write_bytes(public_pem() + _private_pem())
+    env["JWT_PUBLIC_KEY_FILE"] = str(path)
+
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.main import build_app; build_app()"],
+        cwd=SERVICE,
+        env={**env, "PYTHONPATH": ":".join(sys.path), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "JWT_PUBLIC_KEY_FILE" in result.stderr
+    assert "PRIVATE KEY" not in result.stderr
 
 
 @pytest.mark.parametrize("name", ["DB_HOST", "BIO_UMBRAL_TAU"])

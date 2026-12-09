@@ -41,7 +41,9 @@ def test_r8_synthetic_template_round_trip_writes_no_file():
 
     with record_file_writes() as writes:
         template = cipher.encrypt(embedding.tobytes(), usuario_ref=user, version_modelo="v")
-        clear = cipher.decrypt(template, usuario_ref=user, version_modelo="v")
+        clear = cipher.decrypt(
+            template, usuario_ref=user, version_modelo="v", correlation_id=uuid.uuid4()
+        )
 
     assert np.array_equal(np.frombuffer(clear, dtype=np.float32), embedding)
     assert writes == []

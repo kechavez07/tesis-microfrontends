@@ -13,6 +13,7 @@ from sqlalchemy.engine import URL
 
 TEMPLATE_KEY_BYTES = 32
 _PUBLIC_PEM = re.compile(r"-----BEGIN PUBLIC KEY-----.+?-----END PUBLIC KEY-----", re.DOTALL)
+_PEM_LABEL = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----")
 _DECIMAL = re.compile(r"\d+(\.\d+)?", re.ASCII)
 
 
@@ -44,7 +45,7 @@ class DatabaseSettings:
 class Settings(DatabaseSettings):
     template_key: bytes = field(repr=False)
     jwt_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
-    tau: float
+    tau: float = field(repr=False)
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -77,8 +78,12 @@ def _template_key(env: Mapping[str, str], name: str) -> bytes:
 
 def _public_keys(env: Mapping[str, str], name: str) -> tuple[ec.EllipticCurvePublicKey, ...]:
     """Una o varias claves públicas EC P-256: puede haber dos durante una rotación."""
+    content = _secret(env, name)
+    # Un bloque PEM que no sea PUBLIC KEY (por ejemplo una clave privada) invalida el archivo.
+    if any(label != "PUBLIC KEY" for label in _PEM_LABEL.findall(content)):
+        raise ConfigError(f"{name} solo admite bloques PUBLIC KEY")
     keys = []
-    for block in _PUBLIC_PEM.findall(_secret(env, name)):
+    for block in _PUBLIC_PEM.findall(content):
         try:
             key = load_pem_public_key(block.encode())
         except ValueError:
