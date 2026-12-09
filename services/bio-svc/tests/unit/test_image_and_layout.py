@@ -66,6 +66,8 @@ def test_r8_test_image_receives_the_dockerfile_these_checks_read():
 
     assert "!Dockerfile" in lines
     assert lines.index("!Dockerfile") > lines.index("Dockerfile*")
+    # This very file is read from inside the image, and it excludes itself unless re-included.
+    assert lines.index("!.dockerignore") > lines.index(".dockerignore")
 
 
 def test_r13_alembic_is_configured_without_business_tables():
