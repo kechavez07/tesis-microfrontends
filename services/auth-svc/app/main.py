@@ -1,0 +1,183 @@
+"""Aplicación HTTP. `uvicorn --factory app.main:build_app`; nunca migra al arrancar (R13)."""
+
+import contextlib
+import ipaddress
+import os
+import threading
+import uuid
+from functools import partial
+
+import anyio.to_thread
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+from app import internal_token
+from app.config import load_settings
+from app.login import Repository, verify_password
+from app.logs import log
+from app.passwords import PasswordVerifier, VerifierSaturated
+from app.repository import build_repository
+
+HEALTH_DEADLINE_S = 2
+
+
+class PasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    email: str = Field(max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$")
+    password: SecretStr = Field(min_length=1, max_length=256)
+    ip: str
+
+    @field_validator("password")
+    @classmethod
+    def utf8_password(cls, value: SecretStr) -> SecretStr:
+        # Un sustituto suelto (`\ud800`) es JSON válido pero Argon2 no puede codificarlo.
+        value.get_secret_value().encode("utf-8")
+        return value
+
+    @field_validator("ip")
+    @classmethod
+    def ip_address(cls, value: str) -> str:
+        # Una dirección con zona (`fe80::1%eth0`) no cabe en INET.
+        if "%" in value:
+            raise ValueError("ip no válida")
+        return str(ipaddress.ip_address(value))
+
+
+def _correlation_id(header: str | None) -> uuid.UUID:
+    try:
+        return uuid.UUID(header)
+    except (TypeError, ValueError):
+        return uuid.uuid4()
+
+
+def _error(status: int, code: str) -> JSONResponse:
+    return JSONResponse({"error": code}, status_code=status)
+
+
+def create_app(
+    *,
+    repository: Repository,
+    key_resolver: internal_token.KeyResolver,
+    verifier: PasswordVerifier | None = None,
+) -> FastAPI:
+    verifier = verifier or PasswordVerifier()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
+
+    @app.middleware("http")
+    async def correlate(request: Request, call_next):
+        request.state.correlation_id = _correlation_id(request.headers.get("x-request-id"))
+        try:
+            response = await call_next(request)
+        except Exception as error:
+            # Solo el tipo: el mensaje puede llevar datos (R11, R14).
+            log(
+                "unhandled_error",
+                correlation_id=request.state.correlation_id,
+                error_type=type(error).__name__,
+            )
+            response = _error(500, "error_interno")
+        if request.url.path != "/health":
+            log(
+                "request",
+                correlation_id=request.state.correlation_id,
+                method=request.method,
+                status=response.status_code,
+            )
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, _: RequestValidationError):
+        return _error(400, "solicitud_invalida")
+
+    @app.exception_handler(VerifierSaturated)
+    async def saturated(request: Request, _: VerifierSaturated):
+        # Sin `intento_autenticacion`: `resultado_intento` no tiene un valor para este rechazo.
+        log("password_saturated", correlation_id=request.state.correlation_id)
+        return _error(503, "servicio_no_disponible")
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, error: HTTPException):
+        return _error(error.status_code, str(error.detail))
+
+    def password_caller(request: Request) -> None:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        try:
+            if scheme != "Bearer":
+                raise internal_token.InvalidToken
+            claims = internal_token.validate(token, key_resolver)
+            if not internal_token.is_password_call(claims):
+                raise internal_token.InvalidToken
+        except internal_token.InvalidToken:
+            correlation_id = request.state.correlation_id
+            log("token_rejected", correlation_id=correlation_id)
+            try:
+                repository.record_audit(
+                    correlation_id=correlation_id,
+                    action="TOKEN_INTERNO",
+                    resource=f"{request.method} {request.url.path}",
+                    result="RECHAZADO",
+                )
+            except Exception as error:  # el rechazo no depende de la auditoría
+                log(
+                    "audit_failed",
+                    correlation_id=correlation_id,
+                    error_type=type(error).__name__,
+                )
+            raise HTTPException(401, "no_autorizado") from None
+
+    @app.post("/password", dependencies=[Depends(password_caller)])
+    def password(body: PasswordRequest, request: Request):
+        pending = verify_password(
+            repository,
+            verifier,
+            email=body.email,
+            password=body.password.get_secret_value(),
+            ip=body.ip,
+            correlation_id=request.state.correlation_id,
+        )
+        if pending is None:
+            return _error(401, "credenciales_invalidas")
+        return {
+            "usuario_ref": str(pending.user_id),
+            "sesion_ref": str(pending.session_id),
+            "siguiente_factor": pending.next_factor,
+        }
+
+    # Hilo propio: las peticiones que esperan a Argon2id llenan el threadpool compartido.
+    health_limiter = anyio.CapacityLimiter(1)
+    # Al vencer el plazo se abandona el hilo y el limitador libera su hueco: este candado
+    # impide que cada sonda siguiente deje otro hilo colgado.
+    ping_running = threading.Lock()
+
+    def exclusive_ping() -> None:
+        if not ping_running.acquire(blocking=False):
+            raise TimeoutError("ping anterior sin terminar")
+        try:
+            repository.ping()
+        finally:
+            ping_running.release()
+
+    @app.get("/health")
+    async def health():
+        # Un ping fallido o un plazo vencido acaban en el mismo 503, sin detalles.
+        with contextlib.suppress(Exception), anyio.move_on_after(HEALTH_DEADLINE_S):
+            await anyio.to_thread.run_sync(
+                exclusive_ping, limiter=health_limiter, abandon_on_cancel=True
+            )
+            return {"status": "ok"}
+        return JSONResponse({"status": "error"}, status_code=503)
+
+    return app
+
+
+def build_app() -> FastAPI:
+    settings = load_settings(os.environ)
+    keys = internal_token.JwksCache(partial(internal_token.fetch_jwks, settings.bff_jwks_url))
+    return create_app(
+        repository=build_repository(settings.database_url),
+        key_resolver=keys.get,
+        verifier=PasswordVerifier(concurrency=settings.argon2_concurrency),
+    )
