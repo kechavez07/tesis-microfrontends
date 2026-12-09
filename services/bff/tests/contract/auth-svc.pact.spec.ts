@@ -8,10 +8,11 @@ const { like, regex, uuid } = MatchersV3;
 const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 const REQUEST_ID = '44444444-4444-4444-8444-444444444444';
+const REQUEST_ID_MATCHER = uuid(REQUEST_ID);
 const BEARER = regex(/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/, 'Bearer aaa.bbb.ccc');
 const headers = {
   Authorization: BEARER,
-  'X-Request-Id': REQUEST_ID,
+  'X-Request-Id': REQUEST_ID_MATCHER,
   'Content-Type': 'application/json',
 };
 const context = { token: 'aaa.bbb.ccc', requestId: REQUEST_ID };
@@ -147,7 +148,7 @@ describe('bff → auth-svc contract', () => {
       .withRequest({
         method: 'GET',
         path: '/perfil',
-        headers: { Authorization: BEARER, 'X-Request-Id': REQUEST_ID },
+        headers: { Authorization: BEARER, 'X-Request-Id': REQUEST_ID_MATCHER },
       })
       .willRespondWith({
         status: 200,
