@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -58,6 +59,17 @@ class PasswordCredential(Base):
     debe_cambiar: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
+class TotpFactor(Base):
+    __tablename__ = "factor_totp"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id"), unique=True)
+    secreto_cifrado: Mapped[bytes] = mapped_column(LargeBinary)
+    key_id: Mapped[str] = mapped_column(String)
+    activado_en: Mapped[datetime | None]
+    ultimo_paso_usado: Mapped[int | None] = mapped_column(BigInteger)
+
+
 class LockState(Base):
     __tablename__ = "estado_bloqueo"
 
@@ -66,6 +78,7 @@ class LockState(Base):
     fallos_rostro_consecutivos: Mapped[int] = mapped_column(server_default=text("0"))
     fallos_rostro_acumulados: Mapped[int] = mapped_column(server_default=text("0"))
     bloqueado_hasta: Mapped[datetime | None]
+    cuenta_bloqueada_hasta: Mapped[datetime | None]
     biometria_deshabilitada: Mapped[bool] = mapped_column(server_default=text("false"))
     rostro_enrolado: Mapped[bool] = mapped_column(server_default=text("false"))
 
