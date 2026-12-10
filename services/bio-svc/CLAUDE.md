@@ -15,7 +15,7 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Cifrado: AES-256-GCM, IV aleatorio de 96 bits por plantilla, AAD = `usuario_ref‖version_modelo`, `key_id` versionado; clave desde `/run/secrets/template_key`.
 - No comparar vectores de `version_modelo` distintas.
 - Solo acepta tokens con `aud=bio-svc`; único cliente: `auth-svc`.
-- Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución.
+- Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución. La etapa `models` llega con #88; el andamio (#67) construye `runtime` sin ella.
 - Token interno: valida con la clave pública de `JWT_PUBLIC_KEY_FILE` (no alcanza el JWKS del `bff`).
 - **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y selecciona el comparador con `BIO_COMPARADOR`. `cd.yml` solo publica `runtime`: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
 - Umbral τ configurable, calibrado con LFW en FMR 1/10 000 (ADR-0013).

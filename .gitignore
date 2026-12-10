@@ -47,3 +47,8 @@ compose.log
 
 # Gentle AI local skill registry (machine-specific paths)
 .atl/
+
+# speckit-metricas: estado de sesion local y salidas regenerables
+metricas/.sesion-activa.json
+metricas/.ultima-actividad
+metricas/salidas/

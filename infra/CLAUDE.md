@@ -30,6 +30,7 @@
 
 ## Comandos
 ```bash
+export BIO_UMBRAL_TAU=<τ>       # obligatorio: sin él bio-svc no arranca (no se versiona)
 make secretos && make up        # sistema completo local (build + migraciones + up)
 make down
 export REGISTRY=x TAG=x SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=a@b.c

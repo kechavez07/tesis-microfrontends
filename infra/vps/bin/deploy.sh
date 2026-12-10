@@ -12,7 +12,8 @@ log "extrayendo bundle $SHA"
 mkdir -p "$REL"
 docker pull -q "$REGISTRY/infra-bundle:$SHA"
 cid=$(docker create "$REGISTRY/infra-bundle:$SHA" x); docker cp "$cid:/compose/." "$REL/"; docker rm "$cid" >/dev/null
-printf 'TAG=%s\nREGISTRY=%s\nDOMINIO=%s\nACME_EMAIL=%s\nSECRETS_DIR=%s\n' "$SHA" "$REGISTRY" "$DOMINIO" "$ACME_EMAIL" "$SECRETS_DIR" > "$REL/release.env"
+: "${BIO_UMBRAL_TAU:?falta BIO_UMBRAL_TAU en plataforma.env}"
+printf 'TAG=%s\nREGISTRY=%s\nDOMINIO=%s\nACME_EMAIL=%s\nSECRETS_DIR=%s\nBIO_UMBRAL_TAU=%s\n' "$SHA" "$REGISTRY" "$DOMINIO" "$ACME_EMAIL" "$SECRETS_DIR" "$BIO_UMBRAL_TAU" > "$REL/release.env"
 DC="docker compose -p plataforma --env-file $REL/release.env -f $REL/docker-compose.yml -f $REL/docker-compose.prod.yml"
 
 # 2. Descargar imágenes antes de tocar nada (si falla, producción sigue intacta)

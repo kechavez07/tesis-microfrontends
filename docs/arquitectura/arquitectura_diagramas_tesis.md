@@ -23,7 +23,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | D11 | **Límite de intentos**: 5 fallos faciales consecutivos → espera de 30 s; 50 fallos acumulados → biometría deshabilitada, acceso solo por TOTP y reenrolamiento. | Estados de bloqueo en el ciclo de vida de sesión y en el modelo de datos. |
 | D12 | **Base de datos por servicio** y auditoría con `correlation_id`, sin tokens ni biometría en logs. | Cada backend es dueño exclusivo de su almacén. |
 
-**Propuesta pendiente del spike S2:** mecanismo de carga de remotos (Module Federation / Native Federation / single-spa) y Next.js por Multi-Zones. **Decididos:** framework del shell (React + Vite), PostgreSQL 16 como motor por servicio, Redis 7.4 como almacén de sesiones, Caddy 2 como proxy inverso. Tiempos de sesión: inactividad 15 min (SES-006), vida absoluta 8 h (SES-007), sesión pendiente 5 min (AUT-001), reto de liveness 60 s (BIO-001).
+**Decididos:** carga de módulos (S2, ADR-0015): Académico y Biblioteca como custom elements con manifiesto y SRI en `/mf/<nombre>/`; SSO y Administración (Next.js, Multi-Zones) por ruta. Framework del shell (React + Vite), PostgreSQL 16 como motor por servicio, Redis 7.4 como almacén de sesiones, Caddy 2 como proxy inverso. Tiempos de sesión: inactividad 15 min (SES-006), vida absoluta 8 h (SES-007), sesión pendiente 5 min (AUT-001), reto de liveness 60 s (BIO-001).
 
 **Nomenclatura usada en todos los diagramas**
 
@@ -530,5 +530,5 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 
 | Pendiente | Diagramas afectados | Cuándo se resuelve |
 |---|---|---|
-| Mecanismo de carga de remotos y compatibilidad de Next.js | 2, 4 | Spike S2 (Next.js + Angular) |
+| ~~Mecanismo de carga de remotos y compatibilidad de Next.js~~ **Resuelto:** custom elements con manifiesto para Académico y Biblioteca; SSO y Administración por ruta, ver `docs/adr/ADR-0015-composicion-web-components-y-manifiesto.md` | 2, 4, 10 | Resuelto (spike S2, #52; ADR-0015) |
 | ~~`auth-svc` como proveedor OIDC estándar o aserción propietaria al `bff`~~ **Resuelto:** aserción propia firmada ES256, ver `docs/adr/ADR-0012-identidad-auth-svc-bff.md` | 3 | Resuelto (ADR-0012, aceptado 2026-12-01) |

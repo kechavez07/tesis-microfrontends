@@ -11,22 +11,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf 
 COPY . .
 CMD ["make", "ci"]
 
-# Pesos de ArcFace y Silent-Face: versión fijada y verificada contra models/manifest.sha256.
-# Etapa separada para que un cambio de código no vuelva a descargar los modelos.
-FROM deps AS models
-COPY app/models_fetch.py ./app/models_fetch.py
-COPY models/manifest.sha256 ./models/
-RUN python app/models_fetch.py --verify models/manifest.sha256 --dest /models
-
+# La etapa "models" (pesos de ArcFace, Silent-Face y MediaPipe verificados contra
+# models/manifest.sha256) llega con #88. Este andamio no lleva pesos y su salud no depende de ellos.
 FROM deps AS runtime
-COPY --from=models /models ./models
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini .
+# El comparador falso solo existe en runtime-ci: si app/fakes llega aquí, la imagen no se construye.
+RUN test ! -e app/fakes
 RUN useradd -r -u 10001 svc
 USER 10001
 HEALTHCHECK CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+CMD ["uvicorn", "--factory", "app.main:build_app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
 
 # SOLO para las pruebas de aceptación del CI (docker-compose.ci.yml). Añade un comparador de prueba
 # que acepta los fotogramas sintéticos de Playwright. Nunca se publica: cd.yml construye "runtime".
