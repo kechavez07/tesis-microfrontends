@@ -28,3 +28,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-01 · #28 · Las escrituras por Bash (`sed -i` masivo, `python3 - <<EOF`) se saltan `ownership.py` y `tdd_gate.py`: edita solo con Edit/Write dentro de tu zona y pide al coordinador lo que quede fuera (ver #29).
 
 - 2026-12-10 · #86 · `compose config` no detecta variables que faltan: `infra/tests/test_variables_[compose.py](http://compose.py)` las extrae de los cargadores de configuración, y conviene arrancar los servicios con `docker compose -p <aislado> up --wait`.
+- 2026-12-10 · #55 · En nginx un `return 404` toma el `Content-Type` de la extensión pedida: para un 404 en texto plano hace falta `types {}` junto a `default_type text/plain`.
