@@ -301,8 +301,74 @@ describe('GraphQL router per module', () => {
   });
 
   describe('limits', () => {
+    // Each alias selects two fields: `libros` and `total`.
     const aliases = (count: number) =>
-      `{ ${Array.from({ length: count }, (_, i) => `a${i}: libros { total }`).join(' ')} }`;
+      Array.from({ length: count }, (_, i) => `a${i}: libros { total }`).join(' ');
+
+    // The contracts have no type deep enough to reach the limit, so these use introspection,
+    // enabled as with GRAPHQL_INTROSPECTION=true. `__type`, each `ofType` and `name` are one level.
+    const nested = (depth: number) =>
+      `{ __type(name: "Query") { ${'ofType { '.repeat(depth - 2)}name${' }'.repeat(depth - 2)} } }`;
+
+    // Two fields whatever its size: only the token count grows. 12 tokens plus one per id.
+    const withTokens = (count: number) =>
+      `{ asignaciones(usuarioIds: [${'"a" '.repeat(count - 12)}]) { nombre } }`;
+
+    const expectForwarded = async (module: Module, query: string) => {
+      const { headers } = await signIn();
+
+      const response = await post(module, { query }, headers);
+
+      expect(response.body).toEqual({ data: { from: module } });
+      expect(received()).toHaveLength(1);
+    };
+
+    const expectLimited = async (module: Module, query: string) => {
+      const { headers } = await signIn();
+
+      const response = await post(module, { query }, headers);
+
+      expect(response.body).toEqual(REJECTED);
+      expect(received()).toHaveLength(0);
+    };
+
+    describe('depth', () => {
+      beforeEach(async () => {
+        await app.close();
+        await start(true);
+      });
+
+      it('R6 accepts a query exactly 8 levels deep', async () => {
+        await expectForwarded('biblioteca', nested(8));
+      });
+
+      it('R6 rejects a query 9 levels deep', async () => {
+        await expectLimited('biblioteca', nested(9));
+      });
+
+      it('R6 counts the depth reached through a fragment', async () => {
+        await expectLimited(
+          'biblioteca',
+          `{ __type(name: "Query") { ...F } } fragment F on __Type { ${'ofType { '.repeat(7)}name${' }'.repeat(7)} }`,
+        );
+      });
+    });
+
+    it('R6 accepts a query with exactly 100 fields', async () => {
+      await expectForwarded('biblioteca', `{ ${aliases(50)} }`);
+    });
+
+    it('R6 rejects a query with 101 fields', async () => {
+      await expectLimited('biblioteca', `{ ${aliases(50)} __typename }`);
+    });
+
+    it('R6 accepts a document with exactly 2000 tokens', async () => {
+      await expectForwarded('academico', withTokens(2000));
+    });
+
+    it('R6 rejects a document with 2001 tokens, even with only two fields', async () => {
+      await expectLimited('academico', withTokens(2001));
+    });
 
     it('R6 accepts the deepest query the contracts allow', async () => {
       const { headers } = await signIn();
@@ -318,20 +384,11 @@ describe('GraphQL router per module', () => {
       expect(response.body).toEqual({ data: { from: 'academico' } });
     });
 
-    it.each([
-      ['too many fields through aliases', aliases(101)],
-      [
-        'too many fields through repeated fragments',
-        `{ ${'...F '.repeat(101)} } fragment F on Query { libros { total } }`,
-      ],
-      ['too many tokens', `{ libros { ${'total '.repeat(2100)} } }`],
-    ])('R6 rejects %s', async (_label, query) => {
-      const { headers } = await signIn();
-
-      const response = await post('biblioteca', { query }, headers);
-
-      expect(response.body).toEqual(REJECTED);
-      expect(received()).toHaveLength(0);
+    it('R6 counts the fields repeated through fragments', async () => {
+      await expectLimited(
+        'biblioteca',
+        `{ ${'...F '.repeat(51)} } fragment F on Query { libros { total } }`,
+      );
     });
   });
 
