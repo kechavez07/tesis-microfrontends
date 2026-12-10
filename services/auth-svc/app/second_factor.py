@@ -128,8 +128,8 @@ def verify_totp(
         # Sin plantilla facial la sesión no llega a ACTIVA (AUT-023). El consentimiento
         # vigente se añadirá con #70.
         state = "ACTIVA" if account.face_enrolled else "PENDIENTE_ENROLAMIENTO"
-        if not repository.complete_session(session_id, state=state, amr=AMR):
-            return TotpResult()  # la presesión se cerró entretanto: no hay OK que registrar
+        # La sesión se activa al final: si falla el registro o la firma, sigue pendiente
+        # y nunca queda activa sin auditoría (AUT-006).
         record("OK")
         repository.reset_totp_failures(user_id)
         assertion = sign_assertion(
@@ -139,6 +139,14 @@ def verify_totp(
             amr=AMR,
             auth_time=int(now),
         )
+        try:
+            completed = repository.complete_session(session_id, state=state, amr=AMR)
+        except Exception:
+            record("FALLO_CREDENCIAL")  # el registro es solo inserción: corrige el OK anterior
+            raise
+        if not completed:
+            record("FALLO_CREDENCIAL")  # la presesión se cerró entretanto
+            return TotpResult()  # la aserción firmada se descarta
         return TotpResult(assertion=assertion)
 
     failure = repository.register_totp_failure(

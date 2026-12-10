@@ -274,17 +274,56 @@ def test_aut_004_una_cuenta_suspendida_no_completa_el_segundo_factor(enroll, ver
     assert repository.attempts == []
 
 
-def test_aut_007_si_la_presesion_se_cierra_entretanto_no_queda_un_intento_ok(
+def _unavailable(*_, **__):
+    raise ConnectionError("dependencia sin respuesta")
+
+
+@pytest.mark.parametrize(
+    "broken",
+    ["record_attempt", "roles", "reset_totp_failures", "sign_assertion"],
+)
+def test_aut_006_si_falla_un_paso_previo_la_sesion_sigue_pendiente(
+    enroll, verify, repository, monkeypatch, broken
+):
+    """[AUT-006] [AUT-007] La sesión se activa al final: sin auditoría ni aserción no hay ACTIVA."""
+    account, session_id = enroll()
+    if broken == "sign_assertion":
+        monkeypatch.setattr("app.second_factor.sign_assertion", _unavailable)
+    else:
+        monkeypatch.setattr(repository, broken, _unavailable)
+
+    response = verify(account, session_id, totp_code())
+
+    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
+    session = repository.session(session_id)
+    assert (session["state"], session["amr"]) == ("PENDIENTE_TOTP", [])
+
+
+def test_aut_006_si_la_presesion_se_cierra_entretanto_no_hay_asercion_y_queda_el_fallo(
     enroll, verify, repository, monkeypatch
 ):
-    """[AUT-007] [AUT-006] El OK solo se registra si la sesión pasó de verdad."""
+    """[AUT-006] [AUT-007] `complete_session` devuelve False: se descarta la aserción."""
     account, session_id = enroll()
     monkeypatch.setattr(repository, "complete_session", lambda *a, **k: False)
 
     response = verify(account, session_id, totp_code())
 
     assert (response.status_code, response.json()) == (401, UNIFORM_401)
-    assert all(a["result"] != "OK" for a in repository.attempts)
+    assert [a["result"] for a in repository.attempts] == ["OK", "FALLO_CREDENCIAL"]
+
+
+def test_aut_006_si_completar_la_sesion_lanza_queda_registrado_el_fallo(
+    enroll, verify, repository, monkeypatch
+):
+    """[AUT-006] El último registro no puede decir OK si la sesión no se activó."""
+    account, session_id = enroll()
+    monkeypatch.setattr(repository, "complete_session", _unavailable)
+
+    response = verify(account, session_id, totp_code())
+
+    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
+    assert [a["result"] for a in repository.attempts] == ["OK", "FALLO_CREDENCIAL"]
+    assert repository.session(session_id)["state"] == "PENDIENTE_TOTP"
 
 
 def test_aut_019_un_secreto_provisional_nunca_verifica(enroll, verify, repository):
