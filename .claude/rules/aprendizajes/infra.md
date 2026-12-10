@@ -26,3 +26,5 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-01 · #28 · El healthcheck de `biblioteca-svc` (php-fpm) usa `cgi-fcgi` (paquete `fcgi`) y `docker/php-fpm-ping.conf`; `/ping` no es accesible a través de `biblioteca-web`.
 - 2026-12-01 · #28 · Las versiones de imagen se fijan tras comprobarlas con `docker manifest inspect` y `--version` (R15); `infra/tests/test_versiones.py` las vigila y la de Caddy está duplicada en `infra/edge/Dockerfile` y `scripts/verificar_repo.sh`.
 - 2026-12-01 · #28 · Las escrituras por Bash (`sed -i` masivo, `python3 - <<EOF`) se saltan `ownership.py` y `tdd_gate.py`: edita solo con Edit/Write dentro de tu zona y pide al coordinador lo que quede fuera (ver #29).
+
+- 2026-12-10 · #86 · `compose config` no detecta variables que faltan: `infra/tests/test_variables_[compose.py](http://compose.py)` las extrae de los cargadores de configuración, y conviene arrancar los servicios con `docker compose -p <aislado> up --wait`.
