@@ -102,6 +102,24 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '400':
+          description: |
+            Cuerpo que no cumple el esquema: `{error: "solicitud_invalida"}`. No es un intento: no
+            inserta `intento_autenticacion` ni cuenta para el bloqueo (AUT-006).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: solicitud_invalida }
+        '503':
+          description: |
+            Verificador Argon2id saturado: no hubo hueco para verificar a tiempo. Se decide antes de
+            saber si la cuenta existe, así que la respuesta es la misma en los dos casos (AUT-004).
+            No es un intento: no inserta `intento_autenticacion`, no crea la fila `sesion` y deja un
+            log `password_saturated` con `correlation_id` (AUT-006).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: servicio_no_disponible }
   /totp:
     post:
       operationId: verificarTotp
