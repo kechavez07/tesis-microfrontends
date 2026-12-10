@@ -32,6 +32,7 @@ describe('configuration fails closed (R12)', () => {
     REDIS_PASSWORD_FILE: file('redis_password', 'fictitious-redis-password\n'),
     REDIS_HOST: 'session-store',
     REDIS_PORT: '6379',
+    AUTH_SVC_URL: 'http://auth-svc:8000',
   });
 
   beforeEach(() => {
@@ -43,7 +44,7 @@ describe('configuration fails closed (R12)', () => {
   });
 
   const secrets = ['JWT_SIGNING_KEY_FILE', 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'REDIS_PASSWORD_FILE'];
-  const required = [...secrets, 'REDIS_HOST', 'REDIS_PORT', 'APP_ORIGIN'];
+  const required = [...secrets, 'REDIS_HOST', 'REDIS_PORT', 'APP_ORIGIN', 'AUTH_SVC_URL'];
 
   it.each(['https://plataforma.example', 'https://localhost', 'https://localhost:8443'])(
     'R2 accepts APP_ORIGIN=%s as it is',
@@ -121,6 +122,49 @@ describe('configuration fails closed (R12)', () => {
     // R11: the error names the variable, never the value.
     expect(message).not.toContain(content);
   });
+
+  it('loads AUTH_SVC_URL without a trailing slash and TRUSTED_PROXIES as IPs and CIDRs', () => {
+    const config = loadConfig({
+      ...validEnv(),
+      AUTH_SVC_URL: 'http://auth-svc:8000/',
+      TRUSTED_PROXIES: ' 172.20.0.0/16, 10.0.0.5 ,fd00::/8',
+    });
+
+    expect(config.authSvcUrl).toBe('http://auth-svc:8000');
+    expect(config.trustedProxies).toEqual(['172.20.0.0/16', '10.0.0.5', 'fd00::/8']);
+  });
+
+  it('trusts no proxy when TRUSTED_PROXIES is absent or empty (the IP is the socket peer)', () => {
+    expect(
+      loadConfig({ ...validEnv(), AUTH_SVC_URL: 'http://auth-svc:8000' }).trustedProxies,
+    ).toEqual([]);
+    expect(
+      loadConfig({ ...validEnv(), AUTH_SVC_URL: 'http://auth-svc:8000', TRUSTED_PROXIES: ' ' })
+        .trustedProxies,
+    ).toEqual([]);
+  });
+
+  it.each([
+    'not-an-ip',
+    '172.20.0.0/33',
+    '172.20.0.0/',
+    '*',
+    '0.0.0.0/0',
+    '::/0',
+    'loopback',
+    '10.0.0.5,',
+  ])('refuses TRUSTED_PROXIES=%s: trusting everyone would let clients forge their IP', (value) => {
+    expect(() =>
+      loadConfig({ ...validEnv(), AUTH_SVC_URL: 'http://auth-svc:8000', TRUSTED_PROXIES: value }),
+    ).toThrow('TRUSTED_PROXIES');
+  });
+
+  it.each(['auth-svc:8000', 'ftp://auth-svc', 'http://auth-svc:8000/api', ''])(
+    'refuses to start with AUTH_SVC_URL=%j and names the variable',
+    (value) => {
+      expect(() => loadConfig({ ...validEnv(), AUTH_SVC_URL: value })).toThrow('AUTH_SVC_URL');
+    },
+  );
 
   it.each(['0', 'abc', '70000'])('R12 rejects REDIS_PORT=%s', (port) => {
     expect(() => loadConfig({ ...validEnv(), REDIS_PORT: port })).toThrow('REDIS_PORT');

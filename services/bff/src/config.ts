@@ -1,10 +1,15 @@
 import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 
 export interface Config {
   appOrigin: string;
   jwtSigningKey: KeyObject;
   authAssertionPublicKey: KeyObject;
+  /** Base URL of `auth-svc` on `net-app`, without a trailing slash. */
+  authSvcUrl: string;
+  /** IPs and CIDRs of the proxies whose `X-Forwarded-For` is believed. Empty: none. */
+  trustedProxies: string[];
   redis: { host: string; port: number; password: string };
 }
 
@@ -77,11 +82,61 @@ function httpsOrigin(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
+function internalUrl(env: NodeJS.ProcessEnv, name: string): string {
+  const value = required(env, name);
+  const invalid = new ConfigError(`${name} must be an http(s) URL without a path`);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw invalid;
+  }
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
+    throw invalid;
+  }
+  return url.origin;
+}
+
+/**
+ * IPs and CIDRs of the `edge-proxy` (its address changes in Docker, so a subnet is allowed).
+ * A prefix of 0 is refused: trusting every peer would let any client forge its own IP.
+ */
+function proxyList(env: NodeJS.ProcessEnv, name: string): string[] {
+  const raw = env[name]?.trim();
+  if (!raw) {
+    return [];
+  }
+  const invalid = new ConfigError(`${name} must be a comma-separated list of IPs or CIDRs`);
+  return raw.split(',').map((item) => {
+    const entry = item.trim();
+    const [address, prefix, ...rest] = entry.split('/');
+    const version = isIP(address);
+    const max = version === 4 ? 32 : 128;
+    if (!version || rest.length > 0) {
+      throw invalid;
+    }
+    if (
+      prefix !== undefined &&
+      (!/^\d+$/.test(prefix) || Number(prefix) < 1 || Number(prefix) > max)
+    ) {
+      throw invalid;
+    }
+    return entry;
+  });
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     appOrigin: httpsOrigin(env, 'APP_ORIGIN'),
     jwtSigningKey: p256Key(env, 'JWT_SIGNING_KEY_FILE', 'private'),
     authAssertionPublicKey: p256Key(env, 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'public'),
+    authSvcUrl: internalUrl(env, 'AUTH_SVC_URL'),
+    trustedProxies: proxyList(env, 'TRUSTED_PROXIES'),
     redis: {
       host: required(env, 'REDIS_HOST'),
       port: port(env, 'REDIS_PORT'),
