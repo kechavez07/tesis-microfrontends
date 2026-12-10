@@ -57,7 +57,7 @@ El sistema DEBE expirar la sesión tras 15 min sin actividad o 8 h absolutas, y 
 - **THEN** la siguiente petición de ese usuario recibe 401 y `sesion.motivo_revocacion` queda registrado
 
 ### Requisito: Cierre coordinado entre pestañas y MFE
-El sistema DEBE propagar el fin de sesión a todas las pestañas y microfrontends mediante `BroadcastChannel('auth')`.
+El sistema DEBE propagar el fin de sesión a todas las pestañas y microfrontends mediante `BroadcastChannel('auth')`. En los documentos del shell lo publica el shell; en `/admin`, que no carga el shell, lo publica el adaptador del contrato de `mf-admin`.
 
 #### Scenario: [SES-009] Logout cierra todas las pestañas
 - **Nivel**: aceptacion
@@ -67,8 +67,9 @@ El sistema DEBE propagar el fin de sesión a todas las pestañas y microfrontend
 
 #### Scenario: [SES-010] Un 401 en cualquier MFE termina la sesión en la UI
 - **Nivel**: aceptacion
-- **WHEN** cualquier MFE recibe 401 del `bff`
-- **THEN** el shell publica `session:ended` y todos los MFE limpian su caché
+- **WHEN** cualquier MFE recibe 401 del `bff`, sea un módulo montado en el shell (`mf-academico`, `mf-biblioteca`) o una aplicación por ruta (`mf-admin`)
+- **THEN** se publica `session:ended` en `BroadcastChannel('auth')`: lo publica el shell para los módulos montados y el adaptador de `mf-admin` en `/admin`
+- **AND** todos los MFE abiertos en cualquier pestaña limpian su caché y la pestaña que recibió el 401 termina en `/sso`
 
 ### Requisito: Logout revocado en el servidor y registrado por su dueño
 Al cerrar sesión, el `bff` DEBE eliminar la sesión de `session-store` y expirar la cookie, y DEBE pedir a `auth-svc` que registre `revocada_en` y `motivo_revocacion = LOGOUT` en `auth-db`. El `bff` NO DEBE escribir en `auth-db` (R10). La revocación en Redis NO DEBE depender de que `auth-svc` responda.
