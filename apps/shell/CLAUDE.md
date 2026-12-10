@@ -1,7 +1,9 @@
 # shell — host de composición
 
-**Stack:** React + Vite + TypeScript. Carga de remotos: Module Federation (propuesta, pendiente de S2).
-**Subagente:** `frontend-react`. **Contrato que implementa:** `contracts/shell-api.md`.
+**Stack:** React + Vite + TypeScript.
+**Subagente:** `frontend-react`. **Contratos que implementa:** `contracts/shell-api.md`, `contracts/manifiesto.md`.
+
+**Carga de módulos (ADR-0015):** Académico y Biblioteca son custom elements (`<mf-academico>`, `<mf-biblioteca>`). El shell lee `/mf/<nombre>/manifest.json`, lo valida (fallo cerrado) e inserta el script de entrada con `integrity` (SRI SHA-384). SSO (`/sso`) y Administración (`/admin`) van por ruta, con navegación de documento.
 
 ## Responsabilidad
 - Router de nivel superior por prefijo (`/sso`, `/admin`, `/academico`, `/biblioteca`).

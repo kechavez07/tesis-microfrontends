@@ -11,7 +11,7 @@ Formularios de contraseña y TOTP; texto de consentimiento LOPDP versionado; cap
 - Los fotogramas viven en memoria; se liberan tras el envío. Nunca `localStorage`, IndexedDB, descargas ni `console.log` de imágenes.
 - El `nonce` y `challenge_id` se usan tal como llegan y se descartan.
 - Mensajes de error genéricos: no distinguir "usuario no existe" de "contraseña incorrecta", ni qué control biométrico falló.
-- Consentimiento antes de abrir la cámara; ofrecer siempre la alternativa TOTP.
+- Consentimiento antes de abrir la cámara. El enrolamiento facial es obligatorio (ADR-0016): en `PENDIENTE_ENROLAMIENTO`, las condiciones solo ofrecen «Aceptar» y «Cerrar sesión», sin continuar con TOTP. TOTP es únicamente el respaldo ante fallos del factor facial, no una forma de evitar el registro.
 - `getUserMedia` solo en contexto seguro; liberar las pistas de la cámara al salir.
 
 ## Comandos
