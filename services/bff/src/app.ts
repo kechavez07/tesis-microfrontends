@@ -15,6 +15,7 @@ import { SessionController } from './session/session.controller';
 import type { SessionRepository } from './session/session.repository';
 import { SessionService } from './session/session.service';
 import { InternalTokenIssuer } from './tokens/internal-token.issuer';
+import { JwksController } from './tokens/jwks.controller';
 
 export interface AppDependencies {
   redis: RedisPing;
@@ -39,13 +40,18 @@ class AppModule {
       controllers: [
         HealthController,
         SessionController,
-        ...(login ? [AuthController] : []),
+        ...(login ? [AuthController, JwksController] : []),
         ...extraControllers,
       ],
       providers: [
         { provide: REDIS, useValue: deps.redis },
         { provide: SessionService, useValue: sessions },
-        ...(login ? [{ provide: LOGIN_RUNTIME, useValue: login }] : []),
+        ...(login
+          ? [
+              { provide: LOGIN_RUNTIME, useValue: login },
+              { provide: InternalTokenIssuer, useValue: login.issuer },
+            ]
+          : []),
       ],
     };
   }

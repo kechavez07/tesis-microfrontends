@@ -1,5 +1,5 @@
-import { randomUUID, type KeyObject } from 'node:crypto';
-import { SignJWT } from 'jose';
+import { createPublicKey, randomUUID, type KeyObject } from 'node:crypto';
+import { calculateJwkThumbprint, SignJWT } from 'jose';
 import type { Role } from '../session/session.repository';
 
 export type Audience = 'auth-svc' | 'bio-svc' | 'admin-svc' | 'academico-svc' | 'biblioteca-svc';
@@ -35,12 +35,37 @@ const ALLOWED: Record<IssuerState, readonly Audience[]> = {
   ACTIVA: ['auth-svc', 'bio-svc', 'admin-svc', 'academico-svc', 'biblioteca-svc'],
 };
 
+export interface PublicJwk {
+  kty: string;
+  crv: string;
+  x: string;
+  y: string;
+  /** RFC 7638 thumbprint: stable across restarts, new on every key rotation. */
+  kid: string;
+}
+
+/** Copies the public members one by one, so the private `d` can never slip through. */
+async function toPublicJwk(privateKey: KeyObject): Promise<PublicJwk> {
+  const exported = createPublicKey(privateKey).export({ format: 'jwk' });
+  const { kty, crv, x, y } = exported as Omit<PublicJwk, 'kid'>;
+  return { kty, crv, x, y, kid: await calculateJwkThumbprint({ kty, crv, x, y }) };
+}
+
 /** The only signer of internal tokens (D5): a new one per call, one `aud`, ES256, ≤ 300 s. */
 export class InternalTokenIssuer {
+  private readonly published: Promise<PublicJwk>;
+
   constructor(
     private readonly key: KeyObject,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.published = toPublicJwk(key);
+  }
+
+  /** What consumers verify with; published at `/internal/jwks.json`. */
+  publicJwk(): Promise<PublicJwk> {
+    return this.published;
+  }
 
   /** Refuses, signing nothing, any state/audience pair the table does not list. */
   async issue(state: IssuerState, aud: Audience, claims: TokenClaims): Promise<string> {
@@ -50,7 +75,7 @@ export class InternalTokenIssuer {
     const iat = Math.floor(this.now() / 1000);
     const payload = claims.amr ? { roles: claims.roles, amr: claims.amr } : { roles: claims.roles };
     return new SignJWT(payload)
-      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt' })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: (await this.published).kid })
       .setIssuer(ISSUER)
       .setSubject(claims.sub)
       .setAudience(aud)

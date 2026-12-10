@@ -1,3 +1,4 @@
+import { calculateJwkThumbprint } from 'jose';
 import { InternalTokenIssuer, type IssuerState } from '../../src/tokens/internal-token.issuer';
 import { newKeyPair, readInternalToken } from '../support/tokens';
 
@@ -29,6 +30,36 @@ describe('internal token issuer (contracts/token-interno)', () => {
       expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/);
     },
   );
+
+  it('[TOK-001] header is exactly alg, typ and the kid of the signing key (RFC 7638)', async () => {
+    const token = await issuer.issue('ACTIVA', 'auth-svc', claims);
+
+    const { protectedHeader } = await readInternalToken(token, keys.publicKey);
+    expect(protectedHeader).toEqual({
+      alg: 'ES256',
+      typ: 'at+jwt',
+      kid: await calculateJwkThumbprint(keys.publicKey.export({ format: 'jwk' })),
+    });
+  });
+
+  it('[TOK-006] a different signing key gets a different kid', async () => {
+    const other = newKeyPair();
+    const mine = await readInternalToken(
+      await issuer.issue('ACTIVA', 'auth-svc', claims),
+      keys.publicKey,
+    );
+    const theirs = await readInternalToken(
+      await new InternalTokenIssuer(other.privateKey, () => NOW).issue(
+        'ACTIVA',
+        'auth-svc',
+        claims,
+      ),
+      other.publicKey,
+    );
+
+    expect(theirs.protectedHeader.kid).toEqual(expect.any(String));
+    expect(theirs.protectedHeader.kid).not.toBe(mine.protectedHeader.kid);
+  });
 
   it('[TOK-002] lives at most 300 s and is a new token on every call', async () => {
     const first = await readInternalToken(
