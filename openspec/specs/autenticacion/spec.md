@@ -46,7 +46,7 @@ El sistema DEBE responder igual, en contenido y en tiempo comparable, ante cuent
 - **WHEN** ocurre cualquier intento de contraseña, rostro o TOTP
 - **THEN** se inserta `intento_autenticacion` con factor, resultado, IP y `correlation_id`, sin la contraseña ni el código
 - **AND** una petición a `POST /password` de `auth-svc` rechazada antes de evaluar la credencial no es un intento y no inserta `intento_autenticacion`: con token interno inválido (401), con un cuerpo que no cumple el esquema (400 `{error: "solicitud_invalida"}`) o con el verificador Argon2id saturado (503 `{error: "servicio_no_disponible"}`)
-- **AND** con el verificador saturado, la respuesta es la misma exista o no la cuenta, no se crea la fila `sesion` y queda un log `password_saturated` con `correlation_id`
+- **AND** con el verificador saturado, la respuesta es la misma exista o no la cuenta, y esté activa, inactiva o bloqueada, no se crea la fila `sesion` y queda un log `password_saturated` con `correlation_id`
 
 ### Requisito: Factor alternativo TOTP
 El sistema DEBE aceptar TOTP RFC 6238 con ventana ±1 paso y rechazar la reutilización de un paso ya usado.

@@ -112,8 +112,8 @@ paths:
               example: { error: solicitud_invalida }
         '503':
           description: |
-            Verificador Argon2id saturado: no hubo hueco para verificar a tiempo. Se decide antes de
-            saber si la cuenta existe, así que la respuesta es la misma en los dos casos (AUT-004).
+            Verificador Argon2id saturado: no hubo hueco para verificar a tiempo. El 503 y su plazo
+            no dependen de que la cuenta exista, así que la respuesta es la misma en los dos casos (AUT-004).
             No es un intento: no inserta `intento_autenticacion`, no crea la fila `sesion` y deja un
             log `password_saturated` con `correlation_id` (AUT-006).
           content:
