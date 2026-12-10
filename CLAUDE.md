@@ -49,7 +49,7 @@ Commits y títulos de PR convencionales con alcance obligatorio: `feat(bff): emi
 Cada regla indica entre paréntesis su origen: una decisión D1–D12 de `docs/arquitectura/arquitectura_diagramas_tesis.md`, un ADR o un hallazgo de LoginSWS. Cítalas siempre como «R*n*».
 
 - **R1 (D1).** **Ningún token en el navegador.** Solo la cookie opaca `__Host-sid` (o `__Host-presid`) con `HttpOnly; Secure; SameSite=Strict; Path=/`.
-- **R2 (D2).** **Mismo origen**: `/`, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/bff/*`, `/graphql/{admin,academico,biblioteca}`. Sin CORS con credenciales.
+- **R2 (D2).** **Mismo origen**: `/`, `/sso`, `/admin`, `/academico`, `/biblioteca`, `/mf/{academico,biblioteca}/`, `/bff/*`, `/graphql/{admin,academico,biblioteca}`. Sin CORS con credenciales.
 - **R3 (D3).** **Los MFE solo llaman a través del contrato del shell** (`contracts/shell-api.md`).
 - **R4 (D5).** **Tokens internos por servicio** (`contracts/token-interno/contrato.md`): ES256, `typ=at+jwt`, `aud` único, ≤ 300 s; cada backend valida todo y autoriza por rol y propiedad. Fallo cerrado.
 - **R5 (D6).** **Solo `edge-proxy` publica puertos.** Rige en los compose base, ci y prod. La única excepción es `docker-compose.dev.yml`, que publica las bases solo en `127.0.0.1` para depurar y nunca se usa en una medición (ADR-0014).
@@ -74,4 +74,4 @@ Si una tarea parece exigir romper una regla, detente y pregunta al coordinador.
 - Nada que otro agente necesite saber vive solo en una memoria: si importa, va a un archivo versionado.
 
 ## Pendientes que condicionan el diseño
-No implementes un plan B sin ADR: carga de remotos y Next.js (S2). Ya decididos: GraphQL sin supergrafo, un endpoint por módulo (ADR-0011); identidad entre `auth-svc` y `bff` por aserción firmada propia con clave en Docker secrets, OIDC como trabajo futuro (ADR-0012); sin plan B en la nube para la detección de vida, con τ calibrado (ADR-0013); la tesis se evalúa en local y el VPS con CD desde `main` es un extra fuera de la tesis (ADR-0014).
+No implementes un plan B sin ADR. Ya decididos: carga de remotos y Next.js (S2), resuelto por ADR-0015: Académico y Biblioteca son custom elements que el shell carga desde `/mf/<nombre>/` con manifiesto y SRI, y SSO y Administración van por ruta (Administración como zona de Next.js, Multi-Zones); GraphQL sin supergrafo, un endpoint por módulo (ADR-0011); identidad entre `auth-svc` y `bff` por aserción firmada propia con clave en Docker secrets, OIDC como trabajo futuro (ADR-0012); sin plan B en la nube para la detección de vida, con τ calibrado (ADR-0013); la tesis se evalúa en local y el VPS con CD desde `main` es un extra fuera de la tesis (ADR-0014).
