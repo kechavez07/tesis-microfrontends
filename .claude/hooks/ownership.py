@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import posixpath
 import subprocess
 import sys
 
@@ -36,6 +37,13 @@ ZONAS: dict[str, list[str]] = {
               "apps/*/Dockerfile", "services/*/Dockerfile", "services/*/Dockerfile.*", "apps/*/.dockerignore",
               "services/*/.dockerignore", "apps/*/nginx.conf", "services/*/docker/**", "scripts/ci_*", "scripts/verificar_pr.sh"],
     "documentador": ["docs/**", "README.md", "apps/*/README.md", "services/*/README.md"],
+}
+
+# Excepciones por archivo: (carpeta exacta, patrón del nombre). El patrón se aplica solo al nombre,
+# así que «*» no cruza «/», y distingue mayúsculas y minúsculas.
+ARCHIVOS: dict[str, list[tuple[str, str]]] = {
+    # Las pruebas de consumidor del bff generan contracts/pact/bff-*.json; el resto de contracts/** es del arquitecto.
+    "node-backend": [("contracts/pact", "bff-*.json")],
 }
 
 # CLAUDE.md de su propia zona: todos los roles pueden mantener la sección de comandos de su carpeta.
@@ -92,6 +100,11 @@ def match(p: str, patterns: list[str]) -> bool:
     return False
 
 
+def match_archivo(p: str, reglas: list[tuple[str, str]]) -> bool:
+    carpeta, nombre = posixpath.split(posixpath.normpath(p))
+    return any(carpeta == c and fnmatch.fnmatchcase(nombre, n) for c, n in reglas)
+
+
 def main() -> None:
     rol = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -106,7 +119,7 @@ def main() -> None:
     if p is None:
         return
     permitidas = ZONAS[rol] + [f".claude/rules/aprendizajes/{rol}.md"]
-    if match(p, permitidas):
+    if match(p, permitidas) or match_archivo(p, ARCHIVOS.get(rol, [])):
         return
     zona = ", ".join(ZONAS[rol]) or "ninguna (rol de solo lectura)"
     print(f"[ownership] BLOQUEADO: el rol '{rol}' no escribe en {p}. Tu zona: {zona}. "
