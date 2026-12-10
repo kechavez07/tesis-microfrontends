@@ -278,14 +278,11 @@ def _unavailable(*_, **__):
     raise ConnectionError("dependencia sin respuesta")
 
 
-@pytest.mark.parametrize(
-    "broken",
-    ["record_attempt", "roles", "reset_totp_failures", "sign_assertion"],
-)
-def test_aut_006_si_falla_un_paso_previo_la_sesion_sigue_pendiente(
+@pytest.mark.parametrize("broken", ["roles", "sign_assertion", "complete_totp_success"])
+def test_aut_006_si_falla_antes_de_confirmar_no_hay_ok_y_la_sesion_sigue_pendiente(
     enroll, verify, repository, monkeypatch, broken
 ):
-    """[AUT-006] [AUT-007] La sesión se activa al final: sin auditoría ni aserción no hay ACTIVA."""
+    """[AUT-006] [AUT-007] Sin aserción o sin transacción no hay OK ni sesión activa."""
     account, session_id = enroll()
     if broken == "sign_assertion":
         monkeypatch.setattr("app.second_factor.sign_assertion", _unavailable)
@@ -297,36 +294,40 @@ def test_aut_006_si_falla_un_paso_previo_la_sesion_sigue_pendiente(
     assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
     session = repository.session(session_id)
     assert (session["state"], session["amr"]) == ("PENDIENTE_TOTP", [])
-    # Si el registro funciona, el último no puede decir OK; si es él quien falla, no hay filas.
-    expected = [] if broken == "record_attempt" else ["OK", "FALLO_CREDENCIAL"]
-    assert [a["result"] for a in repository.attempts] == expected
+    assert repository.attempts == []
 
 
 def test_aut_006_si_la_presesion_se_cierra_entretanto_no_hay_asercion_y_queda_el_fallo(
     enroll, verify, repository, monkeypatch
 ):
-    """[AUT-006] [AUT-007] `complete_session` devuelve False: se descarta la aserción."""
+    """[AUT-006] [AUT-007] La presesión se revoca mientras se firma: se descarta la aserción."""
     account, session_id = enroll()
-    monkeypatch.setattr(repository, "complete_session", lambda *a, **k: False)
+
+    def revoke_meanwhile(_user_id):
+        repository.session(session_id)["state"] = "REVOCADA"
+        return []
+
+    monkeypatch.setattr(repository, "roles", revoke_meanwhile)
 
     response = verify(account, session_id, totp_code())
 
     assert (response.status_code, response.json()) == (401, UNIFORM_401)
-    assert [a["result"] for a in repository.attempts] == ["OK", "FALLO_CREDENCIAL"]
+    assert [a["result"] for a in repository.attempts] == ["FALLO_CREDENCIAL"]
 
 
-def test_aut_006_si_completar_la_sesion_lanza_queda_registrado_el_fallo(
+def test_aut_007_si_falla_el_reinicio_del_contador_el_acceso_confirmado_se_entrega(
     enroll, verify, repository, monkeypatch
 ):
-    """[AUT-006] El último registro no puede decir OK si la sesión no se activó."""
+    """[AUT-007] El reinicio va tras la transacción: su fallo no deja una sesión sin aserción."""
     account, session_id = enroll()
-    monkeypatch.setattr(repository, "complete_session", _unavailable)
+    monkeypatch.setattr(repository, "reset_totp_failures", _unavailable)
 
     response = verify(account, session_id, totp_code())
 
-    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
-    assert [a["result"] for a in repository.attempts] == ["OK", "FALLO_CREDENCIAL"]
-    assert repository.session(session_id)["state"] == "PENDIENTE_TOTP"
+    assert response.status_code == 200
+    assert "asercion" in response.json()
+    assert repository.session(session_id)["state"] == "ACTIVA"
+    assert [a["result"] for a in repository.attempts] == ["OK"]
 
 
 def test_aut_019_un_secreto_provisional_nunca_verifica(enroll, verify, repository):

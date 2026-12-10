@@ -169,13 +169,21 @@ class FakeRepository:
     def reset_totp_failures(self, user_id):
         self.totp_failures[user_id] = 0
 
-    def complete_session(self, session_id, *, state, amr):
+    def complete_totp_success(self, session_id, *, user_id, state, amr, ip, correlation_id):
+        """En la base real, una sola transacción."""
         session = self.session(session_id)
-        if session["state"] not in ("PENDIENTE_TOTP", "PENDIENTE_ROSTRO"):
-            return False
-        session["state"] = state
-        session["amr"] = amr
-        return True
+        completed = session["state"] in ("PENDIENTE_TOTP", "PENDIENTE_ROSTRO")
+        if completed:
+            session["state"] = state
+            session["amr"] = amr
+        self.record_attempt(
+            user_id=user_id,
+            factor="TOTP",
+            result="OK" if completed else "FALLO_CREDENCIAL",
+            ip=ip,
+            correlation_id=correlation_id,
+        )
+        return completed
 
     def record_attempt(self, *, user_id, factor, result, ip, correlation_id):
         self.attempts.append(

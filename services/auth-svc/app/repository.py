@@ -278,18 +278,32 @@ class SqlRepository:
                 update(LockState).where(LockState.usuario_id == user_id).values(fallos_totp=0)
             )
 
-    def complete_session(self, session_id: uuid.UUID, *, state: str, amr: list[str]) -> bool:
+    def complete_totp_success(
+        self, session_id: uuid.UUID, *, user_id, state: str, amr: list[str], ip, correlation_id
+    ) -> bool:
+        # Sesión y auditoría en una sola transacción: se confirman juntas o ninguna (AUT-006).
         # Solo desde una presesión de segundo factor: una sesión ya revocada no se reabre.
         with OrmSession(self._engine) as db, db.begin():
             result = db.execute(
                 update(Session)
                 .where(
                     Session.id == session_id,
+                    Session.usuario_id == user_id,
                     Session.estado.in_(("PENDIENTE_TOTP", "PENDIENTE_ROSTRO")),
                 )
                 .values(estado=state, amr=amr)
             )
-        return result.rowcount == 1
+            completed = result.rowcount == 1
+            db.add(
+                AuthAttempt(
+                    usuario_id=user_id,
+                    factor="TOTP",
+                    resultado="OK" if completed else "FALLO_CREDENCIAL",
+                    ip=ip,
+                    correlation_id=correlation_id,
+                )
+            )
+        return completed
 
     def create_session(self, user_id: uuid.UUID, state: str, ip: str) -> uuid.UUID:
         session_id = uuid.uuid4()

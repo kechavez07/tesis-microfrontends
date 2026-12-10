@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from support import KID, NOW, TOTP_SECRET, ec_key, internal_token, totp_code, totp_step
 
 IP = "203.0.113.7"
@@ -271,8 +272,27 @@ def test_aut_007_completar_la_sesion_solo_desde_una_presesion_de_segundo_factor(
     pending = make_session(user_id, "PENDIENTE_TOTP")
     revoked = make_session(user_id, "REVOCADA")
 
-    assert totp_repository.complete_session(pending, state="ACTIVA", amr=["pwd", "otp"]) is True
-    assert totp_repository.complete_session(revoked, state="ACTIVA", amr=["pwd", "otp"]) is False
+    def complete(session_id):
+        return totp_repository.complete_totp_success(
+            session_id,
+            user_id=user_id,
+            state="ACTIVA",
+            amr=["pwd", "otp"],
+            ip=IP,
+            correlation_id=uuid.uuid4(),
+        )
+
+    assert complete(pending) is True
+    assert complete(revoked) is False
+    with engine.connect() as connection:
+        results = connection.execute(
+            text(
+                "SELECT resultado::text FROM intento_autenticacion WHERE usuario_id = :u "
+                "ORDER BY resultado::text"
+            ),
+            {"u": user_id},
+        ).scalars()
+        assert list(results) == ["FALLO_CREDENCIAL", "OK"]
     states = {
         sid: _row(engine, "SELECT estado::text AS e, amr FROM sesion WHERE id = :id", id=sid)
         for sid in (pending, revoked)
@@ -381,3 +401,72 @@ def test_r13_la_migracion_0003_solo_expande(engine):
     assert all(c.column_default == "0" and c.is_nullable == "NO" for c in columns.values())
     roles = engine.connect().execute(text("SELECT codigo::text FROM rol")).scalars().all()
     assert sorted(roles) == ["ADMIN", "BIBLIOTECARIO", "DOCENTE", "ESTUDIANTE"]
+
+
+@pytest.fixture
+def break_write(engine):
+    """Hace fallar en PostgreSQL una escritura de las filas de un usuario concreto."""
+    created = []
+
+    def break_on(table, event, user_id):
+        name = f"falla_{uuid.uuid4().hex}"
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    f"CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS "
+                    "$$ BEGIN RAISE EXCEPTION 'fallo provocado'; END $$"
+                )
+            )
+            connection.execute(
+                text(
+                    f"CREATE TRIGGER {name} BEFORE {event} ON {table} FOR EACH ROW "
+                    f"WHEN (NEW.usuario_id = '{uuid.UUID(str(user_id))}') "
+                    f"EXECUTE FUNCTION {name}()"
+                )
+            )
+        created.append((name, table))
+
+    yield break_on
+    with engine.begin() as connection:
+        for name, table in created:
+            connection.execute(text(f"DROP TRIGGER {name} ON {table}"))
+            connection.execute(text(f"DROP FUNCTION {name}()"))
+
+
+@pytest.mark.parametrize(
+    ("table", "event"),
+    [("sesion", "UPDATE"), ("intento_autenticacion", "INSERT")],
+    ids=["falla-la-sesion", "falla-el-intento"],
+)
+def test_aut_006_si_falla_la_transaccion_no_queda_intento_y_la_sesion_sigue_pendiente(
+    engine, totp_repository, make_user, make_session, add_totp, break_write, table, event
+):
+    """[AUT-006] [AUT-007] Sesión y auditoría se confirman juntas o ninguna."""
+    from app.second_factor import verify_totp
+
+    user_id, _ = make_user()
+    add_totp(user_id)
+    session_id = make_session(user_id)
+    break_write(table, event, user_id)
+
+    with pytest.raises(DBAPIError, match="fallo provocado"):
+        verify_totp(
+            totp_repository,
+            user_id=user_id,
+            session_id=session_id,
+            code=totp_code(),
+            ip=IP,
+            correlation_id=uuid.uuid4(),
+            now=NOW,
+            assertion_key=ec_key(),
+        )
+
+    attempts = _row(
+        engine, "SELECT count(*) AS n FROM intento_autenticacion WHERE usuario_id = :u", u=user_id
+    )
+    session = _row(
+        engine, "SELECT estado::text AS e, amr FROM sesion WHERE id = :id", id=session_id
+    )
+    assert attempts.n == 0
+    assert session.e == "PENDIENTE_TOTP"
+    assert not session.amr
