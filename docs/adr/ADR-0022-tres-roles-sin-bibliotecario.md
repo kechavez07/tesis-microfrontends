@@ -27,5 +27,5 @@ Los roles son exactamente `ESTUDIANTE`, `DOCENTE` y `ADMIN`. `BIBLIOTECARIO` se 
 
 - **Contratos:** `contracts/token-interno/contrato.md` (claim `roles`), `contracts/shell-api.md` (`Rol`) y `contracts/openapi/bff-auth.yaml` 0.3.0 (`Sesion.roles`) sin `BIBLIOTECARIO`. Quitar un valor de un enum rompe a quien lo emita; ningún usuario lo tiene asignado.
 - **Escenarios:** [FE-003] cita tres roles (cambio `modulos-de-negocio`, sección «Alineación»).
-- **Código (otras zonas, tareas en `openspec/changes/modulos-de-negocio/tasks.md`):** `auth-svc` retira el rol con una migración hacia adelante (R13) y actualiza `ROLE_CODES`; el `bff` lo quita de `ROLES` y del tipo `Role`; `qa-aceptacion` ajusta el comentario de la prueba de [FE-003]; `apps/mf-biblioteca/CLAUDE.md` y `services/biblioteca-svc/CLAUDE.md` dejan de citarlo.
+- **Código (otras zonas, tareas en `openspec/changes/archive/modulos-de-negocio/tasks.md`):** `auth-svc` retira el rol con una migración hacia adelante (R13) y actualiza `ROLE_CODES`; el `bff` lo quita de `ROLES` y del tipo `Role`; `qa-aceptacion` ajusta el comentario de la prueba de [FE-003]; `apps/mf-biblioteca/CLAUDE.md` y `services/biblioteca-svc/CLAUDE.md` dejan de citarlo.
 - **Trabajo futuro:** préstamos, devoluciones y un rol de gestión del catálogo, si la plataforma se ampliara.

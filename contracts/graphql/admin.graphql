@@ -1,5 +1,5 @@
 # Servicio GraphQL de administración (`admin-svc`), expuesto solo como `POST /graphql/admin` (ADR-0011).
-# Cambio SDD: openspec/changes/modulos-de-negocio (capacidad `administracion`, escenarios ADM-NNN).
+# Escenarios: openspec/specs/administracion/spec.md (ADM-NNN); cambio archivado en openspec/changes/archive/modulos-de-negocio.
 #
 # Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
 # - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.
