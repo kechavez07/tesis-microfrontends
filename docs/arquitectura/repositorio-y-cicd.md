@@ -130,8 +130,9 @@ aceptacion (solo PR → main) ────────────────�
 
 **Contratos (Pact) con GraphQL.** El BFF es consumidor: sus tests generan `contracts/pact/bff-<svc>.json`.
 `node-backend` escribe y commitea esos archivos `contracts/pact/bff-*.json`; el resto de `contracts/**`
-(OpenAPI, SDL, token interno y cualquier otro pact) es solo del `arquitecto`. Cada servicio es proveedor y verifica ese archivo en su `make test-contract`. `filters.yml` hace que
-un cambio en `contracts/pact/bff-auth-svc*.json` dispare también a `auth-svc`. Para la tesis no hace falta
+(OpenAPI, SDL, token interno y cualquier otro pact) es solo del `arquitecto`. Cada servicio es
+proveedor y verifica ese archivo en su `make test-contract`. `filters.yml` hace que un cambio en
+`contracts/pact/bff-auth-svc*.json` dispare también a `auth-svc`. Para la tesis no hace falta
 Pact Broker: los pacts viven en el repo y se revisan por PR.
 
 **Lo compartido dispara a sus consumidores.** Un cambio en `packages/**` prueba los cinco frontends.
