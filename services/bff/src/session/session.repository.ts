@@ -40,6 +40,10 @@ export interface SessionRepository {
     record: SessionRecord,
     ttlSeconds: number,
   ): Promise<boolean>;
+  /** Deletes the session and drops it from the user's index. Idempotent. */
+  remove(sidHash: string, usuarioId: string): Promise<void>;
+  /** Deletes a presession (its attempts are over). Idempotent. */
+  removePresession(presidHash: string): Promise<void>;
   find(sidHash: string): Promise<SessionRecord | null>;
   renew(sidHash: string, ttlSeconds: number): Promise<void>;
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PRESESSION_TTL_SECONDS } from './cookies';
 import type {
   NextFactor,
+  PresessionRecord,
   Role,
   SessionRecord,
   SessionRepository,
@@ -49,6 +50,24 @@ export class SessionService {
     const record = { ...input, creadaEn: this.now() };
     await this.repository.savePresession(hashOf(presid), record, PRESESSION_TTL_SECONDS);
     return presid;
+  }
+
+  /** The presession behind an identifier, or null when it expired or never existed. */
+  getPresession(presid: string): Promise<PresessionRecord | null> {
+    return this.repository.findPresession(hashOf(presid));
+  }
+
+  deletePresession(presid: string): Promise<void> {
+    return this.repository.removePresession(hashOf(presid));
+  }
+
+  /** Deletes the session (logout). Idempotent: an unknown identifier is a no-op. */
+  async revoke(sid: string): Promise<void> {
+    const sidHash = hashOf(sid);
+    const record = await this.repository.find(sidHash);
+    if (record) {
+      await this.repository.remove(sidHash, record.usuarioId);
+    }
   }
 
   /** Replaces a presession with a session under a new identifier (SES-003). */

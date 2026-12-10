@@ -21,8 +21,8 @@ test.describe('biometria', () => {
   });
 
   test.fixme('[BIO-008] Las imágenes no viajan por GraphQL', async ({ page, request }) => {
-    // WHEN se intenta enviar una imagen como variable de una operación en `/graphql`
-    // THEN el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún subgrafo
+    // WHEN se intenta enviar una imagen como variable de una operación en `/graphql/*`
+    // THEN el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún servicio
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
@@ -42,6 +42,14 @@ test.describe('biometria', () => {
   test.fixme('[BIO-018] Revocar el consentimiento elimina la plantilla', async ({ page, request }) => {
     // WHEN el usuario revoca su consentimiento
     // THEN la plantilla se elimina físicamente, el factor pasa a TOTP y queda auditoría
+    expect(true).toBe(false); // reemplazar por la verificación real
+  });
+
+  test.fixme('[BIO-019] Reto de enrolamiento con sesión ACTIVA pwd + otp', async ({ page, request }) => {
+    // GIVEN una sesión ACTIVA con `amr = ["pwd","otp"]`, `X-CSRF-Token` válido y consentimiento biométrico vigente
+    // WHEN solicita `POST /bff/auth/face/enroll/challenge`
+    // THEN recibe 201 con `{challenge_id, nonce, instruccion, expira_en}` y `expira_en` ≤ 60 s
+    // AND en `bio-db` existe un `reto_liveness` con `proposito = ENROLAMIENTO`, ligado al usuario y a su `sesion_ref`, que guarda `nonce_hash` y no el nonce
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 });
