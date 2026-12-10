@@ -1,0 +1,80 @@
+# Servicio GraphQL de biblioteca (`biblioteca-svc`), expuesto solo como `POST /graphql/biblioteca` (ADR-0011).
+# Cambio SDD: openspec/changes/modulos-de-negocio (capacidad `biblioteca`, escenarios BIB-NNN).
+#
+# Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
+# - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.
+# - Sin directivas de federación. Introspección deshabilitada en producción en el `bff` y en el servicio (R15).
+# - Identidad solo por el token interno (`aud=biblioteca-svc`): `sub` es el UUID lógico de `usuario.id` de `auth-svc` (R10).
+# - Todas las operaciones exigen ESTUDIANTE o DOCENTE en `roles`; cualquier otro rol → FORBIDDEN (ADR-0022).
+# - Catálogo fijo, cargado de docs/datos/libros.json por semillas. No hay operaciones de catálogo.
+# - Errores al cliente genéricos en `extensions.code` (R14): FORBIDDEN, BAD_USER_INPUT, SIN_EJEMPLARES,
+#   LIMITE_RESERVAS, INTERNAL_SERVER_ERROR. FORBIDDEN es idéntico cuando la reserva es ajena y cuando no existe.
+
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+"Fecha y hora ISO 8601 con zona horaria (RFC 3339)."
+scalar FechaHora
+
+type Libro {
+  "Código del catálogo, por ejemplo BIB-0001."
+  codigo: String!
+  titulo: String!
+  autor: String!
+  anio: Int!
+  categoria: String!
+  "Ejemplares totales (libros.json)."
+  ejemplares: Int!
+  "ejemplares menos las reservas ACTIVA del libro; nunca negativo."
+  disponibles: Int!
+}
+
+type PaginaLibros {
+  elementos: [Libro!]!
+  total: Int!
+}
+
+enum EstadoReserva {
+  ACTIVA
+  CANCELADA
+}
+
+type Reserva {
+  id: ID!
+  libro: Libro!
+  estado: EstadoReserva!
+  creadaEn: FechaHora!
+  canceladaEn: FechaHora
+}
+
+type Query {
+  """
+  Busca por título o autor (contiene, sin distinguir mayúsculas). Sin busqueda devuelve todo el catálogo.
+  busqueda entre 1 y 100 caracteres tras recortar espacios; limite entre 1 y 50; desplazamiento ≥ 0;
+  fuera de rango → BAD_USER_INPUT. Orden por título. Escenarios: BIB-001, BIB-002.
+  """
+  libros(busqueda: String, limite: Int = 20, desplazamiento: Int = 0): PaginaLibros!
+
+  """
+  Reservas del usuario que llama, de la más reciente a la más antigua; filtra por estado si se indica.
+  limite entre 1 y 50. Escenario: BIB-006.
+  """
+  misReservas(estado: EstadoReserva, limite: Int = 20): [Reserva!]!
+}
+
+type Mutation {
+  """
+  Reserva un ejemplar. Libro inexistente → BAD_USER_INPUT; disponibles = 0 → SIN_EJEMPLARES;
+  3 reservas ACTIVA del usuario → LIMITE_RESERVAS. La comprobación y la escritura son atómicas.
+  Escenarios: BIB-003, BIB-004, BIB-005, BIB-009.
+  """
+  reservar(codigoLibro: String!): Reserva!
+
+  """
+  Cancela una reserva propia y libera el ejemplar. Idempotente sobre una reserva propia ya CANCELADA.
+  Reserva ajena o inexistente → FORBIDDEN sin cambiar nada. Escenarios: BIB-007, BIB-008.
+  """
+  cancelarReserva(id: ID!): Reserva!
+}

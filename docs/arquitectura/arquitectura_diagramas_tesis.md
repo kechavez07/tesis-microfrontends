@@ -57,10 +57,9 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | Elemento | Tipo | Descripción técnica |
 |---|---|---|
 | Plataforma Universitaria con SSO Biométrico | Sistema (en alcance) | Aplicación web compuesta por microfrontends que ofrece autenticación única de dos factores (contraseña + rostro, alternativa TOTP) y acceso por rol a administración, gestión académica y biblioteca. |
-| Estudiante | Persona | Consulta información académica, reserva y presta material bibliográfico. Roles: `ESTUDIANTE`. |
-| Docente | Persona | Gestiona cursos, calificaciones y consulta biblioteca. Rol: `DOCENTE`. |
-| Administrador | Persona | Gestiona usuarios, roles, estado de cuentas, revocación de sesiones y reenrolamiento biométrico. Rol: `ADMIN`. |
-| Bibliotecario | Persona | Gestiona catálogo, préstamos, devoluciones y reservas. Rol: `BIBLIOTECARIO`. |
+| Estudiante | Persona | Consulta sus materias y notas; busca y reserva libros. Rol: `ESTUDIANTE`. |
+| Docente | Persona | Consulta a los estudiantes de su semestre y registra sus notas; busca y reserva libros. Rol: `DOCENTE`. |
+| Administrador | Persona | Gestiona usuarios, roles, asignación de semestre, estado de cuentas, revocación de sesiones y reenrolamiento biométrico. Rol: `ADMIN`. |
 | Navegador con cámara web | Dispositivo del usuario | Contexto seguro (HTTPS) con acceso WebRTC `getUserMedia`; ejecuta los microfrontends. |
 | Aplicación autenticadora TOTP | Sistema externo (dispositivo del usuario) | Genera códigos RFC 6238 como factor alternativo no biométrico. Sin conexión de red con la plataforma; relación indirecta a través del usuario. |
 | Servidor SMTP institucional | Sistema externo | Envía notificaciones de seguridad: bloqueo de cuenta, desactivación de biometría, cambio de contraseña, revocación de consentimiento. |
@@ -69,7 +68,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 
 | Origen → Destino | Etiqueta | Protocolo |
 |---|---|---|
-| Estudiante, Docente, Administrador, Bibliotecario → Plataforma | Se autentica (contraseña + rostro o TOTP) y opera según su rol | HTTPS (TLS 1.2+/1.3) vía navegador |
+| Estudiante, Docente, Administrador → Plataforma | Se autentica (contraseña + rostro o TOTP) y opera según su rol | HTTPS (TLS 1.2+/1.3) vía navegador |
 | Usuario → Aplicación TOTP | Lee el código de 6 dígitos cuando no usa biometría | Fuera de banda |
 | Plataforma → Servidor SMTP | Notificaciones de eventos de seguridad | SMTP con STARTTLS, autenticado |
 
@@ -162,8 +161,8 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 18. `bio-svc` → `bio-db`: validar nonce (existe, pertenece al usuario y a la presesión, no expirado, no consumido) y marcarlo consumido atómicamente.
 19. `bio-svc`: control de calidad (un solo rostro, pose, iluminación, resolución) → PAD pasivo Silent-Face por fotograma → verificación del gesto activo a través de la secuencia → selección del mejor fotograma → embedding ArcFace (512-D).
 20. `bio-svc` → `bio-db`: leer plantilla cifrada; descifrar AES-256-GCM en memoria con la clave del Docker secret (`key_id`, AAD = `usuario_id‖version_modelo`).
-21. `bio-svc`: similitud coseno ≥ umbral τ calibrado (FMR 1/10 000, LFW); descartar fotogramas y embedding de la memoria.
-22. `bio-svc` → `auth-svc`: `{pad_ok, reto_ok, match, puntaje}` (nunca el embedding ni imágenes).
+21. `bio-svc`: distancia coseno ArcFace (DeepFace) ≤ umbral τ calibrado (FMR 1/10 000, LFW) (ADR-0021); descartar fotogramas y embedding de la memoria.
+22. `bio-svc` → `auth-svc`: `{pad_ok, reto_ok, match, puntaje}`, con `puntaje` = distancia coseno (nunca el embedding ni imágenes).
 23. `auth-svc` → `auth-db`: registrar intento FACE; reiniciar contadores consecutivos; registrar auditoría.
 24. `auth-svc` → `bff`: aserción firmada `{sub, roles, amr: ["pwd","face"], auth_time}`.
 25. `bff` → `session-store`: eliminar sesión pendiente; crear sesión nueva con **identificador regenerado** (prevención de fijación de sesión), `estado=ACTIVA`, roles, `csrf_secret`, TTL inactividad 15 min, absoluto 8 h.
@@ -322,8 +321,8 @@ TB1 Internet ↔ Borde · TB2 Borde ↔ Aplicación · TB3 Aplicación ↔ Encla
 | `usuario` | `id` UUID · `email` CITEXT · `nombre_completo` VARCHAR(150) · `estado` ENUM(ACTIVO, SUSPENDIDO, BLOQUEADO) · `creado_en` TIMESTAMPTZ · `actualizado_en` TIMESTAMPTZ | PK `id`; UNIQUE `email` |
 | `credencial_password` | `usuario_id` UUID · `hash` TEXT (Argon2id, parámetros embebidos) · `cambiado_en` TIMESTAMPTZ · `debe_cambiar` BOOLEAN | PK/FK `usuario_id` → `usuario.id` (1:1) |
 | `factor_totp` | `id` UUID · `usuario_id` UUID · `secreto_cifrado` BYTEA · `key_id` VARCHAR · `activado_en` TIMESTAMPTZ · `ultimo_paso_usado` BIGINT | PK `id`; FK `usuario_id` UNIQUE (1:0..1); `ultimo_paso_usado` evita replay |
-| `rol` | `id` SMALLINT · `codigo` ENUM(ESTUDIANTE, DOCENTE, ADMIN, BIBLIOTECARIO) · `descripcion` TEXT | PK `id`; UNIQUE `codigo` |
-| `permiso` | `id` INT · `codigo` VARCHAR (p. ej. `biblioteca:prestamo:crear`) | PK `id`; UNIQUE `codigo` |
+| `rol` | `id` SMALLINT · `codigo` ENUM(ESTUDIANTE, DOCENTE, ADMIN) (ADR-0022) · `descripcion` TEXT | PK `id`; UNIQUE `codigo` |
+| `permiso` | `id` INT · `codigo` VARCHAR (p. ej. `biblioteca:reserva:crear`) | PK `id`; UNIQUE `codigo` |
 | `rol_permiso` | `rol_id` · `permiso_id` | PK compuesta; FK a `rol` y `permiso` (N:M) |
 | `usuario_rol` | `usuario_id` · `rol_id` · `asignado_por` UUID · `asignado_en` TIMESTAMPTZ | PK compuesta; FK a `usuario` y `rol` (N:M) |
 | `sesion` | `id` UUID · `usuario_id` UUID · `sid_hash` CHAR(64) · `estado` ENUM(PENDIENTE_ROSTRO, PENDIENTE_TOTP, ACTIVA, EXPIRADA, REVOCADA) · `amr` TEXT[] · `ip` INET · `user_agent_hash` CHAR(64) · `creada_en` · `ultima_actividad` · `expira_absoluta` · `revocada_en` TIMESTAMPTZ · `motivo_revocacion` VARCHAR | PK `id`; FK `usuario_id`; índice `(usuario_id, estado)`. Registro de auditoría de la sesión; el estado autoritativo en tiempo real vive en Redis |
@@ -339,6 +338,21 @@ TB1 Internet ↔ Borde · TB2 Borde ↔ Aplicación · TB3 Aplicación ↔ Encla
 | `plantilla_biometrica` | `id` UUID · `usuario_ref` UUID · `embedding_cifrado` BYTEA · `iv` BYTEA(12) · `key_id` VARCHAR · `modelo` VARCHAR (ArcFace) · `version_modelo` VARCHAR · `dimension` SMALLINT (512) · `calidad` NUMERIC · `estado` ENUM(ACTIVA, REVOCADA) · `creada_en` · `revocada_en` TIMESTAMPTZ | PK `id`; referencia lógica a `usuario.id`; índice parcial UNIQUE `(usuario_ref) WHERE estado='ACTIVA'`; tag GCM incluido en `embedding_cifrado`; AAD = `usuario_ref‖version_modelo` |
 | `reto_liveness` | `id` UUID · `usuario_ref` UUID · `presesion_ref` UUID · `nonce_hash` CHAR(64) · `gesto` VARCHAR · `emitido_en` · `expira_en` · `consumido_en` TIMESTAMPTZ NULL · `resultado` VARCHAR NULL | PK `id`; UNIQUE `nonce_hash`; consumo atómico (`UPDATE … WHERE consumido_en IS NULL AND expira_en > now()`) |
 | `clave_cifrado` | `key_id` VARCHAR · `algoritmo` (AES-256-GCM) · `estado` ENUM(ACTIVA, SOLO_DESCIFRADO, RETIRADA) · `creada_en` · `retirada_en` | PK `key_id`; solo metadatos; el material está en Docker secret |
+
+**Esquema `academico-db` (dueño: `academico-svc`; cambio `modulos-de-negocio`, ADR-0020)**
+
+| Entidad | Atributos (tipo) | Claves y restricciones |
+|---|---|---|
+| `materia` | `id` UUID · `codigo` VARCHAR · `nombre` VARCHAR · `semestre` ENUM(PRIMERO, SEGUNDO) | PK `id`; UNIQUE `codigo` |
+| `asignacion_semestre` | `usuario_ref` UUID · `perfil` ENUM(ESTUDIANTE, DOCENTE) · `semestre` ENUM(PRIMERO, SEGUNDO) · `nombre` VARCHAR(150) · `actualizada_en` TIMESTAMPTZ | PK `usuario_ref` (referencia lógica a `usuario.id`); `nombre` es copia para mostrar |
+| `calificacion` | `estudiante_ref` UUID · `materia_id` UUID · `nota` NUMERIC(4,2) CHECK 0–10 · `registrada_por` UUID · `actualizada_en` TIMESTAMPTZ | PK `(estudiante_ref, materia_id)`; FK `materia_id`; `estudiante_ref` y `registrada_por` lógicas |
+
+**Esquema `biblioteca-db` (dueño: `biblioteca-svc`; cambio `modulos-de-negocio`)**
+
+| Entidad | Atributos (tipo) | Claves y restricciones |
+|---|---|---|
+| `libro` | `codigo` VARCHAR · `titulo` · `autor` · `anio` SMALLINT · `categoria` · `ejemplares` SMALLINT | PK `codigo`; cargado de `docs/datos/libros.json` |
+| `reserva` | `id` UUID · `usuario_ref` UUID · `libro_codigo` VARCHAR · `estado` ENUM(ACTIVA, CANCELADA) · `creada_en` · `cancelada_en` TIMESTAMPTZ NULL | PK `id`; FK `libro_codigo`; `usuario_ref` lógica; índice `(usuario_ref, estado)`; reservar bloquea la fila de `libro` para respetar `ejemplares` y el máximo de 3 activas |
 
 **Almacén `session-store` (Redis, dueño: `bff`) — estructura no relacional**
 

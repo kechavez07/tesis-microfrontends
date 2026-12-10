@@ -17,7 +17,8 @@ Claims:
 | `iss` | `https://bff.internal` | Sí |
 | `sub` | UUID de `usuario.id`; o la cadena `bff` solo en la llamada a `POST /password` de `auth-svc`, donde aún no hay usuario (RFC 9068 §2.2). Cualquier otro endpoint de cualquier consumidor rechaza `sub=bff` con 401 (TOK-016) | Sí |
 | `aud` | **un solo valor**: `auth-svc`, `bio-svc`, `admin-svc`, `academico-svc` o `biblioteca-svc` | Sí |
-| `roles` | arreglo de `ESTUDIANTE`, `DOCENTE`, `ADMIN`, `BIBLIOTECARIO` | Sí (vacío en llamadas de login) |
+| `roles` | arreglo de `ESTUDIANTE`, `DOCENTE`, `ADMIN` (ADR-0022) | Sí (vacío en llamadas de login) |
+| `act` | `{"sub": "admin-svc"}`: solo en tokens `aud=auth-svc` emitidos por intercambio (sección «Intercambio», ADR-0020) | No |
 | `amr` | `["pwd","face"]` o `["pwd","otp"]` | Sí en sesión activa (o `PENDIENTE_ENROLAMIENTO`); ausente en la llamada de contraseña y en las de presesión |
 | `iat`, `exp` | `exp - iat ≤ 300` | Sí |
 | `jti` | UUID aleatorio | Sí |
@@ -38,6 +39,23 @@ La función del `bff` que firma los tokens recibe el estado de la sesión o pres
 | `ACTIVA` | todos: `auth-svc`, `bio-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc` |
 
 Nunca se firma un token con `aud` `admin-svc`, `academico-svc` o `biblioteca-svc` si la sesión no está en `ACTIVA`, ni uno con `aud=bio-svc` fuera de `PENDIENTE_ROSTRO`, `PENDIENTE_ENROLAMIENTO` y `ACTIVA` (los únicos estados con rutas que llegan a `bio-svc`).
+
+## Intercambio y revocación a petición de `admin-svc` (ADR-0020, TOK-019 a TOK-021)
+
+`admin-svc` no puede llamar a `auth-svc` con su token (`aud=admin-svc`). Para administrar usuarios usa dos endpoints internos del `bff`, solo en la red interna (el `edge-proxy` bloquea `/internal/*`), los dos con su token como `Authorization: Bearer`:
+
+| Endpoint | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /internal/token/intercambio` | `{"aud": "auth-svc"}` | 200 `{"token": "<JWS>"}` |
+| `POST /internal/sesiones/revocacion` | `{"usuario_id": "<uuid>"}` | 204, idempotente; borra todas las sesiones de `user_sessions:{usuario_id}` |
+
+Comprobaciones del `bff` en los dos, en este orden y con fallo cerrado:
+
+1. El token recibido supera los pasos 1–6 de «Validación obligatoria» con `aud=admin-svc`; si no, 401.
+2. `roles` contiene `ADMIN` y `sid` corresponde a una sesión `ACTIVA` en Redis; si no, 403.
+3. Solo intercambio: el `aud` pedido es `auth-svc`; cualquier otro, 403.
+
+El token emitido por intercambio conserva `sub`, `roles`, `amr` y `sid`; añade `act: {"sub": "admin-svc"}`; lleva `jti` nuevo y `exp` = mínimo entre el `exp` recibido y `iat + 300`. La regla del emisor (TOK-017) se aplica igual. `auth-svc` acepta sus endpoints `/admin/usuarios*` solo con `ADMIN` en `roles` y `act.sub = "admin-svc"`, y rechaza `act` en cualquier otro endpoint. Por eso los tokens con `aud=admin-svc` llevan siempre `sid`.
 
 ## JWKS
 

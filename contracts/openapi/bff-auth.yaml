@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bff — autenticación y sesión (navegador ↔ bff)
-  version: 0.2.0
+  version: 0.3.0
   summary: Rutas /bff/auth/* y /bff/session que usan shell y mf-sso.
   description: |
     Contrato público del `bff` para el login de dos factores, el primer ingreso, el enrolamiento
@@ -708,7 +708,8 @@ components:
         roles:
           type: array
           uniqueItems: true
-          items: { type: string, enum: [ESTUDIANTE, DOCENTE, ADMIN, BIBLIOTECARIO] }
+          items: { type: string, enum: [ESTUDIANTE, DOCENTE, ADMIN] }
+          description: Roles de la plataforma (ADR-0022).
         csrfToken:
           type: string
           minLength: 32
