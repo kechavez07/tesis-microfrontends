@@ -167,6 +167,8 @@ jobs:
     if: ${{ github.base_ref == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      BIO_UMBRAL_TAU: "0.5"   # valor de prueba: runtime-ci usa un comparador falso, no es el τ real
     steps:
       - uses: actions/checkout@v7
       - run: |

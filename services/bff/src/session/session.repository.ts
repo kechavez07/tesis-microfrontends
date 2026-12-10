@@ -1,0 +1,49 @@
+// `PENDIENTE_ENROLAMIENTO` is added by the change `primer-ingreso-y-enrolamiento`, together
+// with its route allow list. Until then no code can create such a session.
+export type SessionState = 'ACTIVA';
+export type Role = 'ESTUDIANTE' | 'DOCENTE' | 'ADMIN' | 'BIBLIOTECARIO';
+export type NextFactor = 'FACE' | 'TOTP' | 'CAMBIO_PASSWORD' | 'CONFIGURAR_TOTP';
+
+export interface PresessionRecord {
+  usuarioRef: string;
+  sesionRef: string;
+  siguienteFactor: NextFactor;
+  /** Epoch milliseconds. */
+  creadaEn: number;
+}
+
+export interface SessionRecord {
+  usuarioId: string;
+  nombre: string;
+  roles: Role[];
+  estado: SessionState;
+  amr: string[];
+  sesionRef: string;
+  csrfSecret: string;
+  /** Epoch milliseconds. */
+  creadaEn: number;
+  /** Epoch milliseconds. */
+  expiraAbsoluta: number;
+}
+
+/** Session storage. Identifiers reach it only as SHA-256 hashes. */
+export interface SessionRepository {
+  savePresession(presidHash: string, record: PresessionRecord, ttlSeconds: number): Promise<void>;
+  findPresession(presidHash: string): Promise<PresessionRecord | null>;
+  /**
+   * Atomically deletes the presession and stores the session, indexed by user.
+   * Returns false, storing nothing, when the presession no longer exists.
+   */
+  promote(
+    presidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttlSeconds: number,
+  ): Promise<boolean>;
+  /** Deletes the session and drops it from the user's index. Idempotent. */
+  remove(sidHash: string, usuarioId: string): Promise<void>;
+  /** Deletes a presession (its attempts are over). Idempotent. */
+  removePresession(presidHash: string): Promise<void>;
+  find(sidHash: string): Promise<SessionRecord | null>;
+  renew(sidHash: string, ttlSeconds: number): Promise<void>;
+}

@@ -162,6 +162,38 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"try{require('fs').writeFileSync(require('path').join(process.env.CLAUDE_PROJECT_DIR||'.','metricas','.ultima-actividad'),String(Date.now()))}catch{}\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.specify/extensions/metricas/scripts/powershell/sesion.ps1\"; [ -f \"$f\" ] && pwsh -NoProfile -File \"$f\" actividad >/dev/null 2>&1 || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"try{require('fs').writeFileSync(require('path').join(process.env.CLAUDE_PROJECT_DIR||'.','metricas','.ultima-actividad'),String(Date.now()))}catch{}\"",
+            "timeout": 5
+          }
+        ]
       }
     ]
   },
