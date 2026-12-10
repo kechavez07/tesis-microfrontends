@@ -9,7 +9,7 @@
 
 1. Token interno (TOK-016). Si falla → 401, sin intento.
 2. Esquema del cuerpo. Si falla → 400 `solicitud_invalida`, sin intento.
-3. Hueco en el verificador Argon2id (como máximo N verificaciones a la vez). Si no llega a tiempo → 503 `servicio_no_disponible`, sin intento, sin fila `sesion`, con log `password_saturated` y su `correlation_id` (R11). Ocurre antes de saber si la cuenta existe, así que no revela nada (AUT-004).
+3. Hueco en el verificador Argon2id (como máximo N verificaciones a la vez). Si no llega a tiempo → 503 `servicio_no_disponible`, sin intento, sin fila `sesion`, con log `password_saturated` y su `correlation_id` (R11). El 503 y su plazo no dependen de que la cuenta exista, ni de que esté activa, inactiva o bloqueada, así que no revela nada (AUT-004).
 4. Verificación de la credencial → siempre inserta `intento_autenticacion` (AUT-006).
 
 ## Contratos

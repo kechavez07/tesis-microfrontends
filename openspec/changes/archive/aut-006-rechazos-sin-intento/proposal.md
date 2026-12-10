@@ -16,7 +16,7 @@ En los tres casos no hay credencial evaluada, y `resultado_intento` no tiene un 
 
 ## Alcance
 
-1. [AUT-006] modificado sin cambio de ID: añade que una petición rechazada antes de evaluar la credencial (401 por token, 400 por esquema, 503 por saturación) no inserta `intento_autenticacion`, y que la saturación responde igual exista o no la cuenta.
+1. [AUT-006] modificado sin cambio de ID: añade que una petición rechazada antes de evaluar la credencial (401 por token, 400 por esquema, 503 por saturación) no inserta `intento_autenticacion`, y que la saturación responde igual exista o no la cuenta, y esté activa, inactiva o bloqueada.
 2. `contracts/openapi/auth-svc.yaml`: `POST /password` declara 400 `solicitud_invalida` y 503 `servicio_no_disponible`.
 
 ## Fuera de alcance
