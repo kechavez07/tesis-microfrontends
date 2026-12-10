@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: auth-svc — API interna consumida por el bff
-  version: 0.2.1
-  summary: Contraseña, primer ingreso, TOTP, rostro, enrolamiento, consentimiento, revocación de sesión y perfil.
+  version: 0.3.0
+  summary: Contraseña, primer ingreso, TOTP, rostro, enrolamiento, consentimiento, revocación de sesión, perfil y administración de usuarios.
   description: |
     Contrato interno `bff` → `auth-svc` (red `net-app`; `edge-proxy` no lo expone). Lo implementa
     `services/auth-svc`; lo consume `services/bff`.
@@ -16,6 +16,11 @@ info:
       `/face/challenge`, `/face/verify`): `sub` = `usuario_ref`, `roles=[]`, sin `amr`.
     - Sesión (`/face/enroll/*`, `/condiciones/vigente`, `/consentimiento`, `/consentimiento/revocacion`,
       `/sesiones/*`, `/perfil`): `sub`, `roles` y `amr` de la sesión.
+    - Administración (`/admin/usuarios*`, ADR-0020): token obtenido por `admin-svc` en
+      `POST /internal/token/intercambio` del `bff` (`contracts/openapi/bff-interno.yaml`), con `ADMIN`
+      en `roles` y `act.sub = admin-svc`. Sin `ADMIN` o sin ese `act` → 403 sin leer ni modificar
+      usuarios (TOK-020). Un token con `act` en cualquier otra ruta → 401. Aquí el cliente es
+      `admin-svc`, no el `bff`.
     En cada llamada con `sesion_ref`, `auth-svc` comprueba que la fila `sesion` pertenece a `sub`
     y está en un estado compatible con el endpoint; si no, responde como indica cada ruta, sin detalle.
 
@@ -95,8 +100,9 @@ paths:
                   siguiente_factor: { type: string, enum: [FACE, TOTP, CAMBIO_PASSWORD, CONFIGURAR_TOTP] }
         '401':
           description: |
-            Uniforme para cuenta inexistente, bloqueada o contraseña incorrecta (AUT-004, AUT-005,
-            AUT-012, AUT-013). Una contraseña incorrecta de una cuenta existente incrementa
+            Uniforme para cuenta inexistente, bloqueada, `SUSPENDIDO` o contraseña incorrecta (AUT-004,
+            AUT-005, AUT-012, AUT-013, ADM-006). Con `SUSPENDIDO` también se ejecuta Argon2id y no se
+            crea la fila `sesion`. Una contraseña incorrecta de una cuenta existente incrementa
             `estado_bloqueo.fallos_password`; al quinto, `cuenta_bloqueada_hasta = now() + 15 min`.
             Durante el bloqueo se ejecuta igualmente Argon2id contra el hash real.
           content:
@@ -555,6 +561,148 @@ paths:
                       tiene consentimiento vigente. `biometria_deshabilitada` no cuenta. Con `true`,
                       el `bff` crea la sesión en `PENDIENTE_ENROLAMIENTO` en lugar de `ACTIVA` (AUT-023).
         '401': { $ref: '#/components/responses/NoAutorizado' }
+  /admin/usuarios:
+    get:
+      operationId: listarUsuarios
+      summary: Usuarios ordenados por email (ADM-001). Solo para `admin-svc` (ADR-0020).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: limite
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: desplazamiento
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Página de usuarios. Nunca incluye hashes, secretos TOTP ni datos biométricos.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [elementos, total]
+                properties:
+                  elementos:
+                    type: array
+                    items: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  total: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+    post:
+      operationId: crearUsuario
+      summary: Alta de usuario con rol y contraseña temporal (ADM-003, ADM-004, ADM-008).
+      description: |
+        En una transacción: `usuario` en `ACTIVO`, `usuario_rol` con el rol pedido, `credencial_password`
+        con el hash Argon2id de una contraseña temporal aleatoria generada aquí (entre 12 y 256 caracteres,
+        la misma política que AUT-017) y `debe_cambiar = true`, `estado_bloqueo` a cero y una fila de `auditoria`
+        con `actor_id = sub`. La contraseña en claro solo aparece en esta respuesta; nunca se guarda ni
+        se registra (R11). El semestre no se gestiona aquí: `mf-admin` lo asigna después en
+        `/graphql/academico` con el `id` devuelto (ADR-0020).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, nombre_completo, rol]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                nombre_completo: { type: string, minLength: 1, maxLength: 150 }
+                rol: { $ref: '#/components/schemas/Rol' }
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario, password_temporal]
+                properties:
+                  usuario: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  password_temporal:
+                    type: string
+                    minLength: 12
+                    maxLength: 256
+                    description: Se devuelve una sola vez. `admin-svc` la reenvía sin registrarla.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '409':
+          description: El email ya existe, sin distinguir mayúsculas (`email` es CITEXT). No crea nada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: email_en_uso }
+  /admin/usuarios/{usuario_id}/rol:
+    put:
+      operationId: cambiarRol
+      summary: Cambia el rol del usuario (ADM-005).
+      description: |
+        Si el rol es distinto del actual, en una transacción: reemplaza `usuario_rol`, pone en `REVOCADA`
+        todas las filas `sesion` no terminadas del usuario (`motivo_revocacion = ROL_CAMBIADO`) y registra
+        `auditoria`; responde `rol_cambiado = true`. Si es el mismo, no cambia nada y responde
+        `rol_cambiado = false`. Con `rol_cambiado = true`, `admin-svc` llama después a
+        `POST /internal/sesiones/revocacion` del `bff`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/UsuarioId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rol]
+              properties:
+                rol: { $ref: '#/components/schemas/Rol' }
+      responses:
+        '200':
+          description: Rol aplicado.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario, rol_cambiado]
+                properties:
+                  usuario: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  rol_cambiado: { type: boolean }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '404': { $ref: '#/components/responses/UsuarioNoEncontrado' }
+  /admin/usuarios/{usuario_id}/desactivacion:
+    post:
+      operationId: desactivarUsuario
+      summary: Pasa el usuario a `SUSPENDIDO` (ADM-006, ADM-007).
+      description: |
+        Idempotente. Si el usuario no estaba `SUSPENDIDO`, en una transacción: `usuario.estado = SUSPENDIDO`,
+        todas sus filas `sesion` no terminadas a `REVOCADA` con `motivo_revocacion = DESACTIVACION` y una
+        fila de `auditoria`. Si ya lo estaba, responde 200 sin escribir nada (una sola transición en
+        `auditoria`, ADM-007). Desde este momento `POST /password` responde el 401 uniforme. `admin-svc`
+        llama después a `POST /internal/sesiones/revocacion` del `bff`, también cuando ya estaba
+        `SUSPENDIDO`, para completar una revocación que falló antes.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/UsuarioId'
+      responses:
+        '200':
+          description: Usuario en `SUSPENDIDO`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsuarioAdmin' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '404': { $ref: '#/components/responses/UsuarioNoEncontrado' }
 components:
   securitySchemes:
     tokenInterno:
@@ -574,7 +722,30 @@ components:
       required: true
       schema: { type: string }
       description: Token interno `aud=bio-svc` emitido por el `bff`; `auth-svc` lo reenvía a `bio-svc` sin leerlo ni registrarlo.
+    UsuarioId:
+      name: usuario_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: '`usuario.id` de `auth-db`; el mismo UUID lógico que `sub` y que `usuarioId` en `/graphql/academico` (R10).'
   responses:
+    DatosInvalidos:
+      description: Cuerpo o parámetros que no cumplen el esquema. No escribe nada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: solicitud_invalida }
+    ProhibidoAdmin:
+      description: Token válido sin `ADMIN` en `roles` o sin `act.sub = admin-svc` (TOK-020). Mismo cuerpo en ambos casos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UsuarioNoEncontrado:
+      description: El usuario no existe. Solo lo recibe `admin-svc` con un token de administrador.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: no_encontrado }
     NoAutorizado:
       description: Token interno inválido, `sub=bff` fuera de `/password` (TOK-016), o `sesion` ajena, inexistente o en estado no compatible.
       content:
@@ -602,6 +773,21 @@ components:
               error: { type: string, const: bloqueado }
               reintentar_en_s: { type: integer, minimum: 1 }
   schemas:
+    Rol:
+      type: string
+      enum: [ESTUDIANTE, DOCENTE, ADMIN]
+      description: Roles de la plataforma (ADR-0022). Un usuario tiene uno.
+    UsuarioAdmin:
+      type: object
+      additionalProperties: false
+      required: [id, email, nombre_completo, rol, estado, creado_en]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 254 }
+        nombre_completo: { type: string, maxLength: 150 }
+        rol: { $ref: '#/components/schemas/Rol' }
+        estado: { type: string, enum: [ACTIVO, SUSPENDIDO, BLOQUEADO] }
+        creado_en: { type: string, format: date-time }
     SesionRef:
       type: string
       format: uuid

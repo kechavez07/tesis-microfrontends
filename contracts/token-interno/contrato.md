@@ -42,7 +42,7 @@ Nunca se firma un token con `aud` `admin-svc`, `academico-svc` o `biblioteca-svc
 
 ## Intercambio y revocación a petición de `admin-svc` (ADR-0020, TOK-019 a TOK-021)
 
-`admin-svc` no puede llamar a `auth-svc` con su token (`aud=admin-svc`). Para administrar usuarios usa dos endpoints internos del `bff`, solo en la red interna (el `edge-proxy` bloquea `/internal/*`), los dos con su token como `Authorization: Bearer`:
+`admin-svc` no puede llamar a `auth-svc` con su token (`aud=admin-svc`). Para administrar usuarios usa dos endpoints internos del `bff` (detalle en `contracts/openapi/bff-interno.yaml`), solo en la red interna (el `edge-proxy` bloquea `/internal/*`), los dos con su token como `Authorization: Bearer`:
 
 | Endpoint | Cuerpo | Respuesta |
 |---|---|---|

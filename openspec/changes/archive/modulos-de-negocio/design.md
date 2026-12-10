@@ -60,7 +60,7 @@ En los escenarios, `docente.primero`, `estudiante.primero.a`, etc. se refieren a
 
 - Nuevos: `contracts/graphql/academico.graphql`, `biblioteca.graphql`, `admin.graphql` (1.0.0) y sus convenciones en `contracts/README.md`.
 - Modificados: `contracts/token-interno/contrato.md` (intercambio, revocación, `act`, roles), `contracts/shell-api.md` (`Rol`), `contracts/openapi/bff-auth.yaml` 0.3.0 (roles), `auth-svc.yaml` 0.2.1 y `auth-bio.yaml` 0.2.1 (τ).
-- Pendientes (tarea 2): `/admin/usuarios*` en `auth-svc.yaml` y `contracts/openapi/bff-interno.yaml` con los dos endpoints internos.
+- Administración (tarea 2): `auth-svc.yaml` 0.3.0 con `/admin/usuarios*` (devuelve `rol_cambiado` para que `admin-svc` sepa si revocar; un usuario `SUSPENDIDO` recibe el 401 uniforme de `/password`) y `contracts/openapi/bff-interno.yaml` 0.1.0 con los dos endpoints internos.
 - Pact: un contrato `bff`→servicio por cada SDL, como hasta ahora; uno nuevo `admin-svc`→`auth-svc` y `admin-svc`→`bff` interno.
 
 ## Diagramas afectados
