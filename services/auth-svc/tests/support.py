@@ -1,9 +1,12 @@
 """Dobles y utilidades de prueba. Todas las claves se generan en la propia prueba."""
 
+import hmac
+import struct
 import time
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -14,8 +17,25 @@ PASSWORD = "contraseña-correcta-de-prueba"
 EMAIL = "ana@universidad.test"
 
 
+TOTP_SECRET = b"12345678901234567890"  # secreto ficticio de la RFC 6238
+TOTP_STEP_S = 30
+NOW = 1_700_000_010.0  # reloj fijo de las pruebas de TOTP: sin pruebas que dependan del borde
+
+
 def ec_key():
     return ec.generate_private_key(ec.SECP256R1())
+
+
+def totp_step(*, offset=0, at=NOW):
+    return int(at // TOTP_STEP_S) + offset
+
+
+def totp_code(secret=TOTP_SECRET, *, offset=0, at=NOW):
+    """RFC 6238 (HMAC-SHA1, 6 dígitos) con la biblioteca estándar: la prueba no usa el código."""
+    digest = hmac.new(secret, struct.pack(">Q", totp_step(offset=offset, at=at)), "sha1").digest()
+    start = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[start : start + 4])[0] & 0x7FFFFFFF
+    return f"{value % 10**6:06d}"
 
 
 def private_pem(key) -> bytes:
@@ -52,6 +72,10 @@ class FakeRepository:
         self.locks = {}  # user_id -> cuenta_bloqueada_hasta
         self.rehashed = []  # (user_id, hash_anterior, hash_nuevo)
         self.fail_rehash = False
+        self.totp = {}  # user_id -> SimpleNamespace(secret, active, last_step)
+        self.totp_failures = {}  # user_id -> fallos de TOTP acumulados en la cuenta
+        self.session_failures = {}  # session_id -> fallos de TOTP de la presesión
+        self.user_roles = {}  # user_id -> roles
 
     def find_account(self, email):
         account = self.accounts.get(email.lower())
@@ -72,6 +96,7 @@ class FakeRepository:
         current = self.locks.get(user_id, account.locked_until)
         if count >= limit and (current is None or current <= now):
             self.locks[user_id] = now + lock_for
+            self.failures[user_id] = 0  # al bloquear el contador se reinicia (ADR-0018)
         locked = self.locks.get(user_id)
         return locked if locked is not None and locked > now else None
 
@@ -85,8 +110,72 @@ class FakeRepository:
 
     def create_session(self, user_id, state, ip):
         session_id = uuid.uuid4()
-        self.sessions.append({"id": session_id, "user_id": user_id, "state": state, "ip": ip})
+        self.sessions.append(
+            {"id": session_id, "user_id": user_id, "state": state, "ip": ip, "amr": []}
+        )
         return session_id
+
+    # --- TOTP: lo que el servicio necesita del repositorio (los secretos llegan ya descifrados) ---
+
+    def session(self, session_id):
+        return next(s for s in self.sessions if s["id"] == session_id)
+
+    def find_session(self, session_id):
+        found = next((s for s in self.sessions if s["id"] == session_id), None)
+        if found is None:
+            return None
+        return SimpleNamespace(id=found["id"], user_id=found["user_id"], state=found["state"])
+
+    def find_account_by_id(self, user_id):
+        account = next((a for a in self.accounts.values() if a.user_id == user_id), None)
+        if account is None:
+            return None
+        return replace(account, locked_until=self.locks.get(user_id, account.locked_until))
+
+    def roles(self, user_id):
+        return self.user_roles.get(user_id, [])
+
+    def get_totp(self, user_id):
+        return self.totp.get(user_id)
+
+    def accept_totp_step(self, user_id, step):
+        """Comparar y cambiar: un paso solo se acepta si es posterior al último usado."""
+        factor = self.totp[user_id]
+        locked = self.locks.get(user_id)
+        if locked is not None and locked > datetime.now(UTC):
+            return False
+        if factor.last_step is not None and step <= factor.last_step:
+            return False
+        factor.last_step = step
+        return True
+
+    def register_totp_failure(self, user_id, session_id, *, session_limit, account_limit, lock_for):
+        """En la base real, una sola sentencia por contador. Devuelve el estado tras el fallo."""
+        self.session_failures[session_id] = self.session_failures.get(session_id, 0) + 1
+        self.totp_failures[user_id] = self.totp_failures.get(user_id, 0) + 1
+        if self.session_failures[session_id] >= session_limit:
+            self.session(session_id)["state"] = "REVOCADA"
+        now = datetime.now(UTC)
+        current = self.locks.get(user_id)
+        if self.totp_failures[user_id] >= account_limit and (current is None or current <= now):
+            self.locks[user_id] = now + lock_for
+            self.totp_failures[user_id] = 0  # igual que con la contraseña
+        locked = self.locks.get(user_id)
+        return SimpleNamespace(
+            session_failures=self.session_failures[session_id],
+            locked_until=locked if locked is not None and locked > now else None,
+        )
+
+    def reset_totp_failures(self, user_id):
+        self.totp_failures[user_id] = 0
+
+    def complete_session(self, session_id, *, state, amr):
+        session = self.session(session_id)
+        if session["state"] not in ("PENDIENTE_TOTP", "PENDIENTE_ROSTRO"):
+            return False
+        session["state"] = state
+        session["amr"] = amr
+        return True
 
     def record_attempt(self, *, user_id, factor, result, ip, correlation_id):
         self.attempts.append(

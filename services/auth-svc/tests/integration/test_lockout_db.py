@@ -1,6 +1,5 @@
 """Bloqueo por contraseña, primer ingreso y rehash contra PostgreSQL real."""
 
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
@@ -11,61 +10,6 @@ from support import KID, PASSWORD, ec_key, internal_token
 
 LIMIT = 5
 LOCK = timedelta(minutes=15)
-
-
-@pytest.fixture
-def repository(engine):
-    from app.repository import SqlRepository
-
-    return SqlRepository(engine)
-
-
-@pytest.fixture
-def make_user(engine):
-    from app.passwords import PasswordVerifier
-
-    verifier = PasswordVerifier()
-
-    def make(*, password_hash=None, must_change=False, totp=False, failures=None):
-        user_id = uuid.uuid4()
-        email = f"{user_id}@universidad.test"
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT INTO usuario (id, email, nombre_completo, estado) "
-                    "VALUES (:id, :email, 'Persona de prueba', 'ACTIVO')"
-                ),
-                {"id": user_id, "email": email},
-            )
-            connection.execute(
-                text(
-                    "INSERT INTO credencial_password (usuario_id, hash, debe_cambiar) "
-                    "VALUES (:id, :hash, :must_change)"
-                ),
-                {
-                    "id": user_id,
-                    "hash": password_hash or verifier.hash(PASSWORD),
-                    "must_change": must_change,
-                },
-            )
-            if failures is not None:
-                connection.execute(
-                    text(
-                        "INSERT INTO estado_bloqueo (usuario_id, fallos_password) VALUES (:id, :n)"
-                    ),
-                    {"id": user_id, "n": failures},
-                )
-            if totp:
-                connection.execute(
-                    text(
-                        "INSERT INTO factor_totp (id, usuario_id, secreto_cifrado, key_id, "
-                        "activado_en) VALUES (:fid, :id, :secret, 'k1', now())"
-                    ),
-                    {"fid": uuid.uuid4(), "id": user_id, "secret": b"cifrado-ficticio"},
-                )
-        return user_id, email
-
-    return make
 
 
 @pytest.fixture
@@ -122,19 +66,37 @@ def test_aut_013_el_quinto_fallo_bloquea_15_minutos_y_los_anteriores_no(
 
     assert locked_until is not None
     assert abs((locked_until - datetime.now(UTC)) - LOCK) < timedelta(seconds=10)
-    assert _state(engine, user_id).fallos_password == LIMIT
+    assert _state(engine, user_id).fallos_password == 0, "al bloquear el contador se reinicia"
+
+
+def test_aut_013_vencido_el_bloqueo_hay_cinco_intentos_nuevos(engine, repository, make_user):
+    """[AUT-013] ADR-0018: sin esto, un fallo cada 15 min mantendría bloqueada cualquier cuenta."""
+    user_id, _ = make_user()
+    for _ in range(LIMIT):
+        _fail(repository, user_id)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE estado_bloqueo SET cuenta_bloqueada_hasta = now() - interval '1 second' "
+                "WHERE usuario_id = :id"
+            ),
+            {"id": user_id},
+        )
+
+    assert [_fail(repository, user_id) for _ in range(LIMIT - 1)] == [None] * (LIMIT - 1)
+    assert _fail(repository, user_id) is not None, "el quinto intento nuevo vuelve a bloquear"
 
 
 def test_aut_013_fallos_concurrentes_no_se_pierden_y_bloquean_una_sola_vez(
     engine, repository, make_user
 ):
-    """[AUT-013] 24 fallos simultáneos desde 4: contador exacto y un único `bloqueada_hasta`."""
+    """[AUT-013] 24 fallos simultáneos desde 4: el primero bloquea y reinicia; 23 siguen."""
     user_id, _ = make_user(failures=4)
     with ThreadPoolExecutor(max_workers=12) as pool:
         results = list(pool.map(lambda _: _fail(repository, user_id), range(24)))
 
     row = _state(engine, user_id)
-    assert row.fallos_password == 28, "se perdió algún incremento"
+    assert row.fallos_password == 23, "se perdió algún incremento o se bloqueó más de una vez"
     assert all(result is not None for result in results)
     assert set(results) == {row.cuenta_bloqueada_hasta}, "el bloqueo se fijó más de una vez"
 

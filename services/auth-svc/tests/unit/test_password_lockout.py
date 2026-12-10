@@ -20,6 +20,21 @@ def test_aut_013_el_quinto_fallo_bloquea_la_cuenta_15_minutos(login, add_account
     assert [a["result"] for a in repository.attempts] == ["BLOQUEADO"]
     assert repository.attempts[0]["factor"] == "PASSWORD"
     assert repository.sessions == []
+    assert repository.failures.get(account.user_id) == 0, "al bloquear el contador se reinicia"
+
+
+def test_aut_013_vencido_el_bloqueo_hay_cinco_intentos_nuevos(login, add_account, repository):
+    """[AUT-013] ADR-0018: tras el bloqueo vencido, cuatro fallos no bloquean y el quinto sí."""
+    account = add_account(failed_passwords=4)
+    login(password="incorrecta")  # quinto fallo: bloquea y reinicia
+    repository.locks[account.user_id] = datetime.now(UTC) - timedelta(seconds=1)
+
+    for _ in range(4):
+        assert login(password="incorrecta").status_code == 401
+    assert repository.locks[account.user_id] < datetime.now(UTC), "aún no debe bloquear"
+    login(password="incorrecta")
+
+    assert repository.locks[account.user_id] > datetime.now(UTC)
 
 
 def test_aut_013_un_fallo_antes_del_quinto_solo_incrementa(login, add_account, repository):

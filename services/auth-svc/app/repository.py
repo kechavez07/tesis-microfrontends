@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Engine, create_engine, select, text, update
+from sqlalchemy import Engine, create_engine, func, select, text, update
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session as OrmSession
 from sqlalchemy.pool import NullPool
@@ -11,15 +11,19 @@ from app.models import (
     AuthAttempt,
     LockState,
     PasswordCredential,
+    Role,
     Session,
     TotpFactor,
     User,
+    UserRole,
 )
+from app.second_factor import SessionRecord, TotpFailure, TotpState
+from app.totp_cipher import TotpCipher
 
 PING_TIMEOUT_S = 2
 
 
-def build_repository(url: URL) -> "SqlRepository":
+def build_repository(url: URL, totp_cipher: TotpCipher | None = None) -> "SqlRepository":
     engine = create_engine(
         url, pool_pre_ping=True, hide_parameters=True, connect_args={"connect_timeout": 3}
     )
@@ -33,15 +37,29 @@ def build_repository(url: URL) -> "SqlRepository":
             "options": f"-c statement_timeout={PING_TIMEOUT_S * 1000}",
         },
     )
-    return SqlRepository(engine, ping_engine=ping_engine)
+    return SqlRepository(engine, ping_engine=ping_engine, totp_cipher=totp_cipher)
 
 
 class SqlRepository:
-    def __init__(self, engine: Engine, *, ping_engine: Engine | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        ping_engine: Engine | None = None,
+        totp_cipher: TotpCipher | None = None,
+    ) -> None:
         self._engine = engine
         self._ping_engine = ping_engine or engine
+        self._totp_cipher = totp_cipher
 
     def find_account(self, email: str) -> Account | None:
+        # CITEXT: sin distinguir mayúsculas
+        return self._account(User.email == email)
+
+    def find_account_by_id(self, user_id: uuid.UUID) -> Account | None:
+        return self._account(User.id == user_id)
+
+    def _account(self, condition) -> Account | None:
         query = (
             select(
                 User.id,
@@ -57,7 +75,7 @@ class SqlRepository:
             .join(PasswordCredential, PasswordCredential.usuario_id == User.id)
             .outerjoin(LockState, LockState.usuario_id == User.id)
             .outerjoin(TotpFactor, TotpFactor.usuario_id == User.id)
-            .where(User.email == email)  # CITEXT: sin distinguir mayúsculas
+            .where(condition)
         )
         with OrmSession(self._engine) as db:
             row = db.execute(query).one_or_none()
@@ -78,15 +96,24 @@ class SqlRepository:
     def register_password_failure(self, user_id, *, limit, lock_for):
         # Una sola sentencia: el bloqueo no depende de leer y luego escribir (sin pérdidas
         # ni dobles bloqueos con intentos concurrentes). El bloqueo vigente no se extiende.
+        # Al bloquear, el contador vuelve a 0 (ADR-0018): vencido el bloqueo hay `limit`
+        # intentos nuevos y un solo fallo cada 15 min no mantiene bloqueada la cuenta.
         statement = text(
             """
             INSERT INTO estado_bloqueo (usuario_id, fallos_password, cuenta_bloqueada_hasta)
             VALUES (
-                :user_id, 1,
+                :user_id,
+                CASE WHEN 1 >= :limit THEN 0 ELSE 1 END,
                 CASE WHEN 1 >= :limit THEN now() + make_interval(secs => :lock_s) END
             )
             ON CONFLICT (usuario_id) DO UPDATE SET
-                fallos_password = estado_bloqueo.fallos_password + 1,
+                fallos_password = CASE
+                    WHEN estado_bloqueo.fallos_password + 1 >= :limit
+                         AND (estado_bloqueo.cuenta_bloqueada_hasta IS NULL
+                              OR estado_bloqueo.cuenta_bloqueada_hasta <= now())
+                    THEN 0
+                    ELSE estado_bloqueo.fallos_password + 1
+                END,
                 cuenta_bloqueada_hasta = CASE
                     WHEN estado_bloqueo.fallos_password + 1 >= :limit
                          AND (estado_bloqueo.cuenta_bloqueada_hasta IS NULL
@@ -117,6 +144,152 @@ class SqlRepository:
                 )
                 .values(hash=new_hash)
             )
+
+    def find_session(self, session_id: uuid.UUID) -> SessionRecord | None:
+        query = select(Session.id, Session.usuario_id, Session.estado).where(
+            Session.id == session_id
+        )
+        with OrmSession(self._engine) as db:
+            row = db.execute(query).one_or_none()
+        return None if row is None else SessionRecord(row.id, row.usuario_id, row.estado)
+
+    def roles(self, user_id: uuid.UUID) -> list[str]:
+        query = (
+            select(Role.codigo)
+            .join(UserRole, UserRole.rol_id == Role.id)
+            .where(UserRole.usuario_id == user_id)
+            .order_by(Role.id)
+        )
+        with OrmSession(self._engine) as db:
+            return list(db.execute(query).scalars())
+
+    def get_totp(self, user_id: uuid.UUID) -> TotpState | None:
+        query = select(
+            TotpFactor.secreto_cifrado,
+            TotpFactor.key_id,
+            TotpFactor.activado_en,
+            TotpFactor.ultimo_paso_usado,
+        ).where(TotpFactor.usuario_id == user_id)
+        with OrmSession(self._engine) as db:
+            row = db.execute(query).one_or_none()
+        if row is None:
+            return None
+        if self._totp_cipher is None:
+            raise RuntimeError("falta el cifrador del secreto TOTP")
+        secret = self._totp_cipher.decrypt(
+            bytes(row.secreto_cifrado), user_id=user_id, key_id=row.key_id
+        )
+        return TotpState(secret, row.activado_en is not None, row.ultimo_paso_usado)
+
+    def accept_totp_step(self, user_id: uuid.UUID, step: int) -> bool:
+        # Comparar y cambiar en una sentencia: dos envíos simultáneos del mismo código no
+        # pueden aceptarse los dos (AUT-008). Un secreto provisional no acepta pasos, y con
+        # la cuenta bloqueada tampoco (AUT-012), comprobado aquí y no solo antes.
+        locked = (
+            select(LockState.usuario_id)
+            .where(
+                LockState.usuario_id == TotpFactor.usuario_id,
+                LockState.cuenta_bloqueada_hasta > func.now(),
+            )
+            .exists()
+        )
+        with OrmSession(self._engine) as db, db.begin():
+            result = db.execute(
+                update(TotpFactor)
+                .where(
+                    TotpFactor.usuario_id == user_id,
+                    TotpFactor.activado_en.is_not(None),
+                    (TotpFactor.ultimo_paso_usado.is_(None))
+                    | (TotpFactor.ultimo_paso_usado < step),
+                    ~locked,
+                )
+                .values(ultimo_paso_usado=step)
+            )
+        return result.rowcount == 1
+
+    def register_totp_failure(
+        self, user_id, session_id, *, session_limit, account_limit, lock_for
+    ) -> TotpFailure:
+        # Una sentencia con dos contadores (presesión y cuenta). Al llegar al límite la
+        # presesión pasa a REVOCADA y la cuenta se bloquea con el contador a 0, como con la
+        # contraseña; el bloqueo vigente no se extiende.
+        statement = text(
+            """
+            WITH s AS (
+                UPDATE sesion SET
+                    fallos_totp = fallos_totp + 1,
+                    estado = CASE
+                        WHEN fallos_totp + 1 >= :session_limit
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                        THEN 'REVOCADA' ELSE estado END,
+                    revocada_en = CASE
+                        WHEN fallos_totp + 1 >= :session_limit
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                        THEN now() ELSE revocada_en END,
+                    motivo_revocacion = CASE
+                        WHEN fallos_totp + 1 >= :session_limit
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                        THEN 'TOTP_FALLIDO' ELSE motivo_revocacion END
+                WHERE id = :session_id
+                RETURNING fallos_totp
+            ), b AS (
+                INSERT INTO estado_bloqueo (usuario_id, fallos_totp, cuenta_bloqueada_hasta)
+                VALUES (
+                    :user_id,
+                    CASE WHEN 1 >= :account_limit THEN 0 ELSE 1 END,
+                    CASE WHEN 1 >= :account_limit THEN now() + make_interval(secs => :lock_s) END
+                )
+                ON CONFLICT (usuario_id) DO UPDATE SET
+                    fallos_totp = CASE
+                        WHEN estado_bloqueo.fallos_totp + 1 >= :account_limit
+                             AND (estado_bloqueo.cuenta_bloqueada_hasta IS NULL
+                                  OR estado_bloqueo.cuenta_bloqueada_hasta <= now())
+                        THEN 0
+                        ELSE estado_bloqueo.fallos_totp + 1
+                    END,
+                    cuenta_bloqueada_hasta = CASE
+                        WHEN estado_bloqueo.fallos_totp + 1 >= :account_limit
+                             AND (estado_bloqueo.cuenta_bloqueada_hasta IS NULL
+                                  OR estado_bloqueo.cuenta_bloqueada_hasta <= now())
+                        THEN now() + make_interval(secs => :lock_s)
+                        ELSE estado_bloqueo.cuenta_bloqueada_hasta
+                    END
+                RETURNING CASE WHEN cuenta_bloqueada_hasta > now()
+                               THEN cuenta_bloqueada_hasta END AS locked_until
+            )
+            SELECT (SELECT fallos_totp FROM s) AS session_failures,
+                   (SELECT locked_until FROM b) AS locked_until
+            """
+        )
+        params = {
+            "user_id": user_id,
+            "session_id": session_id,
+            "session_limit": session_limit,
+            "account_limit": account_limit,
+            "lock_s": lock_for.total_seconds(),
+        }
+        with OrmSession(self._engine) as db, db.begin():
+            row = db.execute(statement, params).one()
+        return TotpFailure(row.session_failures or 0, row.locked_until)
+
+    def reset_totp_failures(self, user_id: uuid.UUID) -> None:
+        with OrmSession(self._engine) as db, db.begin():
+            db.execute(
+                update(LockState).where(LockState.usuario_id == user_id).values(fallos_totp=0)
+            )
+
+    def complete_session(self, session_id: uuid.UUID, *, state: str, amr: list[str]) -> bool:
+        # Solo desde una presesión de segundo factor: una sesión ya revocada no se reabre.
+        with OrmSession(self._engine) as db, db.begin():
+            result = db.execute(
+                update(Session)
+                .where(
+                    Session.id == session_id,
+                    Session.estado.in_(("PENDIENTE_TOTP", "PENDIENTE_ROSTRO")),
+                )
+                .values(estado=state, amr=amr)
+            )
+        return result.rowcount == 1
 
     def create_session(self, user_id: uuid.UUID, state: str, ip: str) -> uuid.UUID:
         session_id = uuid.uuid4()

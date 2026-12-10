@@ -4,10 +4,14 @@ import contextlib
 import ipaddress
 import os
 import threading
+import time
 import uuid
+from collections.abc import Callable
 from functools import partial
+from typing import Annotated, Protocol
 
 import anyio.to_thread
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -19,23 +23,20 @@ from app.login import Repository, verify_password
 from app.logs import log
 from app.passwords import PasswordVerifier, VerifierSaturated
 from app.repository import build_repository
+from app.second_factor import TotpRepository, verify_totp
+from app.totp_cipher import TotpCipher
 
 HEALTH_DEADLINE_S = 2
 
 
-class PasswordRequest(BaseModel):
+class AppRepository(Repository, TotpRepository, Protocol):
+    """Todo lo que las rutas piden al repositorio."""
+
+
+class ClientRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    email: str = Field(max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$")
-    password: SecretStr = Field(min_length=1, max_length=256)
     ip: str
-
-    @field_validator("password")
-    @classmethod
-    def utf8_password(cls, value: SecretStr) -> SecretStr:
-        # Un sustituto suelto (`\ud800`) es JSON válido pero Argon2 no puede codificarlo.
-        value.get_secret_value().encode("utf-8")
-        return value
 
     @field_validator("ip")
     @classmethod
@@ -44,6 +45,23 @@ class PasswordRequest(BaseModel):
         if "%" in value:
             raise ValueError("ip no válida")
         return str(ipaddress.ip_address(value))
+
+
+class PasswordRequest(ClientRequest):
+    email: str = Field(max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$")
+    password: SecretStr = Field(min_length=1, max_length=256)
+
+    @field_validator("password")
+    @classmethod
+    def utf8_password(cls, value: SecretStr) -> SecretStr:
+        # Un sustituto suelto (`\ud800`) es JSON válido pero Argon2 no puede codificarlo.
+        value.get_secret_value().encode("utf-8")
+        return value
+
+
+class TotpRequest(ClientRequest):
+    sesion_ref: uuid.UUID = Field(strict=False)  # llega como texto
+    codigo: str = Field(pattern=r"^[0-9]{6}$", repr=False)  # nunca en un repr ni en un log
 
 
 def _correlation_id(header: str | None) -> uuid.UUID:
@@ -59,9 +77,11 @@ def _error(status: int, code: str) -> JSONResponse:
 
 def create_app(
     *,
-    repository: Repository,
+    repository: AppRepository,
     key_resolver: internal_token.KeyResolver,
     verifier: PasswordVerifier | None = None,
+    assertion_key: ec.EllipticCurvePrivateKey | None = None,
+    clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     verifier = verifier or PasswordVerifier()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
@@ -102,14 +122,13 @@ def create_app(
     async def http_error(request: Request, error: HTTPException):
         return _error(error.status_code, str(error.detail))
 
-    def password_caller(request: Request) -> None:
+    def authenticate(request: Request, accept: Callable[[dict], object]):
+        """Token interno válido y aceptado por la fase de la ruta; fallo cerrado y auditado."""
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
         try:
             if scheme != "Bearer":
                 raise internal_token.InvalidToken
-            claims = internal_token.validate(token, key_resolver)
-            if not internal_token.is_password_call(claims):
-                raise internal_token.InvalidToken
+            return accept(internal_token.validate(token, key_resolver))
         except internal_token.InvalidToken:
             correlation_id = request.state.correlation_id
             log("token_rejected", correlation_id=correlation_id)
@@ -127,6 +146,44 @@ def create_app(
                     error_type=type(error).__name__,
                 )
             raise HTTPException(401, "no_autorizado") from None
+
+    def _only_password_call(claims: dict) -> None:
+        if not internal_token.is_password_call(claims):
+            raise internal_token.InvalidToken
+
+    def password_caller(request: Request) -> None:
+        authenticate(request, _only_password_call)
+
+    def presession_caller(request: Request) -> uuid.UUID:
+        return authenticate(request, internal_token.presession_subject)
+
+    @app.post("/totp")
+    def totp(
+        body: TotpRequest,
+        request: Request,
+        user_id: Annotated[uuid.UUID, Depends(presession_caller)],
+    ):
+        if assertion_key is None:
+            raise HTTPException(503, "servicio_no_disponible")
+        result = verify_totp(
+            repository,
+            user_id=user_id,
+            session_id=body.sesion_ref,
+            code=body.codigo,
+            ip=body.ip,
+            correlation_id=request.state.correlation_id,
+            now=clock(),
+            assertion_key=assertion_key,
+        )
+        if result.assertion is None:
+            return JSONResponse(
+                {
+                    "error": "verificacion_no_superada",
+                    "presesion_terminada": result.session_terminated,
+                },
+                status_code=401,
+            )
+        return {"asercion": result.assertion}
 
     @app.post("/password", dependencies=[Depends(password_caller)])
     def password(body: PasswordRequest, request: Request):
@@ -177,7 +234,8 @@ def build_app() -> FastAPI:
     settings = load_settings(os.environ)
     keys = internal_token.JwksCache(partial(internal_token.fetch_jwks, settings.bff_jwks_url))
     return create_app(
-        repository=build_repository(settings.database_url),
+        repository=build_repository(settings.database_url, TotpCipher(settings.totp_key)),
         key_resolver=keys.get,
         verifier=PasswordVerifier(concurrency=settings.argon2_concurrency),
+        assertion_key=settings.assertion_signing_key,
     )

@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from support import EMAIL, KID, PASSWORD, FakeRepository, ec_key, internal_token
+from support import EMAIL, KID, NOW, PASSWORD, FakeRepository, ec_key, internal_token
 
 
 @pytest.fixture
@@ -22,14 +22,25 @@ def verifier():
 
 
 @pytest.fixture
-def client(repository, signing_key, verifier):
+def assertion_key():
+    return ec_key()
+
+
+@pytest.fixture
+def client(repository, signing_key, verifier, assertion_key):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
 
     public_keys = {KID: signing_key.public_key()}
     return TestClient(
-        create_app(repository=repository, key_resolver=public_keys.get, verifier=verifier)
+        create_app(
+            repository=repository,
+            key_resolver=public_keys.get,
+            verifier=verifier,
+            assertion_key=assertion_key,
+            clock=lambda: NOW,
+        )
     )
 
 
