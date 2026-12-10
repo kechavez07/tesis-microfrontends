@@ -19,6 +19,8 @@ export interface TokenClaims {
   roles: Role[];
   /** Only for sessions; login and presession calls carry none. */
   amr?: string[];
+  /** Hash of the session identifier; mandatory for `aud=admin-svc` (ADR-0020). */
+  sid?: string;
 }
 
 const TTL_SECONDS = 300;
@@ -73,7 +75,11 @@ export class InternalTokenIssuer {
       throw new Error('internal token not allowed for this state and audience');
     }
     const iat = Math.floor(this.now() / 1000);
-    const payload = claims.amr ? { roles: claims.roles, amr: claims.amr } : { roles: claims.roles };
+    const payload = {
+      roles: claims.roles,
+      ...(claims.amr && { amr: claims.amr }),
+      ...(claims.sid && { sid: claims.sid }),
+    };
     return new SignJWT(payload)
       .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: (await this.published).kid })
       .setIssuer(ISSUER)
