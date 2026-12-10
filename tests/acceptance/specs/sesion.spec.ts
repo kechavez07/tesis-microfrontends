@@ -18,8 +18,8 @@ test.describe('sesion', () => {
   });
 
   test.fixme('[SES-004] Falta de token CSRF devuelve 403', async ({ page, request }) => {
-    // WHEN una petición `POST /graphql` con cookie válida no incluye `X-CSRF-Token`
-    // THEN responde 403 y no llama a ningún subgrafo
+    // WHEN una petición `POST /graphql/<módulo>` con cookie válida no incluye `X-CSRF-Token`
+    // THEN responde 403 y no llama a ningún servicio
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
@@ -39,6 +39,22 @@ test.describe('sesion', () => {
   test.fixme('[SES-010] Un 401 en cualquier MFE termina la sesión en la UI', async ({ page, request }) => {
     // WHEN cualquier MFE recibe 401 del `bff`
     // THEN el shell publica `session:ended` y todos los MFE limpian su caché
+    expect(true).toBe(false); // reemplazar por la verificación real
+  });
+
+  test.fixme('[SES-011] Logout invalida la cookie de inmediato', async ({ page, request }) => {
+    // GIVEN una sesión ACTIVA con `__Host-sid` y `X-CSRF-Token` válidos
+    // WHEN envía `POST /bff/auth/logout`
+    // THEN recibe 204 con `Set-Cookie: __Host-sid=; Max-Age=0` y los atributos `HttpOnly; Secure; SameSite=Strict; Path=/`
+    // AND una petición posterior a `GET /bff/session` o `POST /graphql/<módulo>` con la cookie anterior recibe 401
+    expect(true).toBe(false); // reemplazar por la verificación real
+  });
+
+  test.fixme('[SES-015] GraphQL responde 403 en PENDIENTE_ENROLAMIENTO', async ({ page, request }) => {
+    // GIVEN una sesión en `PENDIENTE_ENROLAMIENTO` con `__Host-sid` y `X-CSRF-Token` válidos
+    // WHEN envía `POST /graphql/admin`, `POST /graphql/academico` y `POST /graphql/biblioteca` con una operación válida
+    // THEN las tres responden 403 con `{error: "prohibido"}`, no 401
+    // AND después, `GET /bff/session` con la misma cookie responde 200 con `estado: "PENDIENTE_ENROLAMIENTO"`
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 });
