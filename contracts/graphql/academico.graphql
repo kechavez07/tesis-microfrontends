@@ -1,5 +1,5 @@
 # Servicio GraphQL académico (`academico-svc`), expuesto solo como `POST /graphql/academico` (ADR-0011).
-# Cambio SDD: openspec/changes/modulos-de-negocio (capacidad `academico`, escenarios ACA-NNN).
+# Escenarios: openspec/specs/academico/spec.md (ACA-NNN); cambio archivado en openspec/changes/archive/modulos-de-negocio.
 #
 # Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
 # - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.

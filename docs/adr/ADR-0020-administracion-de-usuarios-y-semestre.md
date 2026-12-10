@@ -4,7 +4,7 @@
 - **Fecha:** 2026-12-10
 - **Decisiones afectadas:** D5 (tokens internos por servicio: se añade el intercambio `admin-svc` → `auth-svc` en el `bff`), D7 (sin consultas entre módulos), D12 (base de datos por servicio y referencias por UUID lógico)
 - **Diagramas afectados:** 2 (contenedores: `admin-svc` → `bff` interno), 4 (propagación: intercambio de token), 5 (DFD: flujos P6 → P3 → P4), 6 (modelo de datos: `academico-db` y `biblioteca-db`), 8 (ciclo de sesión: revocación por acción del administrador)
-- **Cambio SDD:** `openspec/changes/modulos-de-negocio/` (issues #84 y #85)
+- **Cambio SDD:** `openspec/changes/archive/modulos-de-negocio/` (issues #84 y #85)
 
 ## Contexto
 
@@ -40,7 +40,7 @@
 
 ## Consecuencias
 
-- **Contratos:** `contracts/token-interno/contrato.md` gana la sección «Intercambio» y el claim opcional `act`. `contracts/openapi/auth-svc.yaml` gana `/admin/usuarios` (listar, crear, cambiar rol, desactivar) y un contrato nuevo `contracts/openapi/bff-interno.yaml` describe `/internal/token/intercambio` y `/internal/sesiones/revocacion` (tarea del `arquitecto` en `openspec/changes/modulos-de-negocio/tasks.md`). Los SDL `admin.graphql` y `academico.graphql` reflejan los puntos 1, 4 y 5.
+- **Contratos:** `contracts/token-interno/contrato.md` gana la sección «Intercambio» y el claim opcional `act`. `contracts/openapi/auth-svc.yaml` 0.3.0 gana `/admin/usuarios`, `/admin/usuarios/{usuario_id}/rol` y `/admin/usuarios/{usuario_id}/desactivacion`, y el contrato nuevo `contracts/openapi/bff-interno.yaml` 0.1.0 describe `/internal/token/intercambio` y `/internal/sesiones/revocacion`. Los SDL `admin.graphql` y `academico.graphql` reflejan los puntos 1, 4 y 5.
 - **Seguridad:** el intercambio amplía la superficie del `bff`. Se acota a un par de audiencias, exige `ADMIN` y sesión `ACTIVA`, y su `exp` nunca supera al del token de origen. Las pruebas mínimas del contrato del token interno se aplican también al endpoint de intercambio.
 - **Riesgo residual aceptado:** entre la desactivación en `auth-svc` y la revocación en el `bff`, una sesión abierta del usuario puede seguir usándose hasta que se repita la operación fallida o caduquen sus tokens (≤ 300 s después de la revocación). Queda registrado en auditoría con `correlation_id`.
 - **Consistencia:** un usuario puede quedar sin semestre (fallo de la segunda llamada) o con un nombre desactualizado en `academico-db`. No hay operación de renombrado en el alcance, así que la copia no diverge en el prototipo.

@@ -1,5 +1,5 @@
 # Servicio GraphQL de biblioteca (`biblioteca-svc`), expuesto solo como `POST /graphql/biblioteca` (ADR-0011).
-# Cambio SDD: openspec/changes/modulos-de-negocio (capacidad `biblioteca`, escenarios BIB-NNN).
+# Escenarios: openspec/specs/biblioteca/spec.md (BIB-NNN); cambio archivado en openspec/changes/archive/modulos-de-negocio.
 #
 # Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
 # - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.
