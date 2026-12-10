@@ -4,6 +4,7 @@ import json
 import threading
 import time
 import urllib.request
+import uuid
 from collections.abc import Callable
 
 import jwt
@@ -55,6 +56,19 @@ def validate(token: str, key_resolver: KeyResolver) -> dict:
 def is_password_call(claims: dict) -> bool:
     """TOK-016: en `POST /password` aún no hay usuario."""
     return claims["sub"] == "bff" and claims.get("roles") == [] and "amr" not in claims
+
+
+def presession_subject(claims: dict) -> uuid.UUID:
+    """Presesión: `sub` es el `usuario_ref`, sin roles ni `amr` (contrato, «Autenticación»)."""
+    if claims.get("roles") != [] or "amr" in claims:
+        raise InvalidToken
+    try:
+        subject = uuid.UUID(str(claims["sub"]))
+    except ValueError:
+        raise InvalidToken from None
+    if str(subject) != claims["sub"]:  # solo la forma canónica
+        raise InvalidToken
+    return subject
 
 
 def parse_jwks(document: dict) -> dict:

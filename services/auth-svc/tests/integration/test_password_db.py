@@ -29,6 +29,14 @@ def test_aut_001_password_valida_inserta_la_sesion_pendiente(engine):
             text("INSERT INTO credencial_password (usuario_id, hash) VALUES (:id, :hash)"),
             {"id": user_id, "hash": verifier.hash(PASSWORD)},
         )
+        # [AUT-003]: TOTP ya configurado; sin él el siguiente factor sería CONFIGURAR_TOTP.
+        connection.execute(
+            text(
+                "INSERT INTO factor_totp (id, usuario_id, secreto_cifrado, key_id, activado_en) "
+                "VALUES (:fid, :id, :secret, 'k1', now())"
+            ),
+            {"fid": uuid.uuid4(), "id": user_id, "secret": b"cifrado-ficticio"},
+        )
     key = ec_key()
     client = TestClient(
         create_app(
