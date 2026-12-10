@@ -69,13 +69,13 @@ def test_aut_005_siempre_se_ejecuta_una_verificacion_argon2id(login, add_account
     """[AUT-005] La cuenta inexistente se verifica contra un hash ficticio."""
     add_account()
     calls = []
-    original = verifier.verify
+    original = verifier.check
 
     def spy(password_hash, password):
         calls.append(password_hash)
         return original(password_hash, password)
 
-    verifier.verify = spy
+    verifier.check = spy
 
     login(email=email, password="incorrecta")
 

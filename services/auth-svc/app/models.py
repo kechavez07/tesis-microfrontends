@@ -10,7 +10,9 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    LargeBinary,
     Numeric,
+    SmallInteger,
     String,
     Text,
     func,
@@ -58,6 +60,37 @@ class PasswordCredential(Base):
     debe_cambiar: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
+ROLE_CODES = ("ESTUDIANTE", "DOCENTE", "ADMIN", "BIBLIOTECARIO")
+
+
+class Role(Base):
+    __tablename__ = "rol"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    codigo: Mapped[str] = mapped_column(ENUM(*ROLE_CODES, name="rol_codigo"), unique=True)
+    descripcion: Mapped[str | None] = mapped_column(Text)
+
+
+class UserRole(Base):
+    __tablename__ = "usuario_rol"
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    rol_id: Mapped[int] = mapped_column(ForeignKey("rol.id"), primary_key=True)
+    asignado_por: Mapped[uuid.UUID | None]
+    asignado_en: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class TotpFactor(Base):
+    __tablename__ = "factor_totp"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id"), unique=True)
+    secreto_cifrado: Mapped[bytes] = mapped_column(LargeBinary)
+    key_id: Mapped[str] = mapped_column(String)
+    activado_en: Mapped[datetime | None]
+    ultimo_paso_usado: Mapped[int | None] = mapped_column(BigInteger)
+
+
 class LockState(Base):
     __tablename__ = "estado_bloqueo"
 
@@ -65,7 +98,9 @@ class LockState(Base):
     fallos_password: Mapped[int] = mapped_column(server_default=text("0"))
     fallos_rostro_consecutivos: Mapped[int] = mapped_column(server_default=text("0"))
     fallos_rostro_acumulados: Mapped[int] = mapped_column(server_default=text("0"))
+    fallos_totp: Mapped[int] = mapped_column(server_default=text("0"))
     bloqueado_hasta: Mapped[datetime | None]
+    cuenta_bloqueada_hasta: Mapped[datetime | None]
     biometria_deshabilitada: Mapped[bool] = mapped_column(server_default=text("false"))
     rostro_enrolado: Mapped[bool] = mapped_column(server_default=text("false"))
 
@@ -86,6 +121,7 @@ class Session(Base):
     expira_absoluta: Mapped[datetime | None]
     revocada_en: Mapped[datetime | None]
     motivo_revocacion: Mapped[str | None] = mapped_column(String)
+    fallos_totp: Mapped[int] = mapped_column(server_default=text("0"))
 
 
 class AuthAttempt(Base):

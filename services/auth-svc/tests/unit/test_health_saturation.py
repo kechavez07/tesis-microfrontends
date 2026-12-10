@@ -46,13 +46,13 @@ def test_r14_health_responde_con_argon2_y_el_threadpool_saturados(repository, si
 
     verifier = PasswordVerifier(concurrency=1, max_wait_s=WAIT)
     verifier._hasher = hasher = BlockingHasher()
-    inside, real_verify = [], verifier.verify
+    inside, real_check = [], verifier.check
 
-    def counted_verify(password_hash, password):
+    def counted_check(password_hash, password):
         inside.append(1)  # este hilo ya no se libera: tiene el hueco o espera por él
-        return real_verify(password_hash, password)
+        return real_check(password_hash, password)
 
-    verifier.verify = counted_verify
+    verifier.check = counted_check
     app = _app(repository, signing_key, verifier)
 
     async def scenario():
