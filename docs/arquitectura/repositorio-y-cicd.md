@@ -28,7 +28,7 @@ tesis-microfrontends/
 │   └── tsconfig/
 ├── contracts/                  Fuente de verdad entre equipos (ya existe)
 │   ├── graphql/                SDL de cada servicio GraphQL de dominio
-│   ├── pact/                   Pacts generados por el BFF (consumidor) y verificados por cada servicio
+│   ├── pact/                   bff-*.json: los escribe node-backend con las pruebas de consumidor del BFF; los verifica cada servicio
 │   └── token-interno/          contrato.md: claims, alg, aud por servicio (excepción bio-svc)
 ├── openspec/                   SDD: capacidades y escenarios (ya existe)
 ├── tests/
@@ -129,7 +129,8 @@ aceptacion (solo PR → main) ────────────────�
 | `aceptacion` | Solo en `develop → main`: `trazabilidad.py --estricto` + sistema completo con `docker-compose.ci.yml` + Playwright |
 
 **Contratos (Pact) con GraphQL.** El BFF es consumidor: sus tests generan `contracts/pact/bff-<svc>.json`.
-Cada servicio es proveedor y verifica ese archivo en su `make test-contract`. `filters.yml` hace que
+`node-backend` escribe y commitea esos archivos `contracts/pact/bff-*.json`; el resto de `contracts/**`
+(OpenAPI, SDL, token interno y cualquier otro pact) es solo del `arquitecto`. Cada servicio es proveedor y verifica ese archivo en su `make test-contract`. `filters.yml` hace que
 un cambio en `contracts/pact/bff-auth-svc*.json` dispare también a `auth-svc`. Para la tesis no hace falta
 Pact Broker: los pacts viven en el repo y se revisan por PR.
 
