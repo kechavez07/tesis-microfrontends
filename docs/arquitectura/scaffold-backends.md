@@ -48,7 +48,7 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 
 ### 3.2 Salud
 - `GET /health` (o el equivalente de la ficha) responde 200 con `{"status":"ok"}` y nada más: sin versiones, sin trazas, sin nombres de host.
-- Comprueba lo que el servicio necesita para funcionar: conexión a su base (ping) o a Redis en el `bff`. Si falla, responde 503 con el mismo cuerpo genérico (R14).
+- Comprueba lo que el servicio necesita para funcionar: conexión a su base (ping) o a Redis en el `bff`. Si falla, responde 503 con exactamente `{"status":"error"}` y nada más, sin detalles de la causa (R14).
 - No exige token ni sesión. No es accesible desde fuera: el Caddyfile solo enruta `/bff/*` y `/graphql/*` hacia el `bff` (R5).
 - `bio-svc`: en el scaffold, la salud **no** depende de los pesos de los modelos (ver §5.3).
 
@@ -88,7 +88,7 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 - [ ] Con secretos **ficticios** en un directorio temporal, el contenedor `runtime` llega a `healthy`.
 - [ ] Sin uno de sus secretos o variables obligatorias, el contenedor termina con error y el log nombra la variable, no el valor.
 - [ ] `<svc>-migrate` termina con 0 sobre una base vacía (servicios con base).
-- [ ] `/health` responde exactamente `{"status":"ok"}`; 503 si la base o Redis no responden.
+- [ ] `/health` responde exactamente `{"status":"ok"}`; 503 con exactamente `{"status":"error"}` si la base o Redis no responden.
 - [ ] Ninguna ruta de documentación interactiva ni introspección.
 - [ ] Logs en JSON con `correlation_id` y sin datos sensibles.
 - [ ] `verificar_repo.sh` deja de marcar el servicio como «sin scaffold».
@@ -151,5 +151,5 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 
 El scaffold no implementa nada del alcance, pero los agentes deben saber qué viene después para no cerrarse puertas:
 - `bio-svc` incorporará MediaPipe en Python (Face Detector, Face Landmarker y Object Detector con EfficientDet-Lite) antes de Silent-Face y ArcFace (#68). Sus pesos irán en la etapa `models` con hash, como los demás, tras #61.
-- `auth-svc` tendrá bloqueo por contraseña (5 fallos → 15 min) y el flujo de primer ingreso (cambio de contraseña, TOTP, condiciones y rostro): escenarios del cambio SDD `openspec/changes/primer-ingreso-y-enrolamiento/` (#82).
+- `auth-svc` tendrá bloqueo por contraseña (5 fallos → 15 min) y el flujo de primer ingreso (cambio de contraseña, TOTP, condiciones y rostro): escenarios del cambio SDD `openspec/changes/archive/primer-ingreso-y-enrolamiento/` (#82), ya en `openspec/specs/`.
 - `mf-sso` va por ruta (zona externa); no afecta a los backends.
