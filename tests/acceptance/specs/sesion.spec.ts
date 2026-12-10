@@ -37,8 +37,9 @@ test.describe('sesion', () => {
   });
 
   test.fixme('[SES-010] Un 401 en cualquier MFE termina la sesión en la UI', async ({ page, request }) => {
-    // WHEN cualquier MFE recibe 401 del `bff`
-    // THEN el shell publica `session:ended` y todos los MFE limpian su caché
+    // WHEN cualquier MFE recibe 401 del `bff`, sea un módulo montado en el shell (`mf-academico`, `mf-biblioteca`) o una aplicación por ruta (`mf-admin`)
+    // THEN se publica `session:ended` en `BroadcastChannel('auth')`: lo publica el shell para los módulos montados y el adaptador de `mf-admin` en `/admin`
+    // AND todos los MFE abiertos en cualquier pestaña limpian su caché y la pestaña que recibió el 401 termina en `/sso`
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
