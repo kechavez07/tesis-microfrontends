@@ -16,7 +16,7 @@ interface ShellApi {
   logout(): Promise<void>;
 }
 
-type Rol = 'ESTUDIANTE' | 'DOCENTE' | 'ADMIN' | 'BIBLIOTECARIO';
+type Rol = 'ESTUDIANTE' | 'DOCENTE' | 'ADMIN'; // ADR-0022
 
 type SessionEvent =
   | { type: 'session:started'; roles: Rol[] }

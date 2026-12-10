@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bio-svc — API interna consumida por auth-svc
-  version: 0.2.0
+  version: 0.2.1
   summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
   description: |
     Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
@@ -236,7 +236,13 @@ components:
         pad_ok: { type: boolean }
         reto_ok: { type: boolean }
         match: { type: boolean }
-        puntaje: { type: number, minimum: -1, maximum: 1 }
+        puntaje:
+          type: number
+          minimum: 0
+          maximum: 2
+          description: |
+            Distancia coseno ArcFace (DeepFace) entre la captura y la plantilla; menor es más parecido.
+            `match = puntaje ≤ τ` (`BIO_UMBRAL_TAU`, ADR-0021).
     Error:
       type: object
       additionalProperties: false
