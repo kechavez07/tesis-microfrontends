@@ -166,6 +166,39 @@ describe('configuration fails closed (R12)', () => {
     },
   );
 
+  it('points to the compose services when no domain service URL is given', () => {
+    expect(loadConfig(validEnv()).domainServices).toEqual({
+      admin: 'http://admin-svc:3000',
+      academico: 'http://academico-svc:8080',
+      biblioteca: 'http://biblioteca-web:8080',
+    });
+  });
+
+  it.each(['ADMIN_SVC_URL', 'ACADEMICO_SVC_URL', 'BIBLIOTECA_SVC_URL'])(
+    'lets %s be overridden and refuses an invalid value',
+    (name) => {
+      const config = loadConfig({ ...validEnv(), [name]: 'http://otro:9000/' });
+
+      expect(Object.values(config.domainServices)).toContain('http://otro:9000');
+      expect(() => loadConfig({ ...validEnv(), [name]: 'otro:9000' })).toThrow(name);
+    },
+  );
+
+  it.each<[NodeJS.ProcessEnv, boolean]>([
+    [{}, false],
+    [{ GRAPHQL_INTROSPECTION: 'false' }, false],
+    [{ GRAPHQL_INTROSPECTION: 'true' }, true],
+    [{ GRAPHQL_INTROSPECTION: 'true', NODE_ENV: 'production' }, false],
+  ])('[TOK-014] with %j introspection enabled is %s', (extra, expected) => {
+    expect(loadConfig({ ...validEnv(), ...extra }).graphqlIntrospection).toBe(expected);
+  });
+
+  it('[TOK-014] refuses an ambiguous GRAPHQL_INTROSPECTION', () => {
+    expect(() => loadConfig({ ...validEnv(), GRAPHQL_INTROSPECTION: 'yes' })).toThrow(
+      'GRAPHQL_INTROSPECTION',
+    );
+  });
+
   it.each(['0', 'abc', '70000'])('R12 rejects REDIS_PORT=%s', (port) => {
     expect(() => loadConfig({ ...validEnv(), REDIS_PORT: port })).toThrow('REDIS_PORT');
   });

@@ -11,6 +11,9 @@ export interface Config {
   /** IPs and CIDRs of the proxies whose `X-Forwarded-For` is believed. Empty: none. */
   trustedProxies: string[];
   redis: { host: string; port: number; password: string };
+  /** Base URLs of the domain GraphQL services on `net-app`. */
+  domainServices: { admin: string; academico: string; biblioteca: string };
+  graphqlIntrospection: boolean;
 }
 
 /** Its message names the offending variable and never includes a value (R11). */
@@ -130,6 +133,20 @@ function proxyList(env: NodeJS.ProcessEnv, name: string): string[] {
   });
 }
 
+/** The compose service names are the default; they are addresses, not secrets. */
+function serviceUrl(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
+  return internalUrl({ [name]: env[name]?.trim() || fallback }, name);
+}
+
+/** Off unless asked for, and always off in production (R15, TOK-014). */
+function introspection(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name]?.trim() || 'false';
+  if (value !== 'true' && value !== 'false') {
+    throw new ConfigError(`${name} must be true or false`);
+  }
+  return value === 'true' && env.NODE_ENV !== 'production';
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     appOrigin: httpsOrigin(env, 'APP_ORIGIN'),
@@ -137,6 +154,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     authAssertionPublicKey: p256Key(env, 'AUTH_ASSERTION_PUBLIC_KEY_FILE', 'public'),
     authSvcUrl: internalUrl(env, 'AUTH_SVC_URL'),
     trustedProxies: proxyList(env, 'TRUSTED_PROXIES'),
+    domainServices: {
+      admin: serviceUrl(env, 'ADMIN_SVC_URL', 'http://admin-svc:3000'),
+      academico: serviceUrl(env, 'ACADEMICO_SVC_URL', 'http://academico-svc:8080'),
+      biblioteca: serviceUrl(env, 'BIBLIOTECA_SVC_URL', 'http://biblioteca-web:8080'),
+    },
+    graphqlIntrospection: introspection(env, 'GRAPHQL_INTROSPECTION'),
     redis: {
       host: required(env, 'REDIS_HOST'),
       port: port(env, 'REDIS_PORT'),

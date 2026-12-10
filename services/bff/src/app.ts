@@ -8,6 +8,13 @@ import { AuthController, LOGIN_RUNTIME, type LoginRuntime } from './auth/auth.co
 import { AuthSvcClient } from './auth/auth-svc.client';
 import type { LoginDependencies } from './auth/login.dependencies';
 import { GenericExceptionFilter } from './errors';
+import {
+  GRAPHQL_RUNTIME,
+  GraphqlController,
+  type GraphqlDependencies,
+  type GraphqlRuntime,
+} from './graphql/graphql.controller';
+import { createOperationValidator } from './graphql/operation.validator';
 import { HealthController, REDIS, type RedisPing } from './health.controller';
 import { requestLogger, type WriteLog } from './logging';
 import { csrfProtection } from './session/csrf.middleware';
@@ -25,6 +32,8 @@ export interface AppDependencies {
   writeLog: WriteLog;
   /** Mounts `/bff/auth/{password,totp,logout}` when present. */
   login?: LoginDependencies;
+  /** Mounts `/graphql/<module>` when present; needs `login`, which holds the signing key. */
+  graphql?: GraphqlDependencies;
 }
 
 @Module({})
@@ -34,6 +43,7 @@ class AppModule {
     sessions: SessionService,
     extraControllers: Type[],
     login?: LoginRuntime,
+    graphql?: GraphqlRuntime,
   ): DynamicModule {
     return {
       module: AppModule,
@@ -41,6 +51,7 @@ class AppModule {
         HealthController,
         SessionController,
         ...(login ? [AuthController, JwksController] : []),
+        ...(graphql ? [GraphqlController] : []),
         ...extraControllers,
       ],
       providers: [
@@ -52,6 +63,7 @@ class AppModule {
               { provide: InternalTokenIssuer, useValue: login.issuer },
             ]
           : []),
+        ...(graphql ? [{ provide: GRAPHQL_RUNTIME, useValue: graphql }] : []),
       ],
     };
   }
@@ -81,8 +93,15 @@ export async function createApp(
     verifier: new AssertionVerifier(login.assertionPublicKey, login.assertionReplay, now),
     writeLog: deps.writeLog,
   };
+  const graphql: GraphqlRuntime | undefined = deps.graphql &&
+    runtime && {
+      services: deps.graphql.services,
+      isValid: createOperationValidator(deps.graphql.introspection),
+      issuer: runtime.issuer,
+      writeLog: deps.writeLog,
+    };
   const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.register(deps, sessions, extraControllers, runtime),
+    AppModule.register(deps, sessions, extraControllers, runtime, graphql),
     new ExpressAdapter(server),
     { logger: false, bodyParser: false },
   );

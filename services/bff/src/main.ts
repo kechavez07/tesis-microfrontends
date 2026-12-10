@@ -29,6 +29,7 @@ async function main(): Promise<void> {
       assertionReplay: new RedisAssertionReplayStore(redis),
       trustedProxies: config.trustedProxies,
     },
+    graphql: { services: config.domainServices, introspection: config.graphqlIntrospection },
     writeLog,
   });
   process.once('SIGTERM', () => {

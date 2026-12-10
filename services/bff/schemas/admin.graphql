@@ -1,0 +1,93 @@
+# Servicio GraphQL de administración (`admin-svc`), expuesto solo como `POST /graphql/admin` (ADR-0011).
+# Escenarios: openspec/specs/administracion/spec.md (ADM-NNN); cambio archivado en openspec/changes/archive/modulos-de-negocio.
+#
+# Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
+# - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.
+# - Sin directivas de federación. Introspección deshabilitada en producción en el `bff` y en el servicio (R15).
+# - Toda operación exige ADMIN en `roles` del token interno (`aud=admin-svc`); si no → FORBIDDEN (R4).
+# - Los usuarios viven en auth-svc (D12). admin-svc los lee y escribe con un token aud=auth-svc obtenido por
+#   intercambio en el bff, y revoca sesiones en el bff (ADR-0020). No guarda usuarios en admin-db.
+# - El semestre NO está aquí: mf-admin llama después a asignarSemestre en /graphql/academico con usuario.id (ADR-0020).
+# - Errores al cliente genéricos en `extensions.code` (R14): FORBIDDEN, BAD_USER_INPUT, NOT_FOUND, EMAIL_EN_USO,
+#   INTERNAL_SERVER_ERROR.
+
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+"Fecha y hora ISO 8601 con zona horaria (RFC 3339)."
+scalar FechaHora
+
+"Roles de la plataforma (ADR-0022). Un usuario tiene uno."
+enum Rol {
+  ESTUDIANTE
+  DOCENTE
+  ADMIN
+}
+
+"Estado de usuario.estado en auth-db. desactivarUsuario lo pasa a SUSPENDIDO."
+enum EstadoUsuario {
+  ACTIVO
+  SUSPENDIDO
+  BLOQUEADO
+}
+
+type Usuario {
+  "UUID de usuario.id en auth-svc; el mismo valor que `sub` y que usuarioId en /graphql/academico (R10)."
+  id: ID!
+  email: String!
+  nombreCompleto: String!
+  rol: Rol!
+  estado: EstadoUsuario!
+  creadoEn: FechaHora!
+}
+
+type PaginaUsuarios {
+  elementos: [Usuario!]!
+  total: Int!
+}
+
+type UsuarioCreado {
+  usuario: Usuario!
+  """
+  Contraseña temporal generada por auth-svc. Se devuelve solo en esta respuesta, nunca se registra en logs (R11)
+  y obliga a cambiarla en el primer ingreso.
+  """
+  passwordTemporal: String!
+}
+
+type Query {
+  """
+  Usuarios ordenados por email. limite entre 1 y 100; desplazamiento ≥ 0; fuera de rango → BAD_USER_INPUT.
+  Escenarios: ADM-001, ADM-002.
+  """
+  usuarios(limite: Int = 20, desplazamiento: Int = 0): PaginaUsuarios!
+}
+
+input EntradaUsuario {
+  "Email válido, hasta 254 caracteres; ya registrado → EMAIL_EN_USO."
+  email: String!
+  "Entre 1 y 150 caracteres."
+  nombreCompleto: String!
+  rol: Rol!
+}
+
+type Mutation {
+  """
+  Crea el usuario en auth-svc con estado ACTIVO y contraseña temporal. Escenarios: ADM-003, ADM-004, ADM-008.
+  """
+  crearUsuario(entrada: EntradaUsuario!): UsuarioCreado!
+
+  """
+  Cambia el rol y revoca todas las sesiones del usuario. Si el rol no cambia, no hace nada.
+  Usuario inexistente → NOT_FOUND. Escenario: ADM-005.
+  """
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+
+  """
+  Pasa el usuario a SUSPENDIDO y revoca todas sus sesiones (primero auth-svc, después el bff). Idempotente.
+  Usuario inexistente → NOT_FOUND. Escenarios: ADM-006, ADM-007.
+  """
+  desactivarUsuario(usuarioId: ID!): Usuario!
+}

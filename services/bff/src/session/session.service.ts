@@ -36,7 +36,7 @@ export interface LiveSession {
 const newSecret = (): string => randomBytes(32).toString('base64url');
 
 // The store only ever sees hashes of the identifiers (R1).
-const hashOf = (identifier: string): string =>
+export const hashOf = (identifier: string): string =>
   createHash('sha256').update(identifier).digest('hex');
 
 export class SessionService {
