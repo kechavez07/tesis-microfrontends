@@ -24,7 +24,7 @@ El shell DEBE cargar solo los MFE que permiten los roles de la sesión.
 
 #### Scenario: [FE-003] Cada rol ve su menú
 - **Nivel**: aceptacion
-- **WHEN** inician sesión un ESTUDIANTE, un DOCENTE, un BIBLIOTECARIO y un ADMIN
+- **WHEN** inician sesión un ESTUDIANTE, un DOCENTE y un ADMIN
 - **THEN** cada uno ve solo las secciones de su rol
 
 ### Requisito: Contrato de llamada único

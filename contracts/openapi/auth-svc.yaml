@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: auth-svc — API interna consumida por el bff
-  version: 0.2.0
+  version: 0.2.1
   summary: Contraseña, primer ingreso, TOTP, rostro, enrolamiento, consentimiento, revocación de sesión y perfil.
   description: |
     Contrato interno `bff` → `auth-svc` (red `net-app`; `edge-proxy` no lo expone). Lo implementa
@@ -321,7 +321,7 @@ paths:
                 contentType: image/jpeg
       responses:
         '200':
-          description: PAD, gesto y similitud ≥ τ superados. `fallos_rostro_consecutivos = 0` (BIO-011).
+          description: PAD, gesto y distancia coseno ArcFace ≤ τ superados (ADR-0021). `fallos_rostro_consecutivos = 0` (BIO-011).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RespuestaAsercion' }

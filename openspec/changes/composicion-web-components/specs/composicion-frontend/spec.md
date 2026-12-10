@@ -16,10 +16,10 @@ El shell DEBE cargar solo los módulos que permiten los roles de la sesión, seg
 
 #### Scenario: [FE-003] Cada rol ve su menú
 - **Nivel**: aceptacion
-- **WHEN** inician sesión un ESTUDIANTE, un DOCENTE, un BIBLIOTECARIO y un ADMIN
+- **WHEN** inician sesión un ESTUDIANTE, un DOCENTE y un ADMIN
 - **THEN** cada uno ve solo las secciones de su rol
 
-[FE-003] no cambia en este cambio; se copia porque comparte requisito con [FE-002]. Quitar BIBLIOTECARIO es de #84. El caso de `/admin` que cubría el [FE-002] anterior pasa a [FE-019].
+[FE-003] no cambia en este cambio; se copia porque comparte requisito con [FE-002]. BIBLIOTECARIO lo quitó el cambio `modulos-de-negocio` (#84, ADR-0022). El caso de `/admin` que cubría el [FE-002] anterior pasa a [FE-019].
 
 ## ADDED Requirements
 

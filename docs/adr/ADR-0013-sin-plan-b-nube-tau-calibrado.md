@@ -5,6 +5,7 @@
 - **Decisiones afectadas:** D9 (biometría como segundo factor decidido en el servidor): se elimina el «Plan B condicional» y el umbral τ deja de estar pendiente. D10 (solo embeddings cifrados, sin imágenes fuera del servidor) no cambia; esta decisión la refuerza.
 - **Diagramas afectados:** 00, 01, 03c, 05, 07, 07a, 07b, 10 y 10a: sin el sistema externo AWS (contexto), sin la entidad externa E3 ni el flujo F18 (DFD), sin `net-egress` en `bio-svc` (despliegue) y sin τ «pendiente» (secuencias de verificación y enrolamiento); más la tabla de pendientes de `docs/arquitectura/arquitectura_diagramas_tesis.md`. Quitar «propuesta» de las tecnologías decididas y declarar la evaluación en local no son de este ADR (ADR-0014, tarea 2).
 - **Modifica:** D9. No reemplaza ningún ADR.
+- **Aclarado por:** ADR-0021 (τ es un umbral sobre la distancia coseno: `distancia ≤ τ`; donde este ADR dice «similitud ≥ τ» debe leerse así).
 
 ## Contexto
 

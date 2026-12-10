@@ -32,7 +32,7 @@ El sistema DEBE ejecutar PAD pasivo, verificación del gesto activo, control de 
 #### Scenario: [BIO-004] Verificación correcta activa la sesión
 - **Nivel**: aceptacion
 - **GIVEN** un usuario enrolado con una sesión pendiente y un reto vigente
-- **WHEN** envía `multipart/form-data` a `/bff/auth/face/verify` con fotogramas que superan PAD, gesto y similitud ≥ τ
+- **WHEN** envía `multipart/form-data` a `/bff/auth/face/verify` con fotogramas que superan PAD, gesto y distancia coseno ArcFace ≤ τ (ADR-0021)
 - **THEN** recibe `__Host-sid`, se elimina `__Host-presid` y la sesión tiene `amr = ["pwd","face"]`
 
 #### Scenario: [BIO-005] Fallo de PAD o gesto devuelve respuesta genérica
