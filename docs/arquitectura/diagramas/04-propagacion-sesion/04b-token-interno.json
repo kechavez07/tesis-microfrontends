@@ -206,7 +206,7 @@
       "y": 836,
       "label": "15 · respuesta GraphQL",
       "variant": "return",
-      "note": "sin token interno: solo datos de negocio"
+      "note": "sin token interno: solo datos de negocio; errores normalizados con el catálogo (ADR-0023)"
     },
     {
       "id": "m12",

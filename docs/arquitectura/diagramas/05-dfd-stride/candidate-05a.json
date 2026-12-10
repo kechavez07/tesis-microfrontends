@@ -329,8 +329,8 @@
       "dot": "rose",
       "title": "STRIDE · P3",
       "items": [
-        "Amenazas: S robo de cookie; T CSRF; E sesión pendiente usada como activa",
-        "Controles: HttpOnly + SameSite=Strict + token CSRF + verificación de Origin; estado de sesión explícito; regeneración de sid"
+        "Amenazas: S robo de cookie; T CSRF; E sesión pendiente usada como activa; I divulgación por errores de dominio",
+        "Controles: HttpOnly + SameSite=Strict + token CSRF + verificación de Origin; estado de sesión explícito; regeneración de sid; catálogo cerrado de errores y normalización (ADR-0023)"
       ]
     },
     {
