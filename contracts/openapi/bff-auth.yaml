@@ -25,7 +25,7 @@ info:
       biométrico falló ni con qué cuenta coincide un rostro.
     - **Convención de 401.** 401 significa «no hay sesión válida para esta ruta» (el shell publica
       `session:ended`). 403 significa CSRF/`Origin` inválido o estado/`amr` insuficiente.
-    - Sin límite de peticiones por IP (descartado en `openspec/changes/huecos-spec-tabla-pr2/design.md`).
+    - Sin límite de peticiones por IP (descartado en `openspec/changes/archive/huecos-spec-tabla-pr2/design.md`).
       Los 429 de este contrato son bloqueos por cuenta (D11), no límites por IP.
 
     **Estados y rutas permitidas (0.2.0, cambio `primer-ingreso-y-enrolamiento`).** El `bff` comprueba
@@ -98,6 +98,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: credenciales_invalidas }
         '403': { $ref: '#/components/responses/Prohibido' }
+        '502': { $ref: '#/components/responses/ErrorInterno' }
   /bff/auth/totp:
     post:
       tags: [login]
@@ -140,6 +141,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: prohibido }
+        '502': { $ref: '#/components/responses/ErrorInterno' }
   /bff/auth/password/cambio:
     post:
       tags: [primer-ingreso]
@@ -497,8 +499,8 @@ paths:
         Orden: 1) `Origin` y CSRF (si fallan → 403, la sesión sigue); 2) borrar `sess:{sid_hash}` y
         quitarlo de `user_sessions:{usuario_id}`; 3) expirar la cookie; 4) pedir a `auth-svc` que
         registre `revocada_en` (`POST /sesiones/{sesion_ref}/revocacion`, `auth-svc.yaml`). Si el
-        paso 4 falla, la respuesta sigue siendo 204 y se registra el error (SES-013). El `bff` nunca
-        escribe en `auth-db` (R10).
+        paso 4 falla, la respuesta sigue siendo 204 y se registra el error (SES-013); `revocada_en`
+        queda pendiente en `auth-db`, sin reintento. El `bff` nunca escribe en `auth-db` (R10).
       security:
         - sesion: []
           csrf: []
@@ -550,6 +552,15 @@ components:
       name: X-CSRF-Token
       description: Igual al secreto CSRF de la sesión; comparación en tiempo constante.
   responses:
+    ErrorInterno:
+      description: |
+        `auth-svc` no responde, responde 5xx (incluido el 503 `servicio_no_disponible` de
+        `/password` por saturación) o responde algo que su contrato no describe. No se crea
+        presesión ni sesión. Cuerpo genérico, sin el detalle de `auth-svc` (R14).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: error_interno }
     SolicitudInvalida:
       description: Cuerpo mal formado o que no cumple el esquema.
       content:
@@ -733,6 +744,7 @@ components:
             - carga_demasiado_grande
             - intente_mas_tarde
             - enrolamiento_no_superado
+            - error_interno
     ErrorVerificacion:
       type: object
       additionalProperties: false
