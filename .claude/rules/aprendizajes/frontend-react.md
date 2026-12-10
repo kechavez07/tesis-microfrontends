@@ -13,3 +13,4 @@ Memoria de este rol: solo la cargan las sesiones que trabajan en su zona. Se ver
 Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 `- AAAA-MM-DD · #issue · aprendizaje`
 
+- 2026-12-10 · #130 · El contexto Docker de cada app es su carpeta (`.github/unidades.json`): importar de `packages/*` rompe la imagen hasta que `infra` amplíe el contexto.
