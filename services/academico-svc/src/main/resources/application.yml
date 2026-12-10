@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: academico-svc
+  main:
+    banner-mode: "off"
+  datasource:
+    # Built by DatabaseEnvironmentPostProcessor from DB_HOST, DB_PORT, DB_NAME, DB_USER and
+    # DB_PASSWORD_FILE. It stops the startup if any of them is missing (R12). No defaults.
+    url: ${academico.db.url}
+    username: ${academico.db.user}
+    password: ${academico.db.password}
+    hikari:
+      connection-timeout: 2000
+      # The service starts while the database is down; health reports it.
+      initialization-fail-timeout: -1
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate.boot.allow_jdbc_metadata_access: false
+  flyway:
+    # The application never migrates on startup (R13); see application-migrate.yml.
+    enabled: false
+  graphql:
+    graphiql:
+      enabled: false
+    schema:
+      introspection:
+        enabled: false
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      probes:
+        enabled: false
+      status:
+        order: error,ok
+        http-mapping:
+          error: 503
+          ok: 200
+  health:
+    defaults:
+      enabled: false
+
+logging:
+  structured:
+    format:
+      console: logstash
