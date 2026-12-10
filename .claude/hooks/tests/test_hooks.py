@@ -63,6 +63,15 @@ def _own(rol: str, path: str) -> int:
     return _run("ownership.py", [rol], {"tool_input": {"file_path": path}}, _ctx["main"])
 
 
+def _enlace(base: Path, enlace: str, destino: str) -> str:
+    """Crea base/enlace como symlink a base/destino (una sola vez) y devuelve la ruta del enlace."""
+    ruta = base / enlace
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    if not ruta.is_symlink():
+        ruta.symlink_to(base / destino)
+    return str(ruta)
+
+
 def _heredoc(cuerpo: str) -> str:
     return ("gh pr create --base develop --title \"feat(bff): x\" --body \"$(cat <<'EOF'\n"
             + cuerpo + "\nEOF\n)\"")
@@ -139,6 +148,26 @@ OWNERSHIP = [
     ("arquitecto en ~/x.txt", "arquitecto", lambda: os.path.expanduser("~/x.txt"), 2),
     ("traversal /tmp/../home", "infra", lambda: "/tmp/../home/usuario/x", 2),
     ("rol desconocido no se restringe", "nadie", lambda: os.path.expanduser("~/x"), 0),
+    ("node-backend escribe el pact del bff", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/bff-auth-svc.json", 0),
+    ("node-backend no escribe contracts/openapi", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/openapi/bff-auth.yaml", 2),
+    ("node-backend no escribe un pact que no es del bff", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/otro.json", 2),
+    ("node-backend no escribe en una subcarpeta del pact", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/bff-x/y.json", 2),
+    ("node-backend no escribe bajo una subcarpeta del pact llamada bff-..", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/bff-../openapi/x.json", 2),
+    ("node-backend no sale del pact con ..", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/../openapi/bff-auth.json", 2),
+    ("node-backend no escribe por un bff-*.json que es symlink a contracts/openapi", "node-backend",
+     lambda: _enlace(_ctx["main"], "contracts/pact/bff-enlace.json", "contracts/openapi/bff-auth.yaml"), 2),
+    ("node-backend no escribe por contracts/pact como symlink a contracts/openapi", "node-backend",
+     lambda: _enlace(_ctx["otro"], "contracts/pact", "contracts/openapi") + "/bff-x.json", 2),
+    ("node-backend no escribe BFF-x.json (distingue mayúsculas)", "node-backend",
+     lambda: f"{_ctx['main']}/contracts/pact/BFF-x.json", 2),
+    ("frontend-react no escribe el pact del bff", "frontend-react",
+     lambda: f"{_ctx['main']}/contracts/pact/bff-x.json", 2),
 ]
 
 

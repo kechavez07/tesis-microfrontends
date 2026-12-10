@@ -1,6 +1,6 @@
 # Contrato: token interno por servicio (D5)
 
-Emisor único: `bff`. Consumidores: `auth-svc`, `bio-svc` (solo desde `auth-svc`), `admin-svc`, `academico-svc`, `biblioteca-svc`.
+Emisor único de tokens internos: `bff`. Única excepción: el **token de supresión** que firma `auth-svc` (`typ=supresion+jwt`, `iss=auth-svc`, `aud=bio-svc`, claim `creadas_antes`, `exp - iat ≤ 60`, `jti` de un solo uso), con su propia clave y válido solo en `DELETE /plantillas/{usuario_ref}` de `bio-svc` para reintentar supresiones pendientes (ADR-0019, TOK-018). No es un token interno: ningún consumidor de esta sección lo acepta. Consumidores: `auth-svc`, `bio-svc` (solo desde `auth-svc`), `admin-svc`, `academico-svc`, `biblioteca-svc`.
 
 ## Formato
 
@@ -24,6 +24,20 @@ Claims:
 | `sid` | hash del identificador de sesión (para auditoría) | No |
 
 `bio-svc` recibe un token con `aud=bio-svc` emitido por el `bff` y reenviado por `auth-svc`; solo acepta peticiones que provengan de `auth-svc` en la red `net-bio`.
+
+## Regla del emisor (TOK-017)
+
+La función del `bff` que firma los tokens recibe el estado de la sesión o presesión y aplica esta tabla **antes** de llamar al firmador. Si el par no está permitido, lanza un error de autorización y no firma nada. La comprobación vive en el emisor y no solo en el enrutador o en la lista blanca de rutas, para que un fallo de esa lista no dé acceso a datos (cambio `primer-ingreso-y-enrolamiento`, segunda capa de `PENDIENTE_ENROLAMIENTO`).
+
+| Estado | `aud` permitidos |
+|---|---|
+| Sin usuario (llamada a `POST /password`, `sub=bff`) | `auth-svc` |
+| Presesión en `PENDIENTE_ROSTRO` | `auth-svc`, `bio-svc` |
+| Presesión en `PENDIENTE_TOTP`, `PENDIENTE_CAMBIO_PASSWORD` o `PENDIENTE_CONFIG_TOTP` | `auth-svc` |
+| `PENDIENTE_ENROLAMIENTO` | `auth-svc`, `bio-svc` |
+| `ACTIVA` | todos: `auth-svc`, `bio-svc`, `admin-svc`, `academico-svc`, `biblioteca-svc` |
+
+Nunca se firma un token con `aud` `admin-svc`, `academico-svc` o `biblioteca-svc` si la sesión no está en `ACTIVA`, ni uno con `aud=bio-svc` fuera de `PENDIENTE_ROSTRO`, `PENDIENTE_ENROLAMIENTO` y `ACTIVA` (los únicos estados con rutas que llegan a `bio-svc`).
 
 ## JWKS
 

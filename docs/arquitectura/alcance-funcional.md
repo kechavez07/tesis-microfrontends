@@ -34,7 +34,7 @@ Orden de lo más barato a lo más caro: si falla un control, no se ejecutan los 
 
 MediaPipe **no reconoce identidades**: solo localiza caras, landmarks y objetos. Quien distingue a dos personas (por ejemplo, dos personas con barba) es **ArcFace**.
 
-Motivo de descartar YOLO: la detección de personas se resuelve mejor contando caras, y el celular se detecta con MediaPipe Object Detector (Apache-2.0, CPU, mismo ecosistema). Ultralytics YOLO es AGPL-3.0 y añade una dependencia pesada. Queda como trabajo futuro si hiciera falta un detector entrenado a medida. Las licencias de todos los modelos y pesos se revisan en `licencias-modelos.md` (#61). Imágenes solo en memoria (inamovible 3).
+Motivo de descartar YOLO: la detección de personas se resuelve mejor contando caras, y el celular se detecta con MediaPipe Object Detector (Apache-2.0, CPU, mismo ecosistema). Ultralytics YOLO es AGPL-3.0 y añade una dependencia pesada. Queda como trabajo futuro si hiciera falta un detector entrenado a medida. Las licencias de todos los modelos y pesos se revisan en `licencias-modelos.md` (#61). Imágenes solo en memoria (D10/R8: ninguna imagen facial en disco, logs, repo ni fixtures).
 
 ### Reconocimiento facial: versión simple ahora, mejoras al final (decisión del 4-dic)
 **Versión 1 (para la demo y la primera entrega):**
