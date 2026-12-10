@@ -45,17 +45,22 @@
 	handle /admin* {
 		reverse_proxy mf-admin-next:3000
 	}
-	# MFE estáticos: se quita el prefijo antes de llegar a nginx. Cada MFE se compila con
-	# base '/sso/', '/academico/', '/biblioteca/' (Vite: base; Angular: --base-href y deployUrl).
+	# SSO va por ruta (ADR-0015): se quita el prefijo antes de llegar a nginx; se compila con base '/sso/'.
 	handle_path /sso* {
 		reverse_proxy static-sso:8080
 	}
-	handle_path /academico* {
+	# Activos de los módulos que el shell monta como custom elements (manifest.json y JS con hash).
+	handle_path /mf/academico/* {
 		reverse_proxy static-academico:8080
 	}
-	handle_path /biblioteca* {
+	handle_path /mf/biblioteca/* {
 		reverse_proxy static-biblioteca:8080
 	}
+	# Cualquier otro nombre bajo /mf/ no existe: nunca debe caer en el index.html del shell.
+	handle /mf/* {
+		respond 404
+	}
+	# El shell sirve todo lo demás, incluidos /academico*, /biblioteca* y sus rutas profundas.
 	handle {
 		reverse_proxy static-shell:8080
 	}
