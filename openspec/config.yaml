@@ -50,3 +50,6 @@ capabilities:
   autorizacion-interna: TOK
   composicion-frontend: FE
   plataforma: PLT
+  academico: ACA
+  biblioteca: BIB
+  administracion: ADM
