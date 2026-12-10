@@ -28,7 +28,6 @@ Además hay tres huecos de diseño y dos discrepancias:
 ## Fuera de alcance
 
 - Resolvers, enrutador del `bff`, pantallas y cualquier código (tareas en `tasks.md`).
-- Las rutas OpenAPI `/admin/usuarios*` de `auth-svc` y el contrato `bff-interno.yaml`: los decide ADR-0020 y los escribe el `arquitecto` en la tarea 2, antes de su implementación.
 - Préstamos, devoluciones, gestión del catálogo y el rol `BIBLIOTECARIO` (ADR-0022).
 - Reactivar usuarios, renombrarlos, borrar notas, más de dos semestres, vencimiento de reservas.
 - Impedir que el administrador se desactive a sí mismo: el comando `crear_admin` ([AUT-024]) recupera el acceso.
@@ -46,4 +45,4 @@ Además hay tres huecos de diseño y dos discrepancias:
 
 ## Documentos y contratos que acompañan el cambio
 
-`contracts/graphql/*.graphql`, `contracts/README.md`, `contracts/token-interno/contrato.md`, `contracts/shell-api.md`, `contracts/openapi/bff-auth.yaml` (0.3.0), `contracts/openapi/auth-svc.yaml` (0.2.1), `contracts/openapi/auth-bio.yaml` (0.2.1), diagramas 1, 3 y 6 de `docs/arquitectura/arquitectura_diagramas_tesis.md`, ADR-0013 (nota de aclaración).
+`contracts/graphql/*.graphql`, `contracts/README.md`, `contracts/token-interno/contrato.md`, `contracts/shell-api.md`, `contracts/openapi/bff-auth.yaml` (0.3.0), `contracts/openapi/auth-svc.yaml` (0.3.0, con `/admin/usuarios*`), `contracts/openapi/bff-interno.yaml` (0.1.0, nuevo), `contracts/openapi/auth-bio.yaml` (0.2.1), diagramas 1, 3 y 6 de `docs/arquitectura/arquitectura_diagramas_tesis.md`, ADR-0013 (nota de aclaración).
