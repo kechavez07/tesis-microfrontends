@@ -131,15 +131,15 @@ def verify_totp(
         # La sesión se activa al final: si falla el registro o la firma, sigue pendiente
         # y nunca queda activa sin auditoría (AUT-006).
         record("OK")
-        repository.reset_totp_failures(user_id)
-        assertion = sign_assertion(
-            assertion_key,
-            sub=user_id,
-            roles=repository.roles(user_id),
-            amr=AMR,
-            auth_time=int(now),
-        )
         try:
+            repository.reset_totp_failures(user_id)
+            assertion = sign_assertion(
+                assertion_key,
+                sub=user_id,
+                roles=repository.roles(user_id),
+                amr=AMR,
+                auth_time=int(now),
+            )
             completed = repository.complete_session(session_id, state=state, amr=AMR)
         except Exception:
             record("FALLO_CREDENCIAL")  # el registro es solo inserción: corrige el OK anterior

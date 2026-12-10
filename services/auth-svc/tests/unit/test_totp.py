@@ -297,6 +297,9 @@ def test_aut_006_si_falla_un_paso_previo_la_sesion_sigue_pendiente(
     assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
     session = repository.session(session_id)
     assert (session["state"], session["amr"]) == ("PENDIENTE_TOTP", [])
+    # Si el registro funciona, el último no puede decir OK; si es él quien falla, no hay filas.
+    expected = [] if broken == "record_attempt" else ["OK", "FALLO_CREDENCIAL"]
+    assert [a["result"] for a in repository.attempts] == expected
 
 
 def test_aut_006_si_la_presesion_se_cierra_entretanto_no_hay_asercion_y_queda_el_fallo(
