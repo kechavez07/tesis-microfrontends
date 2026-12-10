@@ -4,7 +4,7 @@
 - **Fecha:** 2026-12-10
 - **Decisiones afectadas:** D5 (tokens internos por servicio: se añade el intercambio `admin-svc` → `auth-svc` en el `bff`), D7 (sin consultas entre módulos), D12 (base de datos por servicio y referencias por UUID lógico)
 - **Diagramas afectados:** 2 (contenedores: `admin-svc` → `bff` interno), 4 (propagación: intercambio de token), 5 (DFD: flujos P6 → P3 → P4), 6 (modelo de datos: `academico-db` y `biblioteca-db`), 8 (ciclo de sesión: revocación por acción del administrador)
-- **Cambio SDD:** `openspec/changes/modulos-de-negocio/` (issues #84 y #85)
+- **Cambio SDD:** `openspec/changes/archive/modulos-de-negocio/` (issues #84 y #85)
 
 ## Contexto
 
