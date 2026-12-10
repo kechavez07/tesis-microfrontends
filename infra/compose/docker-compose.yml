@@ -33,7 +33,8 @@ services:
     ports: ["443:443", "80:80"]
     cap_add: [NET_BIND_SERVICE]
     volumes: [caddy-data:/data, caddy-config:/config]
-    networks: [net-edge]
+    networks:
+      net-edge: { ipv4_address: 172.30.250.10 }   # IP fija: es el único proxy en el que confía el bff
     depends_on: { bff: { condition: service_healthy } }
 
   static-shell:        { <<: *svc, image: "${REGISTRY}/shell:${TAG}",         networks: [net-edge] }
@@ -55,6 +56,11 @@ services:
       JWT_SIGNING_KEY_FILE: /run/secrets/jwt_signing_key
       AUTH_ASSERTION_PUBLIC_KEY_FILE: /run/secrets/auth_assertion_public_key   # verifica la aserción de auth-svc (ADR-0012)
       REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      REDIS_HOST: session-store
+      REDIS_PORT: "6379"
+      APP_ORIGIN: "https://localhost"           # origen exacto (R2); prod lo sustituye por el dominio
+      AUTH_SVC_URL: "http://auth-svc:8000"
+      TRUSTED_PROXIES: 172.30.250.10            # solo edge-proxy: otro vecino de net-edge podría falsear X-Forwarded-For
       GRAPHQL_INTROSPECTION: "false"
     depends_on:
       session-store: { condition: service_healthy }
@@ -72,8 +78,20 @@ services:
     <<: *svc
     image: ${REGISTRY}/auth-svc:${TAG}
     networks: [net-app, net-bio, net-data-auth, net-egress]
-    secrets: [auth_db_password, totp_key, smtp_password, auth_assertion_signing_key]
-    environment: { DB_HOST: auth-db, DB_PORT: "5432", DB_NAME: auth, DB_USER: auth, DB_PASSWORD_FILE: /run/secrets/auth_db_password, AUTH_ASSERTION_SIGNING_KEY_FILE: /run/secrets/auth_assertion_signing_key }
+    secrets: [auth_db_password, totp_key, smtp_password, auth_assertion_signing_key, auth_supresion_signing_key, admin_password_inicial]
+    environment:
+      DB_HOST: auth-db
+      DB_PORT: "5432"
+      DB_NAME: auth
+      DB_USER: auth
+      DB_PASSWORD_FILE: /run/secrets/auth_db_password
+      AUTH_ASSERTION_SIGNING_KEY_FILE: /run/secrets/auth_assertion_signing_key
+      BFF_JWKS_URL: "http://bff:3000/internal/jwks.json"
+      TOTP_KEY_FILE: /run/secrets/totp_key
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      ADMIN_PASSWORD_INICIAL_FILE: /run/secrets/admin_password_inicial   # comando crear_admin (AUT-024, AUT-025)
+      ARGON2_CONCURRENCIA: "4"
+    mem_limit: 512m                        # 4 verificaciones Argon2id de ~64 MiB más el proceso
     depends_on: { auth-db: { condition: service_healthy }, bio-svc: { condition: service_healthy } }
 
   bio-svc:
@@ -82,8 +100,18 @@ services:
     networks: [net-bio]
     # bio-svc no alcanza al bff (D6/D10): valida el token interno con la clave pública montada como
     # archivo, no descargando el JWKS. Ver contracts/token-interno/contrato.md.
-    secrets: [bio_db_password, template_key, jwt_public_key]
-    environment: { DB_HOST: bio-db, DB_PORT: "5432", DB_NAME: bio, DB_USER: bio, DB_PASSWORD_FILE: /run/secrets/bio_db_password, JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key }
+    secrets: [bio_db_password, template_key, jwt_public_key, auth_supresion_public_key]
+    environment:
+      DB_HOST: bio-db
+      DB_PORT: "5432"
+      DB_NAME: bio
+      DB_USER: bio
+      DB_PASSWORD_FILE: /run/secrets/bio_db_password
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
+      SUPRESION_PUBLIC_KEY_FILE: /run/secrets/auth_supresion_public_key   # ADR-0019
+      TEMPLATE_KEY_FILE: /run/secrets/template_key
+      # τ lo pone la persona; sin valor bio-svc no arranca (ADR-0013). Se calibra en #73.
+      BIO_UMBRAL_TAU: "${BIO_UMBRAL_TAU:-}"
     deploy: { resources: { limits: { cpus: "2", memory: 3g } } }
     depends_on: { bio-db: { condition: service_healthy } }
 
@@ -123,7 +151,7 @@ services:
   biblioteca-web:                        # nginx → php-fpm; es lo que ve el `bff`
     <<: *svc
     image: ${REGISTRY}/biblioteca-web:${TAG}
-    networks: [net-app, net-data-biblioteca]
+    networks: [net-app]                      # solo habla con el bff y con php-fpm; nunca con la base (D6)
     depends_on: [biblioteca-svc]
 
   # ---- Bases de datos: una por servicio, una red por par servicio–BD ----
@@ -171,7 +199,10 @@ services:
     environment: { DB_HOST: biblioteca-db, DB_PORT: "5432", DB_NAME: biblioteca, DB_USER: biblioteca, DB_PASSWORD_FILE: /run/secrets/biblioteca_db_password, LOG_CHANNEL: stderr }
 
 networks:
-  net-edge: {}
+  net-edge:
+    ipam:
+      # ip_range deja la mitad baja fuera del reparto dinámico, reservada para edge-proxy.
+      config: [{ subnet: 172.30.250.0/24, ip_range: 172.30.250.128/25 }]
   net-app:             { internal: true }
   net-bio:             { internal: true }
   net-data-auth:       { internal: true }
@@ -190,6 +221,9 @@ secrets:
   jwt_public_key:         { file: "${SECRETS_DIR}/jwt_public_key.pem" }
   auth_assertion_signing_key: { file: "${SECRETS_DIR}/auth_assertion_signing_key.pem" }   # ADR-0012: solo auth-svc
   auth_assertion_public_key:  { file: "${SECRETS_DIR}/auth_assertion_public_key.pem" }    # ADR-0012: solo bff
+  auth_supresion_signing_key: { file: "${SECRETS_DIR}/auth_supresion_signing_key.pem" }   # ADR-0019: solo auth-svc
+  auth_supresion_public_key:  { file: "${SECRETS_DIR}/auth_supresion_public_key.pem" }    # ADR-0019: solo bio-svc
+  admin_password_inicial: { file: "${SECRETS_DIR}/admin_password_inicial" }
   template_key:           { file: "${SECRETS_DIR}/template_key" }
   totp_key:               { file: "${SECRETS_DIR}/totp_key" }
   redis_password:         { file: "${SECRETS_DIR}/redis_password" }

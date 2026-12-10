@@ -4,3 +4,5 @@
 services:
   edge-proxy:
     environment: { SITE_ADDRESS: "${DOMINIO}", ACME_EMAIL: "${ACME_EMAIL}" }
+  bff:
+    environment: { APP_ORIGIN: "https://${DOMINIO}" }
