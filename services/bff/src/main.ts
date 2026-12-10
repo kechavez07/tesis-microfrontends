@@ -1,3 +1,4 @@
+import { RedisAssertionReplayStore } from './auth/redis-assertion-replay.store';
 import { createApp } from './app';
 import { type Config, ConfigError, loadConfig } from './config';
 import { createRedis } from './redis';
@@ -21,6 +22,13 @@ async function main(): Promise<void> {
     redis,
     sessions: new RedisSessionRepository(redis),
     appOrigin: config.appOrigin,
+    login: {
+      authSvcUrl: config.authSvcUrl,
+      internalSigningKey: config.jwtSigningKey,
+      assertionPublicKey: config.authAssertionPublicKey,
+      assertionReplay: new RedisAssertionReplayStore(redis),
+      trustedProxies: config.trustedProxies,
+    },
     writeLog,
   });
   process.once('SIGTERM', () => {

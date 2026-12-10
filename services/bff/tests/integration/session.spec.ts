@@ -66,6 +66,22 @@ describe('sessions in a real Redis', () => {
     expect(await redis.keys('sess:*')).toHaveLength(1);
   });
 
+  it('[SES-009] revoking deletes sess:* and leaves the user index without it, once and idempotently', async () => {
+    const [firstPresid, secondPresid] = [
+      await service.createPresession(presession),
+      await service.createPresession(presession),
+    ];
+    const first = (await service.activate(firstPresid, identity)) as string;
+    const second = (await service.activate(secondPresid, identity)) as string;
+
+    await service.revoke(first);
+    await service.revoke(first);
+
+    expect(await service.peek(first)).toBeNull();
+    expect(await service.peek(second)).not.toBeNull();
+    expect(await redis.smembers(`user_sessions:${USER_ID}`)).toEqual([sha256(second)]);
+  });
+
   it('[SES-006] renews the inactivity TTL on touch', async () => {
     const presid = await service.createPresession(presession);
     const sid = (await service.activate(presid, identity)) as string;

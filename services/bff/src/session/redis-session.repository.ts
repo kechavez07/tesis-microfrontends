@@ -16,6 +16,12 @@ redis.call('EXPIRE', KEYS[3], ARGV[4])
 return 1
 `;
 
+const REMOVE = `
+redis.call('DEL', KEYS[1])
+redis.call('SREM', KEYS[2], ARGV[1])
+return 1
+`;
+
 export class RedisSessionRepository implements SessionRepository {
   constructor(private readonly redis: Redis) {}
 
@@ -93,6 +99,14 @@ export class RedisSessionRepository implements SessionRepository {
       creadaEn: stored.creada_en,
       expiraAbsoluta: stored.expira_absoluta,
     };
+  }
+
+  async remove(sidHash: string, usuarioId: string): Promise<void> {
+    await this.redis.eval(REMOVE, 2, sessionKey(sidHash), userKey(usuarioId), sidHash);
+  }
+
+  async removePresession(presidHash: string): Promise<void> {
+    await this.redis.del(presessionKey(presidHash));
   }
 
   // EXPIRE never recreates a key, so a revoked session stays revoked.

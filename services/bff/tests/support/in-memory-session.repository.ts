@@ -51,6 +51,16 @@ export class InMemorySessionRepository implements SessionRepository {
     return this.live(this.sessions, hash);
   }
 
+  async remove(hash: string): Promise<void> {
+    this.calls += 1;
+    this.sessions.delete(hash);
+  }
+
+  async removePresession(hash: string): Promise<void> {
+    this.calls += 1;
+    this.presessions.delete(hash);
+  }
+
   async renew(hash: string, ttl: number): Promise<void> {
     this.calls += 1;
     const entry = this.sessions.get(hash);
