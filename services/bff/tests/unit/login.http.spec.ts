@@ -1,4 +1,4 @@
-import { createHash, randomUUID, type KeyObject } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createApp } from '../../src/app';
@@ -411,6 +411,11 @@ describe('login, TOTP and logout over HTTP', () => {
 
     describe('assertion validation (ADR-0012)', () => {
       const wrongKey = newKeyPair().privateKey;
+      const p384 = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+      const publicPem = Buffer.from(
+        assertionKeys.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+      );
+      const weakSecret = Buffer.from('a-secret-of-at-least-32-bytes-long!!');
       const cases: Array<[string, () => Promise<Partial<Parameters<typeof signAssertion>[0]>>]> = [
         ['typ is at+jwt', async () => ({ typ: 'at+jwt' })],
         ['aud is not bff', async () => ({ aud: 'auth-svc' })],
@@ -421,6 +426,19 @@ describe('login, TOTP and logout over HTTP', () => {
         ['no first factor', async () => ({ amr: ['otp', 'face'] })],
         ['unknown factor', async () => ({ amr: ['pwd', 'sms'] })],
         ['signed by another key', async () => ({ key: wrongKey as KeyObject })],
+        // Algorithm confusion (ADR-0012, step 1): only ES256 is accepted.
+        ['alg is HS256 keyed with the public key', async () => ({ alg: 'HS256', key: publicPem })],
+        ['alg is HS256 with any secret', async () => ({ alg: 'HS256', key: weakSecret })],
+        ['alg is ES384', async () => ({ alg: 'ES384', key: p384.privateKey })],
+        ['alg is none', async () => ({ alg: 'none' })],
+        ['iat is a year in the future', async () => ({ iat: NOW_S + 365 * 86400 })],
+        ['iat is 10 s in the future', async () => ({ iat: NOW_S + 10 })],
+        ['iat is older than 60 s', async () => ({ iat: NOW_S - 70 })],
+        ['roles has an unknown value', async () => ({ roles: ['ESTUDIANTE', 'ROOT'] })],
+        ['roles is a string', async () => ({ roles: 'ADMIN' })],
+        ['roles is an object', async () => ({ roles: { 0: 'ADMIN' } })],
+        ['roles is null', async () => ({ roles: null })],
+        ['roles has a non-string item', async () => ({ roles: [1] })],
       ];
 
       it.each(cases)('rejects the login when %s, issuing no session', async (_name, build) => {
@@ -444,6 +462,29 @@ describe('login, TOTP and logout over HTTP', () => {
 
         expect(replay.used.has(jti)).toBe(false);
       });
+
+      it.each([-4, 0, 4])('accepts a small clock skew (iat %i s from now)', async (offset) => {
+        const { cookie } = await withPresession();
+        await grant({ iat: NOW_S + offset });
+
+        const response = await post('/bff/auth/totp', code, { Cookie: cookie });
+
+        expect(response.status).toBe(204);
+      });
+
+      it.each([0, 4])(
+        'stores the jti for at most 60 s plus the tolerance (iat +%i s)',
+        async (offset) => {
+          const { cookie } = await withPresession();
+          const jti = randomUUID();
+          await grant({ jti, iat: NOW_S + offset });
+
+          await post('/bff/auth/totp', code, { Cookie: cookie });
+
+          expect(replay.ttls.get(jti)).toBeGreaterThan(0);
+          expect(replay.ttls.get(jti)).toBeLessThanOrEqual(65);
+        },
+      );
 
       it('rejects a replayed assertion (jti already consumed)', async () => {
         const jti = randomUUID();

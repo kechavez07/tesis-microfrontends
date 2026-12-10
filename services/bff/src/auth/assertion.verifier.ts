@@ -4,6 +4,8 @@ import type { Role } from '../session/session.repository';
 import type { AssertionReplayStore } from './login.dependencies';
 
 const MAX_LIFETIME_SECONDS = 60;
+// Small and explicit: it absorbs clock drift between auth-svc and the bff, nothing more.
+const CLOCK_TOLERANCE_SECONDS = 5;
 const ROLES: readonly string[] = ['ESTUDIANTE', 'DOCENTE', 'ADMIN', 'BIBLIOTECARIO'];
 
 export interface VerifiedAssertion {
@@ -39,6 +41,9 @@ export class AssertionVerifier {
         issuer: 'auth-svc',
         audience: 'bff',
         currentDate: new Date(this.now()),
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
+        // `exp - iat` alone leaves a far-future `iat` valid: tie `iat` to the bff clock too.
+        maxTokenAge: MAX_LIFETIME_SECONDS,
         requiredClaims: ['sub', 'iat', 'exp', 'jti'],
       });
       const { sub, iat, exp, jti, roles, amr } = payload;
@@ -57,7 +62,11 @@ export class AssertionVerifier {
         throw new InvalidAssertionError();
       }
       // Step 5, only after everything else held, so a bad assertion never spends a good jti.
-      const ttl = Math.max(1, Math.ceil(exp - this.now() / 1000));
+      // Capped whatever `exp` says: the jti never outlives the longest valid assertion.
+      const ttl = Math.min(
+        Math.max(1, Math.ceil(exp - this.now() / 1000)),
+        MAX_LIFETIME_SECONDS + CLOCK_TOLERANCE_SECONDS,
+      );
       if (!(await this.replay.consume(jti, ttl))) {
         throw new InvalidAssertionError();
       }
