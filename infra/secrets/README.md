@@ -8,6 +8,9 @@ Aquí **no** se versiona ningún secreto (`.gitignore` ignora todo salvo este RE
 | `jwt_public_key.pem` | `bio-svc` | Clave pública derivada; `bio-svc` no alcanza el JWKS del `bff` |
 | `auth_assertion_signing_key.pem` | `auth-svc` | EC P-256 (ES256) en PKCS#8; firma la aserción de identidad hacia el `bff` (ADR-0012). Solo `auth-svc` la monta |
 | `auth_assertion_public_key.pem` | `bff` | Clave pública derivada; el `bff` verifica la aserción. Solo el `bff` la monta |
+| `auth_supresion_signing_key.pem` | `auth-svc` | EC P-256 (ES256) en PKCS#8; firma el token de supresión de plantillas (ADR-0019). Solo `auth-svc` la monta |
+| `auth_supresion_public_key.pem` | `bio-svc` | Clave pública derivada; solo `bio-svc` la monta |
+| `admin_password_inicial` | `auth-svc` | Contraseña del primer administrador (`crear_admin`); debe cambiarse en el primer ingreso |
 | `redis_password` | `bff`, `session-store` | |
 | `totp_key` | `auth-svc` | Cifra los secretos TOTP |
 | `template_key` | `bio-svc` | AES-256-GCM de plantillas; versionada por `key_id` |
@@ -23,5 +26,6 @@ Directorio `700`, archivos `644`. Compose sin Swarm monta los secretos como bind
 
 ## Rotación
 - **JWKS:** genera una clave nueva con otro `kid`, publica ambas, firma con la nueva y retira la vieja tras más de 5 min (la vida del token). Actualiza también `jwt_public_key.pem` de `bio-svc` (admite varias claves: concatena los PEM durante el solapamiento).
+- **Supresión `auth-svc` → `bio-svc` (ADR-0019):** borra los dos archivos `auth_supresion_*.pem`, vuelve a ejecutar `generar.sh` y recrea `auth-svc` y `bio-svc` juntos.
 - **`template_key`:** nunca se borra una clave en estado `SOLO_DESCIFRADO`.
 - **Aserción `auth-svc` → `bff` (ADR-0012):** rotación manual. Borra `auth_assertion_signing_key.pem` y `auth_assertion_public_key.pem` del directorio de secretos, vuelve a ejecutar `generar.sh` para regenerar los dos archivos y reinicia `auth-svc` y `bff` juntos (`docker compose up -d --force-recreate auth-svc bff`). Si solo uno usa la clave nueva, el `bff` rechaza las aserciones (fallo cerrado) hasta que ambos coincidan.
