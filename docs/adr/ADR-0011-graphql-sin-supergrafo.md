@@ -3,6 +3,7 @@
 - **Estado:** Aceptada
 - **Fecha:** 2026-11-30
 - **Sustituye:** la opción principal de D7 (Hive Gateway con supergrafo). El plan B pasa a ser la decisión base.
+- **Complementado por:** ADR-0023 (catálogo cerrado de errores GraphQL de dominio y normalización en el `bff`; los códigos HTTP del punto 6 no cambian).
 - **Afecta a:** D2, D7; diagramas 2, 4, 5, 8, 9 y 10; `services/bff`, `contracts/graphql/`, `packages/graphql-client`, `infra/edge/Caddyfile`, `CLAUDE.md` raíz y del BFF, agente `node-backend`.
 
 ## Contexto
