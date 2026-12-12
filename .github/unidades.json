@@ -1,7 +1,10 @@
 {
   "shell": {
     "path": "apps/shell",
-    "context": "apps/shell"
+    "context": "apps/shell",
+    "build_contexts": {
+      "packages": "packages"
+    }
   },
   "mf-sso": {
     "path": "apps/mf-sso",

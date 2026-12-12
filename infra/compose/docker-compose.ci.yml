@@ -3,7 +3,7 @@
 x-b: &b { target: runtime }
 services:
   edge-proxy:        { image: local/edge-proxy:ci,     build: { context: ../edge },                         environment: { SITE_ADDRESS: "localhost" } }
-  static-shell:      { image: local/shell:ci,          build: { <<: *b, context: ../../apps/shell } }
+  static-shell:      { image: local/shell:ci,          build: { <<: *b, context: ../../apps/shell, additional_contexts: { packages: ../../packages } } }
   static-sso:        { image: local/mf-sso:ci,         build: { <<: *b, context: ../../apps/mf-sso } }
   static-academico:  { image: local/mf-academico:ci,   build: { <<: *b, context: ../../apps/mf-academico } }
   static-biblioteca: { image: local/mf-biblioteca:ci,  build: { <<: *b, context: ../../apps/mf-biblioteca } }
