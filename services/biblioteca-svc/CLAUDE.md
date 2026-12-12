@@ -1,6 +1,6 @@
 # biblioteca-svc — servicio GraphQL de biblioteca
 
-**Stack:** PHP 8.3 + Laravel 11 + Lighthouse (GraphQL) + `web-token/jwt-framework` o `firebase/php-jwt` + PostgreSQL (`biblioteca-db`).
+**Stack:** PHP 8.3 + Laravel 13 + Lighthouse (GraphQL) + `web-token/jwt-framework` o `firebase/php-jwt` + PostgreSQL (`biblioteca-db`).
 **Subagente:** `php-biblioteca`. **Contratos:** `contracts/graphql/biblioteca.graphql`, `contracts/token-interno/contrato.md` (`aud=biblioteca-svc`).
 **Redes:** `net-app` (JWKS del bff) y `net-data-biblioteca`.
 
@@ -16,7 +16,8 @@ Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
 Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
 
-Ciclo TDD rápido (local): `composer install && php artisan serve` y luego `php artisan test --testsuite=Unit`.
+Ciclo TDD rápido (sin PHP en el equipo): `docker build --target test -t t . && docker run --rm t vendor/bin/phpunit --testsuite=Unit`. Las pruebas usan PHPUnit directo, no `php artisan test`.
+La configuración de BD solo se lee en `app/Support/Config/DatabaseConfig.php`. No ejecutes `config:cache`: escribiría la contraseña en disco.
 
 ## Configuración de base de datos
 Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
