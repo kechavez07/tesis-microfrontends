@@ -7,6 +7,8 @@ RUN npm ci
 FROM deps AS test
 RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf /var/lib/apt/lists/*
 COPY . .
+# Solo aquí se admite DB_PASSWORD en claro (contenedor de pruebas del CI).
+ENV NODE_ENV=test
 CMD ["make", "ci"]
 
 FROM deps AS build
