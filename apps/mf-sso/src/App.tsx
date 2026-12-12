@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { loginWithPassword, readSessionState, verifyTotp } from './api';
+import { useEffect, useState } from 'react';
+import { loginWithPassword, logout, readSessionState, verifyTotp } from './api';
 import PasswordForm from './PasswordForm';
+import { onSessionEnded } from './session';
 import TotpForm from './TotpForm';
 
 type Step = 'password' | 'face' | 'totp' | 'enrolment' | 'unsupported';
@@ -16,6 +17,7 @@ const TITLES: Record<Step, string> = {
 const BAD_CREDENTIALS = 'Correo o contraseña incorrectos.';
 const BAD_CODE = 'No se pudo verificar el código.';
 const UNAVAILABLE = 'No se pudo completar el inicio de sesión. Inténtelo de nuevo.';
+const LOGOUT_FAILED = 'No se pudo cerrar la sesión.';
 
 const goTo = (url: string) => window.location.assign(url);
 
@@ -28,6 +30,25 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
     setError(null);
     setStep(next);
   };
+
+  // Only the enrolment screen holds a session; a presession has nothing to clear.
+  useEffect(() => {
+    if (step !== 'enrolment') return;
+    return onSessionEnded(() => {
+      setError(null);
+      setStep('password');
+    });
+  }, [step]);
+
+  async function signOut() {
+    setBusy(true);
+    setError(null);
+    const result = await logout();
+    setBusy(false);
+    // A 401 means the session was already gone.
+    if (result.ok || result.failure === 'rejected') show('password');
+    else setError(LOGOUT_FAILED);
+  }
 
   async function submitPassword(email: string, password: string) {
     setBusy(true);
@@ -85,14 +106,19 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
       {step === 'totp' && <TotpForm busy={busy} onSubmit={submitCode} />}
 
       {step === 'enrolment' && (
-        <p>Para continuar debe completar su registro. Esta opción todavía no está disponible.</p>
+        <>
+          <p>Para continuar debe completar su registro. Esta opción todavía no está disponible.</p>
+          <button type="button" disabled={busy} onClick={signOut}>
+            Cerrar sesión
+          </button>
+        </>
       )}
 
       {step === 'unsupported' && (
         <p>Su cuenta requiere completar el primer ingreso, que todavía no está disponible.</p>
       )}
 
-      {step !== 'password' && (
+      {step !== 'password' && step !== 'enrolment' && (
         <button
           type="button"
           className="secondary"

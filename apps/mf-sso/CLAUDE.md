@@ -19,7 +19,7 @@ Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
 Verificación igual al CI: `docker build --build-context packages=../../packages --target test -t t . && docker run --rm t make ci`.
 
-Adaptador propio en `src/api.ts` (excepción por ruta de `contracts/shell-api.md`): solo `/bff/auth/*` y `/bff/session`, con `credentials: 'include'`. Tras el TOTP se lee `/bff/session` y solo `ACTIVA` navega a `/`. Pendientes: primer ingreso (#82) y rostro (#71).
+Adaptador propio en `src/api.ts` (excepción por ruta de `contracts/shell-api.md`): solo `/bff/auth/*` y `/bff/session`, con `credentials: 'include'`. Tras el TOTP se lee `/bff/session` y solo `ACTIVA` navega a `/`. Las llamadas con sesión usan `authFetch` de `src/session.ts` (CSRF en memoria, 401 → `session:ended`); las de contraseña y TOTP no, porque su 401 es un factor fallido. Pendientes: primer ingreso (#82) y rostro (#71).
 
 Ciclo TDD rápido (local): `npm ci && npm run dev` y luego `npm test -- --run`.
 
