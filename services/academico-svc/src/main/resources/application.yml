@@ -24,11 +24,14 @@ spring:
     # The application never migrates on startup (R13); see application-migrate.yml.
     enabled: false
   graphql:
-    graphiql:
-      enabled: false
+    http:
+      path: /graphql
     schema:
+      file-extensions: .graphql
       introspection:
         enabled: false
+    graphiql:
+      enabled: false
 
 server:
   port: 8080

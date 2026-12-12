@@ -25,4 +25,21 @@ class StartupFailsClosedTest {
         .isInstanceOf(ConfigurationException.class)
         .hasMessageContaining("DB_PASSWORD_FILE");
   }
+
+  @Test
+  @DisplayName("R4: the web application does not start without the JWKS URL")
+  void doesNotStartWithoutJwksUrl() {
+    assertThatThrownBy(
+            () ->
+                SpringApplication.run(
+                    AcademicoApplication.class,
+                    "--DB_HOST=127.0.0.1",
+                    "--DB_PORT=1",
+                    "--DB_NAME=academico",
+                    "--DB_USER=academico",
+                    "--DB_PASSWORD_FILE=src/test/resources/fake-db-password",
+                    "--BFF_JWKS_URL=",
+                    "--server.port=0"))
+        .hasStackTraceContaining("BFF_JWKS_URL");
+  }
 }
