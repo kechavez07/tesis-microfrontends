@@ -4,12 +4,15 @@
 **Subagente:** `frontend-angular`. **Contratos:** `contracts/shell-api.md`, `contracts/graphql/biblioteca.graphql`.
 
 ## Responsabilidad
-Catálogo, préstamos, devoluciones y reservas para `ESTUDIANTE`, `DOCENTE` y `BIBLIOTECARIO`.
+Catálogo, préstamos, devoluciones y reservas para `ESTUDIANTE` y `DOCENTE`.
 
 ## Reglas locales
 - El interceptor añade `withCredentials: true` y `X-CSRF-Token` (de `window.__shell.getCsrfToken()`); ante 401 emite `session:ended`.
 - Ningún token en servicios Angular, `localStorage` ni `sessionStorage`.
 - Limpiar la caché de Apollo con `session:ended`.
+- `session:ended` por 401 se publica en `BroadcastChannel('auth')` con `reason: 'expired'`, sin llamar a `logout()`.
+- Custom element `<mf-biblioteca>` (Angular Elements, zoneless, Shadow DOM) que lee `window.__shell`; sin CSS global ni `import()`, para que salga un solo JS.
+- Prohibido `bypassSecurityTrust*` (lint). Al añadir estilos o capas, comprueba que nada cae en `document.head` ni `document.body` (FE-022).
 
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
@@ -18,7 +21,7 @@ Verificación igual al CI: `docker build --target test -t t . && docker run --rm
 
 Ciclo TDD rápido (local): `npm ci && npx ng serve` y luego `npx ng test` (Vitest en modo watch). En CI: `npx ng test --no-watch`.
 
-Ruta pública: `/biblioteca/`. El proxy quita el prefijo antes de llegar a nginx, así que compila con base `/biblioteca/` (Vite: `base: '/biblioteca/'`; Angular: `--base-href /biblioteca/`). Healthcheck de nginx en `/healthz`.
+Activos en `/mf/biblioteca/` (Angular Elements, un solo JS con hash, `deployUrl` `/mf/biblioteca/`) y `manifest.json` según `contracts/manifiesto.md`. `/biblioteca` y sus subrutas las sirve el shell; el router usa `APP_BASE_HREF` `/`, rutas desde `/` con prefijo `biblioteca` y comodín `**` vacío. Healthcheck de nginx en `/healthz`.
 
 ## Tests obligatorios
 El interceptor añade cabecera y credenciales · 401 emite `session:ended` · no hay acceso a `localStorage` para credenciales.
