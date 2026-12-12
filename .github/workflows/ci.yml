@@ -62,8 +62,14 @@ jobs:
       - id: meta
         env: { U: "${{ matrix.unidad }}" }
         run: |
-          echo "path=$(jq -r --arg u "$U" '.[$u].path' .github/unidades.json)" >> "$GITHUB_OUTPUT"
-          echo "context=$(jq -r --arg u "$U" '.[$u].context // .[$u].path' .github/unidades.json)" >> "$GITHUB_OUTPUT"
+          # build_contexts: contextos con nombre (p. ej. packages=packages); vacío si la unidad no declara ninguno.
+          {
+            echo "path=$(jq -r --arg u "$U" '.[$u].path' .github/unidades.json)"
+            echo "context=$(jq -r --arg u "$U" '.[$u].context // .[$u].path' .github/unidades.json)"
+            echo "build_contexts<<FIN"
+            jq -r --arg u "$U" '.[$u].build_contexts // {} | to_entries[] | "\(.key)=\(.value)"' .github/unidades.json
+            echo "FIN"
+          } >> "$GITHUB_OUTPUT"
       - name: ¿Ya tiene scaffold?
         id: hay
         run: |
@@ -82,6 +88,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ steps.meta.outputs.context }}
+          build-contexts: ${{ steps.meta.outputs.build_contexts }}
           file: ${{ steps.meta.outputs.path }}/Dockerfile
           target: test
           tags: local/${{ matrix.unidad }}:test
@@ -102,10 +109,24 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ steps.meta.outputs.context }}
+          build-contexts: ${{ steps.meta.outputs.build_contexts }}
           file: ${{ steps.meta.outputs.path }}/Dockerfile
           target: runtime
           push: false
           cache-from: type=gha,scope=${{ matrix.unidad }}
+
+  # Los paquetes compartidos no son unidades (no tienen imagen): se prueban en el runner.
+  paquetes:
+    needs: changes
+    if: ${{ contains(needs.changes.outputs.cambios, 'shared-front') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: packages/shell-contract/package-lock.json }
+      - run: |
+          npm ci --prefix packages/shell-contract
+          make -C packages/shell-contract ci
 
   # Migraciones contra el esquema de la rama base: detecta migraciones que solo funcionan desde cero
   migraciones-sobre-base:
@@ -196,7 +217,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, trazabilidad, unidad, migraciones-sobre-base, borde, compose-valido, aceptacion]
+    needs: [changes, trazabilidad, unidad, paquetes, migraciones-sobre-base, borde, compose-valido, aceptacion]
     runs-on: ubuntu-latest
     steps:
       - env: { NEEDS: "${{ toJSON(needs) }}" }
