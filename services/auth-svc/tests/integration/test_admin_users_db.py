@@ -213,6 +213,14 @@ def test_adm_001_lists_users_by_email_without_secrets(client, auth, engine):
         assert (rejected.status_code, rejected.json()) == (400, {"error": "solicitud_invalida"})
 
 
+def test_adm_001_offset_beyond_the_database_range_is_an_empty_page(client, auth):
+    """[ADM-001] El contrato no fija máximo: un desplazamiento enorme no es un 500."""
+    response = client.get(f"/admin/usuarios?desplazamiento={2**64}", headers=auth())
+
+    assert response.status_code == 200
+    assert response.json()["elementos"] == []
+
+
 def test_adm_005_role_change_revokes_the_user_sessions_only(client, auth, engine, repository):
     """[ADM-005] El mismo rol no cambia nada; uno nuevo revoca las sesiones abiertas."""
     user_id = client.post("/admin/usuarios", json=new_user(), headers=auth()).json()["usuario"][

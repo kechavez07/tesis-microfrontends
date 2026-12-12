@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session as OrmSession
 from app.models import Audit, LockState, PasswordCredential, Role, Session, User, UserRole
 
 FINISHED_SESSION_STATES = ("EXPIRADA", "REVOCADA")
+MAX_OFFSET = 2**63 - 1  # PostgreSQL no admite un OFFSET mayor que bigint
 
 
 class EmailInUse(Exception):
@@ -104,7 +105,7 @@ class UserAdminQueries:
     """Parte de `SqlRepository`; usa `self._engine`."""
 
     def list_users(self, *, limit: int, offset: int) -> tuple[list[ManagedUser], int]:
-        query = _users().order_by(User.email).limit(limit).offset(offset)
+        query = _users().order_by(User.email).limit(limit).offset(min(offset, MAX_OFFSET))
         with OrmSession(self._engine) as db:
             total = db.scalar(select(func.count()).select_from(_users().subquery()))
             return [ManagedUser(*row) for row in db.execute(query)], total
