@@ -17,7 +17,9 @@ Formularios de contraseña y TOTP; texto de consentimiento LOPDP versionado; cap
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
-Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+Verificación igual al CI: `docker build --build-context packages=../../packages --target test -t t . && docker run --rm t make ci`.
+
+Adaptador propio en `src/api.ts` (excepción por ruta de `contracts/shell-api.md`): solo `/bff/auth/*` y `/bff/session`, con `credentials: 'include'`. Tras el TOTP se lee `/bff/session` y solo `ACTIVA` navega a `/`. Pendientes: primer ingreso (#82) y rostro (#71).
 
 Ciclo TDD rápido (local): `npm ci && npm run dev` y luego `npm test -- --run`.
 
