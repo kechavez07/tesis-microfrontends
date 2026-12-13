@@ -10,7 +10,7 @@ Fuente: ADR-0023 y ADR-0011 §Decisión 5 (defensa en profundidad); reglas R11 y
 #### Scenario: [ADM-010] Una excepción no controlada y un error de negocio salen con la forma y el mensaje del catálogo
 - **Nivel**: servicio
 - **GIVEN** `admin-svc` recibe peticiones directas (sin pasar por el `bff`) con un token interno válido `aud=admin-svc`, rol ADMIN y `X-Request-Id: 7f1c0a52-0000-4000-8000-000000000001`
-- **AND** la dependencia (repositorio o cliente) que usa el resolver de `usuarios` se sustituye en la prueba por uno que lanza una excepción con el texto `SECRETO-PRUEBA`
+- **AND** la dependencia (repositorio o cliente) que usa el resolver de `usuarios` falla en la prueba con una excepción no controlada cuyo mensaje contiene `SECRETO-PRUEBA` (por ejemplo, `auth-svc` responde un cuerpo que no es JSON con ese texto)
 - **WHEN** se ejecuta una operación que pide `usuarios`
 - **THEN** la respuesta es 200 y su único error tiene `message` «Error interno» y `extensions` igual a `{"code": "INTERNAL_SERVER_ERROR"}`
 - **AND** el cuerpo no contiene `SECRETO-PRUEBA`, el nombre de la clase de la excepción, `stacktrace`, `exception`, `debugMessage` ni `locations`
