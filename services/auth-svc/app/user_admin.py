@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Literal, Protocol
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.passwords import PasswordVerifier, temporary_password
@@ -92,7 +92,7 @@ def build_router(
         return {"elementos": [_view(user) for user in users], "total": total}
 
     @router.post("", status_code=201)
-    def create_user(body: NewUserRequest, request: Request, actor_id: Actor):
+    def create_user(body: NewUserRequest, request: Request, response: Response, actor_id: Actor):
         # Se devuelve una sola vez; nunca se registra ni se guarda en claro (R11).
         password = temporary_password()
         try:
@@ -106,6 +106,7 @@ def build_router(
             )
         except EmailInUse:
             raise HTTPException(409, "email_en_uso") from None
+        response.headers["Cache-Control"] = "no-store"
         return {"usuario": _view(user), "password_temporal": password}
 
     @router.put("/{usuario_id}/rol")

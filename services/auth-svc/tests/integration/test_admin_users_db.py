@@ -339,6 +339,29 @@ def test_tok_020_act_is_rejected_outside_admin_routes(client, signing_key):
     assert (response.status_code, response.json()) == (401, {"error": "no_autorizado"})
 
 
+def test_tok_020_act_is_rejected_on_a_presession_route(client, signing_key):
+    """[TOK-020] `/totp` rechaza `act` en un token de presesión por lo demás válido."""
+    subject = str(uuid.uuid4())
+    body = {"sesion_ref": str(uuid.uuid4()), "codigo": "123456", "ip": "203.0.113.7"}
+
+    def post(**claims):
+        token = internal_token(signing_key, sub=subject, **claims)
+        return client.post("/totp", json=body, headers={"Authorization": f"Bearer {token}"})
+
+    accepted, rejected = post(), post(act={"sub": "admin-svc"})
+
+    assert accepted.json()["error"] == "verificacion_no_superada"  # el token sí se admite
+    assert (rejected.status_code, rejected.json()) == (401, {"error": "no_autorizado"})
+
+
+def test_adm_008_temporary_password_response_is_not_cacheable(client, auth):
+    """[ADM-008] La respuesta que lleva la contraseña no se guarda en ninguna caché (R11)."""
+    response = client.post("/admin/usuarios", json=new_user(), headers=auth())
+
+    assert response.status_code == 201
+    assert response.headers["cache-control"] == "no-store"
+
+
 @pytest.mark.parametrize(
     "claims", [{"aud": "admin-svc"}, {"amr": None}], ids=["foreign-aud", "no-amr"]
 )
