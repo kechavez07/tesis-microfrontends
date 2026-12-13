@@ -55,13 +55,37 @@ def validate(token: str, key_resolver: KeyResolver) -> dict:
 
 def is_password_call(claims: dict) -> bool:
     """TOK-016: en `POST /password` aún no hay usuario."""
-    return claims["sub"] == "bff" and claims.get("roles") == [] and "amr" not in claims
+    return (
+        claims["sub"] == "bff"
+        and claims.get("roles") == []
+        and "amr" not in claims
+        and "act" not in claims  # solo administración admite un token intercambiado (TOK-020)
+    )
 
 
 def presession_subject(claims: dict) -> uuid.UUID:
     """Presesión: `sub` es el `usuario_ref`, sin roles ni `amr` (contrato, «Autenticación»)."""
-    if claims.get("roles") != [] or "amr" in claims:
+    if claims.get("roles") != [] or "amr" in claims or "act" in claims:
         raise InvalidToken
+    return _user_subject(claims)
+
+
+def session_subject(claims: dict) -> uuid.UUID:
+    """Sesión activa: `sub` de usuario y dos factores en `amr`."""
+    if claims.get("amr") not in (["pwd", "face"], ["pwd", "otp"]):
+        raise InvalidToken
+    return _user_subject(claims)
+
+
+def is_admin_actor(claims: dict) -> bool:
+    """TOK-020: un administrador que actúa a través de `admin-svc`."""
+    roles = claims.get("roles")
+    return (
+        isinstance(roles, list) and "ADMIN" in roles and claims.get("act") == {"sub": "admin-svc"}
+    )
+
+
+def _user_subject(claims: dict) -> uuid.UUID:
     try:
         subject = uuid.UUID(str(claims["sub"]))
     except ValueError:

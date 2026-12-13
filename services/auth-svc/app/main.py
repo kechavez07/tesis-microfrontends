@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from app import internal_token
+from app import internal_token, user_admin
 from app.config import load_settings
 from app.login import Repository, verify_password
 from app.logs import log
@@ -29,7 +29,7 @@ from app.totp_cipher import TotpCipher
 HEALTH_DEADLINE_S = 2
 
 
-class AppRepository(Repository, TotpRepository, Protocol):
+class AppRepository(Repository, TotpRepository, user_admin.UserAdminRepository, Protocol):
     """Todo lo que las rutas piden al repositorio."""
 
 
@@ -130,22 +130,21 @@ def create_app(
                 raise internal_token.InvalidToken
             return accept(internal_token.validate(token, key_resolver))
         except internal_token.InvalidToken:
-            correlation_id = request.state.correlation_id
-            log("token_rejected", correlation_id=correlation_id)
-            try:
-                repository.record_audit(
-                    correlation_id=correlation_id,
-                    action="TOKEN_INTERNO",
-                    resource=f"{request.method} {request.url.path}",
-                    result="RECHAZADO",
-                )
-            except Exception as error:  # el rechazo no depende de la auditoría
-                log(
-                    "audit_failed",
-                    correlation_id=correlation_id,
-                    error_type=type(error).__name__,
-                )
+            audit_rejection(request, "token_rejected", "TOKEN_INTERNO")
             raise HTTPException(401, "no_autorizado") from None
+
+    def audit_rejection(request: Request, event: str, action: str) -> None:
+        correlation_id = request.state.correlation_id
+        log(event, correlation_id=correlation_id)
+        try:
+            repository.record_audit(
+                correlation_id=correlation_id,
+                action=action,
+                resource=f"{request.method} {request.url.path}",
+                result="RECHAZADO",
+            )
+        except Exception as error:  # el rechazo no depende de la auditoría
+            log("audit_failed", correlation_id=correlation_id, error_type=type(error).__name__)
 
     def _only_password_call(claims: dict) -> None:
         if not internal_token.is_password_call(claims):
@@ -156,6 +155,17 @@ def create_app(
 
     def presession_caller(request: Request) -> uuid.UUID:
         return authenticate(request, internal_token.presession_subject)
+
+    def administrator(request: Request) -> uuid.UUID:
+        subject, claims = authenticate(
+            request, lambda claims: (internal_token.session_subject(claims), claims)
+        )
+        if not internal_token.is_admin_actor(claims):
+            audit_rejection(request, "admin_forbidden", "ADMIN_USUARIOS")
+            raise HTTPException(403, "prohibido")
+        return subject
+
+    app.include_router(user_admin.build_router(repository, verifier, administrator))
 
     @app.post("/totp")
     def totp(
