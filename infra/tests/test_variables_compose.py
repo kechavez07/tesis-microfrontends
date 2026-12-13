@@ -90,6 +90,32 @@ class TestVariablesObligatorias(unittest.TestCase):
 
 
 @unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestVariablesDeLosServiciosDeDominio(unittest.TestCase):
+    """Explicit list: the loaders that require these are not merged into develop yet."""
+
+    def setUp(self):
+        self.s = compose()["services"]
+
+    def test_plt_006_academico_svc_recibe_el_jwks_del_bff(self):
+        self.assertEqual(
+            self.s["academico-svc"]["environment"].get("BFF_JWKS_URL"), "http://bff:3000/internal/jwks.json"
+        )
+
+    def test_plt_006_admin_svc_recibe_las_urls_internas(self):
+        env = self.s["admin-svc"]["environment"]
+        self.assertEqual(env.get("BFF_URL"), "http://bff:3000")
+        self.assertEqual(env.get("AUTH_SVC_URL"), "http://auth-svc:8000")
+
+    def test_plt_006_semillas_password_inicial_solo_en_auth_svc(self):
+        self.assertEqual(
+            self.s["auth-svc"]["environment"].get("SEMILLAS_PASSWORD_INICIAL_FILE"),
+            "/run/secrets/semillas_password_inicial",
+        )
+        montan = [n for n, s in self.s.items() if "semillas_password_inicial" in s.get("secrets", [])]
+        self.assertEqual(montan, ["auth-svc"])
+
+
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
 class TestCriteriosIssue86(unittest.TestCase):
     def setUp(self):
         self.s = compose()["services"]
