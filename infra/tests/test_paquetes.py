@@ -36,6 +36,37 @@ class TestContextoDelShell(unittest.TestCase):
         self.assertNotRegex(self.dockerfile, r"COPY --from=packages (\.|shell-contract/?) ")
 
 
+class TestContextoDeLosFrontends(unittest.TestCase):
+    """mf-sso and mf-biblioteca also import packages/shell-contract."""
+
+    SERVICIOS = {"mf-sso": "static-sso", "mf-biblioteca": "static-biblioteca"}
+
+    def test_unidades_declara_el_contexto_packages(self):
+        unidades = json.loads((RAIZ / ".github/unidades.json").read_text())
+        for unidad in self.SERVICIOS:
+            with self.subTest(unidad):
+                self.assertEqual(unidades[unidad].get("build_contexts"), {"packages": "packages"})
+
+    @unittest.skipIf(yaml is None, "PyYAML no instalado")
+    def test_compose_ci_pasa_packages(self):
+        services = yaml.safe_load((RAIZ / "infra/compose/docker-compose.ci.yml").read_text())["services"]
+        for servicio in self.SERVICIOS.values():
+            with self.subTest(servicio):
+                ruta = services[servicio]["build"].get("additional_contexts", {}).get("packages")
+                self.assertIsNotNone(ruta, f"{servicio} no declara el contexto `packages`")
+                self.assertEqual((RAIZ / "infra/compose" / ruta).resolve(), RAIZ / "packages")
+
+    def test_el_dockerfile_de_mf_biblioteca_recibe_el_paquete(self):
+        # mf-sso's Dockerfile changes in its own PR (#177), so only mf-biblioteca is checked here.
+        dockerfile = (RAIZ / "apps/mf-biblioteca/Dockerfile").read_text()
+        self.assertIn("WORKDIR /repo/apps/mf-biblioteca", dockerfile)
+        antes = dockerfile.split("RUN npm ci")[0]
+        for origen in ("shell-contract/package.json", "shell-contract/src"):
+            self.assertRegex(antes, rf"COPY --from=packages {origen} /repo/packages/")
+        self.assertNotRegex(dockerfile, r"COPY --from=packages (\.|shell-contract/?) ")
+        self.assertNotIn("--from=build /app/", dockerfile)
+
+
 @unittest.skipIf(yaml is None, "PyYAML no instalado")
 class TestBuildsYCi(unittest.TestCase):
     def leer(self, ruta):

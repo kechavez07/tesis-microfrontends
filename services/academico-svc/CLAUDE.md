@@ -1,6 +1,6 @@
 # academico-svc — servicio GraphQL académico
 
-**Stack:** Java 21 + Spring Boot 3 + Spring for GraphQL + Spring Security OAuth2 Resource Server + Spring Data JPA + Flyway + PostgreSQL (`academico-db`).
+**Stack:** Java 21 + Spring Boot 4.2 + Spring for GraphQL + Spring Security OAuth2 Resource Server + Spring Data JPA + Flyway + PostgreSQL (`academico-db`).
 **Subagente:** `java-academico`. **Contratos:** `contracts/graphql/academico.graphql`, `contracts/token-interno/contrato.md` (`aud=academico-svc`).
 **Redes:** `net-app`, `net-data-academico`.
 

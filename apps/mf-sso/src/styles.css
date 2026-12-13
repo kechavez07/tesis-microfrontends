@@ -1,0 +1,64 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1c2430;
+  background: #f3f5f8;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  margin: 0;
+}
+
+main {
+  box-sizing: border-box;
+  width: min(22rem, 100vw - 2rem);
+  padding: 2rem;
+  background: #fff;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 15%);
+}
+
+h1 {
+  margin-top: 0;
+  font-size: 1.4rem;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+input,
+button {
+  padding: 0.6rem;
+  font: inherit;
+  border-radius: 0.25rem;
+}
+
+input {
+  border: 1px solid #66707f;
+}
+
+button {
+  color: #fff;
+  background: #1d4f91;
+  border: 1px solid #1d4f91;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+button.secondary {
+  margin-top: 0.75rem;
+  color: #1d4f91;
+  background: #fff;
+}
+
+[role='alert'] {
+  color: #a4161a;
+}

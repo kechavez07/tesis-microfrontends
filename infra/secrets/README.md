@@ -11,6 +11,7 @@ Aquí **no** se versiona ningún secreto (`.gitignore` ignora todo salvo este RE
 | `auth_supresion_signing_key.pem` | `auth-svc` | EC P-256 (ES256) en PKCS#8; firma el token de supresión de plantillas (ADR-0019). Solo `auth-svc` la monta |
 | `auth_supresion_public_key.pem` | `bio-svc` | Clave pública derivada; solo `bio-svc` la monta |
 | `admin_password_inicial` | `auth-svc` | Contraseña del primer administrador (`crear_admin`); debe cambiarse en el primer ingreso |
+| `semillas_password_inicial` | `auth-svc` | Contraseña de los usuarios ficticios de prueba (`python -m app.seed_users`); la carga es manual |
 | `redis_password` | `bff`, `session-store` | |
 | `totp_key` | `auth-svc` | Cifra los secretos TOTP |
 | `template_key` | `bio-svc` | AES-256-GCM de plantillas; versionada por `key_id` |
@@ -19,7 +20,7 @@ Aquí **no** se versiona ningún secreto (`.gitignore` ignora todo salvo este RE
 
 ## Dónde se generan
 - **Local / CI:** `bash infra/secrets/generar.sh ./.secrets` (`.secrets/` está en `.gitignore`).
-- **Entorno de demostración (extra), VPS:** una sola vez, `bash generar.sh /opt/plataforma/secrets` como `deploy`. Nunca pasan por GitHub Actions.
+- **Entorno de demostración (extra), VPS:** una sola vez, `bash generar.sh /opt/plataforma/secrets` como `deploy`. Nunca pasan por GitHub Actions. Cuando aparece un secreto nuevo hay que volver a ejecutarlo antes de desplegar (no sobrescribe los existentes); si falta el archivo, el `up` falla.
 
 ## Permisos
 Directorio `700`, archivos `644`. Compose sin Swarm monta los secretos como bind mount y no permite cambiar su dueño o modo; con `600` los contenedores no root (postgres, node, svc) no podrían leerlos. La protección en el host la da el directorio.

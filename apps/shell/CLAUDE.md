@@ -19,7 +19,7 @@
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
-Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+Verificación igual al CI: `docker build --build-context packages=../../packages --target test -t t . && docker run --rm t make ci`.
 
 Ciclo TDD rápido (local): `npm ci && npm run dev` y luego `npm test -- --run`.
 
