@@ -17,7 +17,7 @@ Contratos: `contracts/openapi/bff-interno.yaml` y `contracts/openapi/auth-svc.ya
 ## Reglas locales
 - El token interno se valida en un middleware de `/graphql` antes de leer el cuerpo (401); fallo cerrado.
 - Toda operación exige rol `ADMIN` (`AdminGuard`); si no, `FORBIDDEN`.
-- Los errores salen según `contracts/graphql/errores.json` (ADR-0023) y siempre con HTTP 200: el `bff` trata otro estado como servicio caído.
+- Los errores GraphQL salen según `contracts/graphql/errores.json` (ADR-0023) y con HTTP 200: el `bff` trata otro estado como servicio caído. Solo los fallos previos a GraphQL usan otro estado (401 por token, 400 por JSON roto).
 - `schemas/` es copia de `contracts/graphql/` (la imagen no ve el repositorio); una prueba la mantiene idéntica.
 - `BFF_URL` y `AUTH_SVC_URL` son obligatorias para la app; la migración no las usa.
 - Solo accede a `admin-db`, con usuario de BD sin privilegios DDL.
