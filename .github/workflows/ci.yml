@@ -200,6 +200,7 @@ jobs:
           $C up -d --wait auth-db bio-db admin-db academico-db biblioteca-db
           for m in auth bio admin academico biblioteca; do $C --profile migrate run --rm "$m-migrate"; done
           $C up -d --wait
+          $C exec -T auth-svc python -m app.seed_users   # usuarios de prueba (ADM-009)
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: tests/acceptance/package-lock.json }
       - working-directory: tests/acceptance
