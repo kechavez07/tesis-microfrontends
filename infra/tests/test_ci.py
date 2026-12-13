@@ -46,7 +46,18 @@ class TestCiAceptacion(unittest.TestCase):
 
     def setUp(self):
         ci = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())
-        self.cmds = "\n".join(p.get("run", "") for p in ci["jobs"]["aceptacion"]["steps"])
+        self.pasos = ci["jobs"]["aceptacion"]["steps"]
+        self.cmds = "\n".join(p.get("run", "") for p in self.pasos)
+
+    def test_adm_009_playwright_sabe_donde_esta_la_contrasena_semilla(self):
+        """[ADM-009] The tests read the password from the file generar.sh wrote on the runner."""
+        paso = next(p for p in self.pasos if "npx playwright test" in p.get("run", ""))
+        self.assertEqual(
+            paso.get("env", {}).get("SEMILLAS_PASSWORD_INICIAL_FILE"),
+            "${{ github.workspace }}/.secrets/semillas_password_inicial",
+            "[ADM-009] el paso de Playwright no recibe la ruta de la contraseña semilla",
+        )
+        self.assertIn('generar.sh "$PWD/.secrets"', self.cmds)
 
     def test_plt_006_el_borde_recibe_cada_variable_del_caddyfile(self):
         """[PLT-006] Caddy does not start when a variable of its Caddyfile is empty."""
