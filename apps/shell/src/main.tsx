@@ -1,14 +1,8 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import App from './App';
+import { bootShell } from './boot';
 
 const root = document.getElementById('root');
 if (!root) {
   throw new Error('Elemento #root no encontrado');
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+bootShell(root, (url) => window.location.assign(url));
