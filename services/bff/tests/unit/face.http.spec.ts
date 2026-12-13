@@ -455,7 +455,9 @@ describe('facial capture relay (/bff/auth/face)', () => {
       const [call] = authSvc.calls('POST /face/enroll');
       const logged = JSON.parse(lines.at(-1) ?? '{}') as { correlation_id: string };
       expect(call.headers['x-request-id']).toBe(logged.correlation_id);
-      expect(logged.correlation_id).toBe(extra['X-Request-Id'] ?? logged.correlation_id);
+      expect(logged.correlation_id).toMatch(
+        new RegExp(`^${extra['X-Request-Id'] ?? '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'}$`),
+      );
     });
 
     it('R11 logs carry no frame, nonce, token or cookie', async () => {
