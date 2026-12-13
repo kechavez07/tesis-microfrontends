@@ -1,11 +1,12 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { CANAL_AUTH, type SessionEvent } from '@tesis/shell-contract';
 import { tap, throwError } from 'rxjs';
-import { AUTH_CHANNEL, SessionEvent, shell } from './shell';
+import { shell } from './shell';
 
 function publishSessionExpired(): void {
   const event: SessionEvent = { type: 'session:ended', reason: 'expired' };
   // A channel of its own, so the shell receives it in this tab as well as in the others.
-  const channel = new BroadcastChannel(AUTH_CHANNEL);
+  const channel = new BroadcastChannel(CANAL_AUTH);
   channel.postMessage(event);
   channel.close();
 }
