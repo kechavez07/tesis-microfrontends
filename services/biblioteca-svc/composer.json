@@ -1,0 +1,36 @@
+{
+    "name": "tesis/biblioteca-svc",
+    "description": "Library domain GraphQL service.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "~8.3.0",
+        "ext-pdo_pgsql": "*",
+        "laravel/framework": "13.46.0",
+        "nuwave/lighthouse": "6.77.1"
+    },
+    "require-dev": {
+        "laravel/pint": "1.32.3",
+        "phpunit/phpunit": "12.5.48"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/",
+            "Tests\\Unit\\": "tests/unit/",
+            "Tests\\Integration\\": "tests/integration/"
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.37",
+            "ext-pdo_pgsql": "8.3.37"
+        },
+        "sort-packages": true,
+        "allow-plugins": false
+    }
+}
