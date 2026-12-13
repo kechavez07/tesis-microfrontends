@@ -19,12 +19,11 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
-            "baseHref": "/biblioteca/",
+            "deployUrl": "/mf/biblioteca/",
             "outputPath": {
               "base": "dist",
               "browser": ""
-            },
-            "styles": ["src/styles.css"]
+            }
           },
           "configurations": {
             "production": {
@@ -40,7 +39,8 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "index": false
             },
             "development": {
               "optimization": false,
