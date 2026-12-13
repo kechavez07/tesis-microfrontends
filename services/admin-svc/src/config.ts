@@ -10,6 +10,9 @@ export interface DbConfig {
 
 export interface Config {
   db: DbConfig;
+  /** Base URL of the bff: JWKS and internal API. */
+  bffUrl: string;
+  authSvcUrl: string;
 }
 
 /** Its message names the offending variable and never includes a value (R11). */
@@ -54,14 +57,21 @@ function dbPassword(env: NodeJS.ProcessEnv): string {
   return secret(env, 'DB_PASSWORD_FILE');
 }
 
+/** All that `admin-migrate` needs. */
+export function loadDbConfig(env: NodeJS.ProcessEnv): DbConfig {
+  return {
+    host: required(env, 'DB_HOST'),
+    port: port(env, 'DB_PORT'),
+    database: required(env, 'DB_NAME'),
+    user: required(env, 'DB_USER'),
+    password: dbPassword(env),
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
-    db: {
-      host: required(env, 'DB_HOST'),
-      port: port(env, 'DB_PORT'),
-      database: required(env, 'DB_NAME'),
-      user: required(env, 'DB_USER'),
-      password: dbPassword(env),
-    },
+    db: loadDbConfig(env),
+    bffUrl: required(env, 'BFF_URL'),
+    authSvcUrl: required(env, 'AUTH_SVC_URL'),
   };
 }

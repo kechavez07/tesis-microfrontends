@@ -1,6 +1,11 @@
 const base = {
   testEnvironment: 'node',
-  transform: { '^.+\\.ts$': 'ts-jest' },
+  // jose 6 is ESM-only and Jest runs CommonJS: compile it too (allowJs) instead of skipping it.
+  transform: {
+    '^.+\\.ts$': 'ts-jest',
+    '^.+/node_modules/jose/.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true, module: 'commonjs' } }],
+  },
+  transformIgnorePatterns: ['/node_modules/(?!jose/)'],
   moduleFileExtensions: ['ts', 'js', 'json'],
 };
 
