@@ -25,9 +25,16 @@ public class AsignacionSemestre {
 
   protected AsignacionSemestre() {}
 
+  AsignacionSemestre(UUID usuarioRef, Perfil perfil, Semestre semestre, String nombre) {
+    this.usuarioRef = usuarioRef;
+    this.perfil = perfil;
+    this.semestre = semestre;
+    this.nombre = nombre;
+  }
+
   private String nombre;
 
-  public UUID getUsuarioRef() {
+  public UUID getUsuarioId() {
     return usuarioRef;
   }
 

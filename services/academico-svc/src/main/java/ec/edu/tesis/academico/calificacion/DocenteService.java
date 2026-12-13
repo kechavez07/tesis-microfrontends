@@ -54,7 +54,7 @@ class DocenteService {
     var grades =
         calificaciones
             .findByEstudianteRefInAndMateriaSemestreOrderByMateriaCodigo(
-                page.stream().map(AsignacionSemestre::getUsuarioRef).toList(), semester.get())
+                page.stream().map(AsignacionSemestre::getUsuarioId).toList(), semester.get())
             .stream()
             .collect(Collectors.groupingBy(Calificacion::getEstudianteId));
     var students =
@@ -62,9 +62,9 @@ class DocenteService {
             .map(
                 a ->
                     new EstudianteDelSemestre(
-                        a.getUsuarioRef(),
+                        a.getUsuarioId(),
                         a.getNombre(),
-                        grades.getOrDefault(a.getUsuarioRef(), List.of())))
+                        grades.getOrDefault(a.getUsuarioId(), List.of())))
             .toList();
     return new PaginaEstudiantes(
         students, asignaciones.countByPerfilAndSemestre(Perfil.ESTUDIANTE, semester.get()));
@@ -83,7 +83,7 @@ class DocenteService {
             .findById(uuid(studentId))
             .filter(a -> a.getPerfil() == Perfil.ESTUDIANTE && a.getSemestre() == semester)
             .orElseThrow(DocenteService::denied)
-            .getUsuarioRef();
+            .getUsuarioId();
     var subject =
         materias
             .findById(uuid(subjectId))

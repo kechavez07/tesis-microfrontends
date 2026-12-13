@@ -3,6 +3,7 @@ package ec.edu.tesis.academico.support;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Fixed UUIDs of the seed users (change modulos-de-negocio, design.md, «Semillas»). */
@@ -48,6 +49,38 @@ public final class Seeds {
             + " AND c.estudiante_ref || ' ' || m.codigo NOT IN ("
             + String.join(",", keys)
             + ")");
+  }
+
+  /** Leaves the assignments as the seeds do. */
+  public static void restoreAssignments(JdbcTemplate jdbc) {
+    var seeded =
+        List.of(
+            new String[] {DOCENTE_PRIMERO, "DOCENTE", "PRIMERO", "Docente Primero"},
+            new String[] {ESTUDIANTE_PRIMERO_A, "ESTUDIANTE", "PRIMERO", "Estudiante Primero A"},
+            new String[] {ESTUDIANTE_PRIMERO_B, "ESTUDIANTE", "PRIMERO", "Estudiante Primero B"},
+            new String[] {DOCENTE_SEGUNDO, "DOCENTE", "SEGUNDO", "Docente Segundo"},
+            new String[] {ESTUDIANTE_SEGUNDO_A, "ESTUDIANTE", "SEGUNDO", "Estudiante Segundo A"},
+            new String[] {ESTUDIANTE_SEGUNDO_B, "ESTUDIANTE", "SEGUNDO", "Estudiante Segundo B"});
+    for (String[] row : seeded) {
+      jdbc.update(
+          "INSERT INTO asignacion_semestre (usuario_ref, perfil, semestre, nombre)"
+              + " VALUES (?::uuid, ?, ?, ?) ON CONFLICT (usuario_ref) DO UPDATE SET"
+              + " perfil = excluded.perfil, semestre = excluded.semestre,"
+              + " nombre = excluded.nombre",
+          (Object[]) row);
+    }
+    jdbc.update(
+        "DELETE FROM asignacion_semestre WHERE usuario_ref::text NOT IN ("
+            + seeded.stream().map(row -> "'" + row[0] + "'").collect(Collectors.joining(","))
+            + ")");
+  }
+
+  /** Every column of every assignment, to assert that nothing changed. */
+  public static List<String> assignments(JdbcTemplate jdbc) {
+    return jdbc.queryForList(
+        "SELECT concat_ws(' ', usuario_ref, perfil, semestre, nombre, actualizada_en)"
+            + " FROM asignacion_semestre ORDER BY usuario_ref",
+        String.class);
   }
 
   /** Every column of every grade, to assert that a rejected operation wrote nothing. */
