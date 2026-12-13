@@ -1,0 +1,11 @@
+<main>
+  <h1>Biblioteca</h1>
+  @if (session(); as user) {
+  <dl>
+    <dt>Nombre</dt>
+    <dd>{{ user.nombre }}</dd>
+    <dt>Roles</dt>
+    <dd>{{ user.roles.join(', ') }}</dd>
+  </dl>
+  }
+</main>
