@@ -227,6 +227,39 @@ describe('user administration (ADR-0020)', () => {
     expect(platform.auth.calls).toEqual([]);
   });
 
+  it('[ADM-005] never lets the user id of cambiarRol escape its path segment', async () => {
+    const response = await platform.graphql(admin, CHANGE_ROLE, {
+      id: '../usuarios',
+      rol: 'DOCENTE',
+    });
+
+    expect(errorsOf(response.body)).toEqual(failure('BAD_USER_INPUT', 'Solicitud no válida'));
+    expect(exchanges()).toEqual([]);
+    expect(platform.auth.calls).toEqual([]);
+    expect(revocations()).toEqual([]);
+  });
+
+  it.each<[string, string, Record<string, unknown>?]>([
+    ['usuarios', LIST, undefined],
+    ['desactivarUsuario', DEACTIVATE, { id: USER_ID }],
+  ])(
+    'R4 %s does not follow a redirect from auth-svc with the token',
+    async (_operation, query, variables) => {
+      // Same origin: fetch would keep Authorization if it followed it. The target answers well.
+      platform.replies.auth = (call) =>
+        call.path === '/redirected'
+          ? { status: 200, body: { elementos: [], total: 0, ...authUser() } }
+          : { status: 302, headers: { Location: '/redirected' } };
+
+      const response = await platform.graphql(admin, query, variables);
+
+      expect(errorsOf(response.body)).toEqual(failure('INTERNAL_SERVER_ERROR', 'Error interno'));
+      expect(platform.auth.calls.map((call) => call.path)).not.toContain('/redirected');
+      expect(platform.auth.calls).toHaveLength(1);
+      expect(revocations()).toEqual([]);
+    },
+  );
+
   it('[ADM-007] reports a failed revocation and succeeds when repeated', async () => {
     platform.replies.auth = () => ({ status: 200, body: authUser({ estado: 'SUSPENDIDO' }) });
     platform.replies.revocation = () => ({ status: 503 });

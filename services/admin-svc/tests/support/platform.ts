@@ -35,6 +35,7 @@ export interface Reply {
   body?: unknown;
   /** Sent as is, to simulate a broken answer. */
   raw?: string;
+  headers?: Record<string, string>;
 }
 
 interface Fake {
@@ -58,8 +59,8 @@ async function fake(handle: (call: Call) => Reply): Promise<Fake> {
         body: text ? (JSON.parse(text) as unknown) : undefined,
       };
       calls.push(call);
-      const { status, body, raw } = handle(call);
-      res.writeHead(status, { 'Content-Type': 'application/json' });
+      const { status, body, raw, headers } = handle(call);
+      res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
       res.end(raw ?? (body === undefined ? undefined : JSON.stringify(body)));
     });
   });
