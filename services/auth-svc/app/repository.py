@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.second_factor import SessionRecord, TotpFailure, TotpState
 from app.totp_cipher import TotpCipher
+from app.user_repository import UserAdminQueries
 
 PING_TIMEOUT_S = 2
 
@@ -40,7 +41,7 @@ def build_repository(url: URL, totp_cipher: TotpCipher | None = None) -> "SqlRep
     return SqlRepository(engine, ping_engine=ping_engine, totp_cipher=totp_cipher)
 
 
-class SqlRepository:
+class SqlRepository(UserAdminQueries):
     def __init__(
         self,
         engine: Engine,
@@ -51,6 +52,10 @@ class SqlRepository:
         self._engine = engine
         self._ping_engine = ping_engine or engine
         self._totp_cipher = totp_cipher
+
+    @property
+    def engine(self) -> Engine:
+        return self._engine
 
     def find_account(self, email: str) -> Account | None:
         # CITEXT: sin distinguir mayúsculas
