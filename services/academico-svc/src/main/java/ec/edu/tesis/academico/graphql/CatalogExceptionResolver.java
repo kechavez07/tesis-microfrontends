@@ -25,6 +25,10 @@ class CatalogExceptionResolver extends DataFetcherExceptionResolverAdapter {
       log.warn("event=access_denied field={}", env.getField().getName());
       return new CatalogError(ErrorCode.FORBIDDEN, path);
     }
+    if (failure instanceof InvalidInputException) {
+      log.warn("event=invalid_input field={}", env.getField().getName());
+      return new CatalogError(ErrorCode.BAD_USER_INPUT, path);
+    }
     // Class and frames only: exception messages may carry variables or personal data (R11).
     log.error("event=resolver_failed trace={}", trace(failure));
     return new CatalogError(ErrorCode.INTERNAL_SERVER_ERROR, path);

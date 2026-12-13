@@ -58,6 +58,7 @@ public final class FakeBff {
     private Instant expiresAt = Instant.now().plusSeconds(120);
     private long lifetimeSeconds = 240;
     private List<String> audiences;
+    private List<String> roles;
 
     private Token(String sub, String role) {
       this.sub = sub;
@@ -99,6 +100,11 @@ public final class FakeBff {
       return this;
     }
 
+    public Token roles(String... values) {
+      this.roles = List.of(values);
+      return this;
+    }
+
     private JWTClaimsSet claims() {
       var claims =
           new JWTClaimsSet.Builder()
@@ -109,7 +115,7 @@ public final class FakeBff {
               .issueTime(Date.from(expiresAt.minusSeconds(lifetimeSeconds)))
               .expirationTime(Date.from(expiresAt))
               .jwtID(UUID.randomUUID().toString());
-      claims.claim("roles", role == null ? List.of() : List.of(role));
+      claims.claim("roles", roles != null ? roles : role == null ? List.of() : List.of(role));
       return claims.build();
     }
 

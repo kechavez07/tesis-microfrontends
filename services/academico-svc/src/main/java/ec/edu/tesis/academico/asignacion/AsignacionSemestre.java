@@ -25,6 +25,16 @@ public class AsignacionSemestre {
 
   protected AsignacionSemestre() {}
 
+  private String nombre;
+
+  public UUID getUsuarioRef() {
+    return usuarioRef;
+  }
+
+  public String getNombre() {
+    return nombre;
+  }
+
   public Perfil getPerfil() {
     return perfil;
   }

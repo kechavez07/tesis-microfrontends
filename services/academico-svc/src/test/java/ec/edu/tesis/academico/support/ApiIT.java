@@ -55,4 +55,21 @@ public abstract class ApiIT {
     headers.forEach(request::header);
     return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
+
+  /** The exact body of a failed operation: catalog shape and no data (ADR-0023). */
+  protected static String failed(String field, String code, String message) {
+    return """
+        {"errors":[{"message":"%s","path":["%s"],"extensions":{"code":"%s"}}],"data":null}
+        """
+        .formatted(message, field, code);
+  }
+
+  protected String body(String sub, String role, String document) throws Exception {
+    return body(FakeBff.token(sub, role), document);
+  }
+
+  protected String body(FakeBff.Token token, String document) throws Exception {
+    var jwt = token.es256();
+    return post(Map.of("Authorization", "Bearer " + jwt), document).body();
+  }
 }
