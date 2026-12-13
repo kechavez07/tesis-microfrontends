@@ -1,7 +1,9 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 
 /** R6: the only routes that take facial captures. */
-export const FACE_CAPTURE_PATHS = ['/bff/auth/face/verify', '/bff/auth/face/enroll'];
+export const FACE_VERIFY_PATH = '/bff/auth/face/verify';
+export const FACE_ENROLL_PATH = '/bff/auth/face/enroll';
+export const FACE_CAPTURE_PATHS = [FACE_VERIFY_PATH, FACE_ENROLL_PATH];
 /** Same figure as `edge-proxy` (8MB, decimal). */
 export const MAX_CAPTURE_BYTES = 8_000_000;
 const MAX_FRAMES = 15;

@@ -7,7 +7,8 @@ import { AssertionVerifier } from './auth/assertion.verifier';
 import { AuthController } from './auth/auth.controller';
 import { AuthSvcClient } from './auth/auth-svc.client';
 import { FaceController } from './auth/face.controller';
-import { FACE_CAPTURE_PATHS, MAX_CAPTURE_BYTES } from './auth/face-capture';
+import { FACE_ENROLL_PATH, FACE_VERIFY_PATH, MAX_CAPTURE_BYTES } from './auth/face-capture';
+import { requireFacePresession } from './auth/face-presession.guard';
 import type { LoginDependencies } from './auth/login.dependencies';
 import { LOGIN_RUNTIME, type LoginRuntime } from './auth/login.steps';
 import { GenericExceptionFilter } from './errors';
@@ -115,10 +116,12 @@ export async function createApp(
   app.use(csrfProtection({ appOrigin: deps.appOrigin, sessions, writeLog: deps.writeLog }));
   app.useBodyParser('json');
   // R6, R8: captures are buffered in memory, only on their two routes.
-  app.use(
-    FACE_CAPTURE_PATHS,
-    express.raw({ type: 'multipart/form-data', limit: MAX_CAPTURE_BYTES }),
-  );
+  if (runtime) {
+    // `post` matches the exact path. The presession check comes before anything is read.
+    const readCapture = express.raw({ type: 'multipart/form-data', limit: MAX_CAPTURE_BYTES });
+    server.post(FACE_VERIFY_PATH, requireFacePresession(sessions, deps.writeLog), readCapture);
+    server.post(FACE_ENROLL_PATH, readCapture);
+  }
   app.useGlobalFilters(new GenericExceptionFilter());
   await app.init();
   return app;

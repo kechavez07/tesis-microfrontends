@@ -1,14 +1,14 @@
 import { Controller, ForbiddenException, Inject, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { expiredCookie, PRESESSION_COOKIE, readCookie, SESSION_COOKIE } from '../session/cookies';
+import { readCookie, SESSION_COOKIE } from '../session/cookies';
 import { SessionService } from '../session/session.service';
 import type { IssuerState, TokenClaims } from '../tokens/internal-token.issuer';
 import type { FaceEnrollResult, FaceVerifyResult } from './auth-svc.client';
 import { parseCapture, toAuthSvcForm } from './face-capture';
+import type { FaceLogin } from './face-presession.guard';
 import {
   clientIp,
   completeLogin,
-  deny,
   failed,
   LOGIN_RUNTIME,
   type LoginRuntime,
@@ -43,16 +43,8 @@ export class FaceController {
 
   @Post('verify')
   async verify(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const presid = readCookie(req.get('cookie'), PRESESSION_COOKIE);
-    const presession = presid ? await this.sessions.getPresession(presid) : null;
-    if (!presid || !presession) {
-      res.set('Set-Cookie', expiredCookie(PRESESSION_COOKIE));
-      deny(res);
-      return;
-    }
-    if (presession.siguienteFactor !== 'FACE') {
-      throw new ForbiddenException();
-    }
+    // Checked before the body was read (face-presession.guard).
+    const { presid, presession } = res.locals.faceLogin as FaceLogin;
     const capture = await parseCapture(req.body, req.get('content-type'));
     let result: FaceVerifyResult;
     try {

@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createApp } from '../../src/app';
@@ -289,6 +291,81 @@ describe('facial capture relay (/bff/auth/face)', () => {
 
       expect(response.status).toBe(status);
       expect(authSvc.requests).toEqual([]);
+    });
+  });
+
+  describe('R8: without the right cookie the capture is never read', () => {
+    /**
+     * Announces a 5 MB body and sends none of it. An answer proves the bff decided on the
+     * headers alone; one that waits for the body to buffer it never answers.
+     */
+    const withheld = async (path: string, headers: Record<string, string>) => {
+      await app.listen(0, '127.0.0.1');
+      const { port } = app.getHttpServer().address() as AddressInfo;
+      return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+        const req = httpRequest({
+          host: '127.0.0.1',
+          port,
+          path,
+          method: 'POST',
+          headers: {
+            Origin: ORIGIN,
+            'Content-Type': CONTENT_TYPE,
+            'Content-Length': '5000000',
+            ...headers,
+          },
+        });
+        const giveUp = setTimeout(() => {
+          req.destroy();
+          reject(new Error('no answer: the bff is waiting for the body'));
+        }, 1000);
+        req.on('response', (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => {
+            clearTimeout(giveUp);
+            req.destroy();
+            resolve({
+              status: res.statusCode ?? 0,
+              body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown,
+            });
+          });
+        });
+        req.on('error', reject);
+        req.flushHeaders();
+      });
+    };
+    const noPresession = { error: 'verificacion_no_superada' };
+
+    it.each([
+      ['no cookie', 401, noPresession, async () => ''],
+      ['an unknown presession', 401, noPresession, async () => '__Host-presid=unknown'],
+      [
+        'a presession waiting for TOTP',
+        403,
+        { error: 'prohibido' },
+        async () => (await pending('TOTP')).cookie,
+      ],
+    ])('verify with %s answers %s', async (_, status, body, cookie) => {
+      const response = await withheld('/bff/auth/face/verify', { Cookie: await cookie() });
+
+      expect(response).toEqual({ status, body });
+      expect(authSvc.requests).toEqual([]);
+    });
+
+    it('enroll without a session answers 401', async () => {
+      const response = await withheld('/bff/auth/face/enroll', {});
+
+      expect(response).toEqual({ status: 401, body: { error: 'no_autenticado' } });
+    });
+
+    it('R14 a session store failure is a generic 500, still without reading', async () => {
+      jest.spyOn(repository, 'findPresession').mockRejectedValueOnce(new Error('redis down'));
+
+      const response = await withheld('/bff/auth/face/verify', { Cookie: '__Host-presid=any' });
+
+      expect(response).toEqual({ status: 500, body: { error: 'error_interno' } });
+      expect(lines.join('\n')).not.toContain('redis down');
     });
   });
 
