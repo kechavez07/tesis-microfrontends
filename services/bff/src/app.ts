@@ -4,9 +4,12 @@ import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 import { AssertionVerifier } from './auth/assertion.verifier';
-import { AuthController, LOGIN_RUNTIME, type LoginRuntime } from './auth/auth.controller';
+import { AuthController } from './auth/auth.controller';
 import { AuthSvcClient } from './auth/auth-svc.client';
+import { FaceController } from './auth/face.controller';
+import { FACE_CAPTURE_PATHS, MAX_CAPTURE_BYTES } from './auth/face-capture';
 import type { LoginDependencies } from './auth/login.dependencies';
+import { LOGIN_RUNTIME, type LoginRuntime } from './auth/login.steps';
 import { GenericExceptionFilter } from './errors';
 import {
   GRAPHQL_RUNTIME,
@@ -50,7 +53,7 @@ class AppModule {
       controllers: [
         HealthController,
         SessionController,
-        ...(login ? [AuthController, JwksController] : []),
+        ...(login ? [AuthController, FaceController, JwksController] : []),
         ...(graphql ? [GraphqlController] : []),
         ...extraControllers,
       ],
@@ -111,6 +114,11 @@ export async function createApp(
   // Before the body parser: rejected requests are never parsed.
   app.use(csrfProtection({ appOrigin: deps.appOrigin, sessions, writeLog: deps.writeLog }));
   app.useBodyParser('json');
+  // R6, R8: captures are buffered in memory, only on their two routes.
+  app.use(
+    FACE_CAPTURE_PATHS,
+    express.raw({ type: 'multipart/form-data', limit: MAX_CAPTURE_BYTES }),
+  );
   app.useGlobalFilters(new GenericExceptionFilter());
   await app.init();
   return app;

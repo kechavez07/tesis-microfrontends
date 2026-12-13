@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto';
 import {
-  BadGatewayException,
   BadRequestException,
   Controller,
   ForbiddenException,
@@ -11,47 +9,28 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { WriteLog } from '../logging';
 import {
   expiredCookie,
   PRESESSION_COOKIE,
   presessionCookie,
   readCookie,
   SESSION_COOKIE,
-  sessionCookie,
 } from '../session/cookies';
-import type { NextFactor } from '../session/session.repository';
 import { SessionService } from '../session/session.service';
-import { InternalTokenIssuer, type IssuerState } from '../tokens/internal-token.issuer';
-import { AssertionVerifier, InvalidAssertionError } from './assertion.verifier';
-import type { AuthSvcClient } from './auth-svc.client';
+import {
+  clientIp,
+  completeLogin,
+  deny,
+  failed,
+  LOGIN_RUNTIME,
+  logEvent,
+  type LoginRuntime,
+  requestIdOf,
+  stateOf,
+} from './login.steps';
 
-export const LOGIN_RUNTIME = Symbol('LOGIN_RUNTIME');
-
-export interface LoginRuntime {
-  client: AuthSvcClient;
-  issuer: InternalTokenIssuer;
-  verifier: AssertionVerifier;
-  writeLog: WriteLog;
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOTP_CODE = /^[0-9]{6}$/;
-
-/** A presession is in the state its next factor implies (contracts/openapi/bff-auth.yaml). */
-function stateOf(factor: NextFactor): IssuerState {
-  switch (factor) {
-    case 'FACE':
-      return 'PENDIENTE_ROSTRO';
-    case 'TOTP':
-      return 'PENDIENTE_TOTP';
-    case 'CAMBIO_PASSWORD':
-      return 'PENDIENTE_CAMBIO_PASSWORD';
-    case 'CONFIGURAR_TOTP':
-      return 'PENDIENTE_CONFIG_TOTP';
-  }
-}
 
 /** Exactly these keys: an unexpected field is a malformed request. */
 function bodyOf(value: unknown, keys: string[]): Record<string, unknown> {
@@ -76,34 +55,6 @@ export class AuthController {
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
-  /** Event and correlation only: never bodies, cookies, tokens or assertions (R11). */
-  private log(res: Response, level: 'warn' | 'error', event: string): void {
-    this.login.writeLog(
-      JSON.stringify({
-        time: new Date().toISOString(),
-        level,
-        event,
-        correlation_id: res.locals.correlationId,
-      }),
-    );
-  }
-
-  /** auth-svc requires a UUID; the browser-facing correlation id may be any safe string. */
-  private requestId(res: Response): string {
-    const incoming = String(res.locals.correlationId ?? '');
-    return UUID.test(incoming) ? incoming : randomUUID();
-  }
-
-  /** `req.ip` honors X-Forwarded-For only from `trustedProxies`; otherwise it is the socket peer. */
-  private clientIp(req: Request): string {
-    return req.ip ?? req.socket.remoteAddress ?? '';
-  }
-
-  private failed(res: Response, event: string): BadGatewayException {
-    this.log(res, 'error', event);
-    return new BadGatewayException();
-  }
-
   @Post('password')
   @HttpCode(200)
   async password(@Req() req: Request, @Res() res: Response): Promise<void> {
@@ -119,11 +70,11 @@ export class AuthController {
         roles: [],
       });
       result = await this.login.client.verifyPassword(
-        { token, requestId: this.requestId(res) },
-        { email, password: secretInput, ip: this.clientIp(req) },
+        { token, requestId: requestIdOf(res) },
+        { email, password: secretInput, ip: clientIp(req) },
       );
     } catch {
-      throw this.failed(res, 'auth_svc_failed');
+      throw failed(this.login.writeLog, res, 'auth_svc_failed');
     }
     res.set('Cache-Control', 'no-store');
     if (result.status === 'denied') {
@@ -144,12 +95,9 @@ export class AuthController {
   @Post('totp')
   @HttpCode(204)
   async totp(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const denied = (): void => {
-      res.status(401).json({ error: 'verificacion_no_superada' });
-    };
     const presid = readCookie(req.get('cookie'), PRESESSION_COOKIE);
     if (!presid) {
-      denied();
+      deny(res);
       return;
     }
     const { codigo } = bodyOf(req.body, ['codigo']);
@@ -159,13 +107,13 @@ export class AuthController {
     const presession = await this.sessions.getPresession(presid);
     if (!presession) {
       res.set('Set-Cookie', expiredCookie(PRESESSION_COOKIE));
-      denied();
+      deny(res);
       return;
     }
     if (presession.siguienteFactor !== 'TOTP' && presession.siguienteFactor !== 'FACE') {
       throw new ForbiddenException();
     }
-    const requestId = this.requestId(res);
+    const requestId = requestIdOf(res);
     let asercion: string;
     try {
       const token = await this.login.issuer.issue(stateOf(presession.siguienteFactor), 'auth-svc', {
@@ -174,67 +122,21 @@ export class AuthController {
       });
       const result = await this.login.client.verifyTotp(
         { token, requestId },
-        { sesionRef: presession.sesionRef, codigo, ip: this.clientIp(req) },
+        { sesionRef: presession.sesionRef, codigo, ip: clientIp(req) },
       );
       if (result.status === 'denied') {
         if (result.presesionTerminada) {
           await this.sessions.deletePresession(presid);
           res.set('Set-Cookie', expiredCookie(PRESESSION_COOKIE));
         }
-        denied();
+        deny(res);
         return;
       }
       asercion = result.asercion;
     } catch {
-      throw this.failed(res, 'auth_svc_failed');
+      throw failed(this.login.writeLog, res, 'auth_svc_failed');
     }
-    let verified;
-    try {
-      verified = await this.login.verifier.verify(asercion, presession.usuarioRef);
-    } catch (error) {
-      this.log(
-        res,
-        'warn',
-        error instanceof InvalidAssertionError ? 'assertion_rejected' : 'assertion_failed',
-      );
-      denied();
-      return;
-    }
-    let profile;
-    try {
-      const token = await this.login.issuer.issue('ACTIVA', 'auth-svc', {
-        sub: verified.sub,
-        roles: verified.roles,
-        amr: verified.amr,
-      });
-      profile = await this.login.client.profile({ token, requestId });
-    } catch {
-      throw this.failed(res, 'profile_failed');
-    }
-    if (profile.usuarioId !== verified.sub) {
-      throw this.failed(res, 'profile_mismatch');
-    }
-    if (profile.enrolamientoRequerido) {
-      // PENDIENTE_ENROLAMIENTO does not exist yet (change `primer-ingreso-y-enrolamiento`):
-      // an ACTIVA session for an unenrolled user would be wrong, so the login fails closed.
-      throw this.failed(res, 'enrolment_not_supported');
-    }
-    const sid = await this.sessions.activate(presid, {
-      usuarioId: verified.sub,
-      nombre: profile.nombre,
-      roles: verified.roles,
-      amr: verified.amr,
-      estado: 'ACTIVA',
-    });
-    if (!sid) {
-      denied();
-      return;
-    }
-    res
-      .set('Cache-Control', 'no-store')
-      .append('Set-Cookie', sessionCookie(sid))
-      .append('Set-Cookie', expiredCookie(PRESESSION_COOKIE))
-      .end();
+    await completeLogin(this.login, this.sessions, res, { presid, presession, asercion });
   }
 
   /** CSRF and session validity are checked before this runs (csrf.middleware). */
@@ -256,12 +158,12 @@ export class AuthController {
         amr: record.amr,
       });
       await this.login.client.revokeSession(
-        { token, requestId: this.requestId(res) },
+        { token, requestId: requestIdOf(res) },
         { sesionRef: record.sesionRef },
       );
     } catch {
       // `revocada_en` stays pending in auth-db; the session no longer exists in Redis.
-      this.log(res, 'error', 'revocation_pending');
+      logEvent(this.login.writeLog, res, 'error', 'revocation_pending');
     }
     res.status(204).set('Set-Cookie', expiredCookie(SESSION_COOKIE)).end();
   }
