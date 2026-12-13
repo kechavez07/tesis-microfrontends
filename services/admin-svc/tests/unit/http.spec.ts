@@ -10,7 +10,12 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
   beforeEach(async () => {
     lines = [];
     ping = jest.fn().mockResolvedValue(undefined);
-    app = await createApp({ database: { ping }, writeLog: (line) => lines.push(line) });
+    app = await createApp({
+      database: { ping },
+      writeLog: (line) => lines.push(line),
+      bffUrl: 'http://127.0.0.1:1',
+      authSvcUrl: 'http://127.0.0.1:1',
+    });
   });
 
   afterEach(async () => {
@@ -73,8 +78,14 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
     expect(lines.join('\n')).not.toMatch(/cookie-secret|token-secret|query-secret|body-secret/);
   });
 
-  // The GraphQL endpoint arrives with #99, behind the internal token guard.
-  it.each(['/api', '/api-json', '/swagger', '/graphql', '/playground'])(
+  it('R15 GET /graphql without a token serves no landing page', async () => {
+    const response = await request(app.getHttpServer()).get('/graphql');
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ error: 'no_autorizado' });
+  });
+
+  it.each(['/api', '/api-json', '/swagger', '/playground'])(
     'R15 %s exposes nothing and answers a generic error',
     async (path) => {
       const response = await request(app.getHttpServer()).get(path);

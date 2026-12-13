@@ -5,6 +5,10 @@ import type { Response } from 'express';
 @Catch()
 export class GenericExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
+    // Resolver errors are answered by Apollo's formatError, not as HTTP.
+    if (host.getType() !== 'http') {
+      throw exception;
+    }
     const response = host.switchToHttp().getResponse<Response>();
     const status = exception instanceof HttpException ? exception.getStatus() : 500;
     let error = 'solicitud_invalida';

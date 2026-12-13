@@ -9,7 +9,8 @@ async function main(): Promise<void> {
   // Configuration is validated before opening the port (R12). Migrations never run here (R13).
   const config = loadConfig(process.env);
   const database = createDatabase(config.db);
-  const app = await createApp({ database, writeLog: writeStdout });
+  const { bffUrl, authSvcUrl } = config;
+  const app = await createApp({ database, writeLog: writeStdout, bffUrl, authSvcUrl });
   process.once('SIGTERM', () => {
     void app.close().finally(() => database.close());
   });
