@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../../src/config';
+import { loadConfig, loadDbConfig } from '../../src/config';
 
 describe('configuration fails closed (R12)', () => {
   let dir: string;
@@ -18,6 +18,8 @@ describe('configuration fails closed (R12)', () => {
     DB_NAME: 'admin',
     DB_USER: 'admin',
     DB_PASSWORD_FILE: file('admin_db_password', 'fictitious-db-password\n'),
+    BFF_URL: 'http://bff:3000',
+    AUTH_SVC_URL: 'http://auth-svc:8000',
   });
 
   const messageOf = (env: NodeJS.ProcessEnv): string => {
@@ -35,6 +37,28 @@ describe('configuration fails closed (R12)', () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('R12 loads the URLs of the bff and auth-svc', () => {
+    expect(loadConfig(validEnv())).toMatchObject({
+      bffUrl: 'http://bff:3000',
+      authSvcUrl: 'http://auth-svc:8000',
+    });
+  });
+
+  it.each(['BFF_URL', 'AUTH_SVC_URL'])('R12 refuses to start without %s', (name) => {
+    const env = validEnv();
+    delete env[name];
+
+    expect(() => loadConfig(env)).toThrow(name);
+  });
+
+  it('R13 lets admin-migrate load the database settings without the service URLs', () => {
+    const env = validEnv();
+    delete env.BFF_URL;
+    delete env.AUTH_SVC_URL;
+
+    expect(loadDbConfig(env).host).toBe('admin-db');
   });
 
   it('R12 loads the database settings, reading and trimming the password file', () => {

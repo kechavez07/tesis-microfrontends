@@ -1,16 +1,21 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createApp } from '../../src/app';
-import { loadConfig } from '../../src/config';
+import { loadDbConfig } from '../../src/config';
 import { createDatabase, type Database } from '../../src/database';
 
 describe('health against a real PostgreSQL (R14)', () => {
-  const settings = loadConfig(process.env).db;
+  const settings = loadDbConfig(process.env);
   const open: { app: NestExpressApplication; database: Database }[] = [];
 
   const start = async (overrides: Partial<typeof settings> = {}) => {
     const database = createDatabase({ ...settings, ...overrides });
-    const app = await createApp({ database, writeLog: () => undefined });
+    const app = await createApp({
+      database,
+      writeLog: () => undefined,
+      bffUrl: 'http://127.0.0.1:1',
+      authSvcUrl: 'http://127.0.0.1:1',
+    });
     open.push({ app, database });
     return app;
   };

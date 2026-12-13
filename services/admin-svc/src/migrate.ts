@@ -1,12 +1,12 @@
 import { join } from 'node:path';
-import { ConfigError, loadConfig } from './config';
+import { ConfigError, loadDbConfig } from './config';
 import { logEvent } from './logging';
 
 const silent = (): void => undefined;
 
 /** Entry point of the `admin-migrate` container: `node dist/migrate.js` (R13). */
 async function migrate(): Promise<void> {
-  const { db } = loadConfig(process.env);
+  const db = loadDbConfig(process.env);
   // node-pg-migrate is ESM-only.
   const { runner } = await import('node-pg-migrate');
   const applied = await runner({
