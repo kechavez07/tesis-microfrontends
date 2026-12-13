@@ -65,7 +65,7 @@ def _required(env: Mapping[str, str], name: str) -> str:
     return value
 
 
-def _secret(env: Mapping[str, str], name: str) -> str:
+def load_secret(env: Mapping[str, str], name: str) -> str:
     path = Path(_required(env, name))
     try:
         value = path.read_text(encoding="utf-8").rstrip("\r\n")
@@ -77,7 +77,7 @@ def _secret(env: Mapping[str, str], name: str) -> str:
 
 
 def _signing_key(env: Mapping[str, str], name: str) -> ec.EllipticCurvePrivateKey:
-    pem = _secret(env, name)
+    pem = load_secret(env, name)
     try:
         key = load_pem_private_key(pem.encode(), password=None)
     except (ValueError, TypeError):
@@ -97,7 +97,7 @@ def load_database_settings(env: Mapping[str, str]) -> DatabaseSettings:
         db_port=int(port),
         db_name=_required(env, "DB_NAME"),
         db_user=_required(env, "DB_USER"),
-        db_password=_secret(env, "DB_PASSWORD_FILE"),
+        db_password=load_secret(env, "DB_PASSWORD_FILE"),
     )
 
 
@@ -109,8 +109,8 @@ def load_settings(env: Mapping[str, str]) -> Settings:
     return Settings(
         **vars(database),
         bff_jwks_url=jwks_url,
-        totp_key=_secret(env, "TOTP_KEY_FILE"),
-        smtp_password=_secret(env, "SMTP_PASSWORD_FILE"),
+        totp_key=load_secret(env, "TOTP_KEY_FILE"),
+        smtp_password=load_secret(env, "SMTP_PASSWORD_FILE"),
         assertion_signing_key=_signing_key(env, "AUTH_ASSERTION_SIGNING_KEY_FILE"),
         argon2_concurrency=_concurrency(env, "ARGON2_CONCURRENCIA"),
     )
