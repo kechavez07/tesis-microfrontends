@@ -8,7 +8,10 @@
   },
   "mf-sso": {
     "path": "apps/mf-sso",
-    "context": "apps/mf-sso"
+    "context": "apps/mf-sso",
+    "build_contexts": {
+      "packages": "packages"
+    }
   },
   "mf-admin": {
     "path": "apps/mf-admin",
@@ -20,7 +23,10 @@
   },
   "mf-biblioteca": {
     "path": "apps/mf-biblioteca",
-    "context": "apps/mf-biblioteca"
+    "context": "apps/mf-biblioteca",
+    "build_contexts": {
+      "packages": "packages"
+    }
   },
   "bff": {
     "path": "services/bff",
