@@ -9,6 +9,14 @@ module.exports = defineConfig([
     extends: [tseslint.configs.recommended, angular.configs.tsRecommended],
     processor: angular.processInlineTemplates,
     rules: {
+      // Mitigation for style-src 'unsafe-inline' (ADR-0015): no unsanitized HTML.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.property.name=/^bypassSecurityTrust/]',
+          message: 'bypassSecurityTrust* is forbidden (ADR-0015).',
+        },
+      ],
       '@angular-eslint/directive-selector': [
         'error',
         { type: 'attribute', prefix: 'app', style: 'camelCase' },
