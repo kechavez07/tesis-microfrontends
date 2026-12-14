@@ -22,7 +22,7 @@
     "@apollo/server": "5.5.4",
     "@as-integrations/express5": "1.1.2",
     "@nestjs/apollo": "13.4.5",
-    "@nestjs/common": "11.2.12",
+    "@nestjs/common": "12.6.3",
     "@nestjs/core": "11.2.12",
     "@nestjs/graphql": "13.4.5",
     "@nestjs/platform-express": "11.2.12",
