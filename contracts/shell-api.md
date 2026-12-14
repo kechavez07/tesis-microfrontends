@@ -46,7 +46,7 @@ type SessionEvent =
 
 ## Historial (ADR-0015, FE-013, FE-014)
 
-- Hay un solo historial. Antes de cargar cualquier módulo, el shell instala `historyBridge`: envuelve `history.pushState` y `history.replaceState` y, tras cada llamada, emite un `PopStateEvent('popstate', { state })` en `window`. Las llamadas hechas mientras se despacha ese `popstate` no emiten otro (sin bucles). La instalación es idempotente.
+- Hay un solo historial. Antes de cargar cualquier módulo, el shell instala `historyBridge`: envuelve `history.pushState` y `history.replaceState` y, tras cada llamada, emite un `PopStateEvent('popstate', { state })` en `window`. Una llamada hecha mientras se despacha ese `popstate` cambia la URL pero no emite un `popstate` anidado; cuando el despacho termina, si `location.href` es distinta de la anunciada, se emite **un único** `popstate` extra con `history.state`, para que los listeners que ya corrieron vean la ruta final. Nunca más de uno por llamada, aunque un listener vuelva a navegar (sin bucles), y ninguno si la URL no cambió. La instalación es idempotente.
 - El shell manda en el prefijo (`/academico`, `/biblioteca`); cada módulo, en sus subrutas, con su router normal sobre la History API: React con `basename` `/academico`; Angular con `APP_BASE_HREF` `/`, rutas declaradas desde `/` con el prefijo `biblioteca` y un comodín `**` con un componente vacío para las URL que no son suyas. Ningún módulo envuelve `history` ni llama a una API de navegación del shell.
 - `/academico`, `/biblioteca` y sus rutas profundas sirven el `index.html` del shell; al cargarlas directamente, el shell monta el módulo y este muestra la subruta sin cambiar la URL.
 
