@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM php:8.3.37-fpm-alpine3.24 AS base
+FROM php:8.6.0-fpm-alpine3.24 AS base
 WORKDIR /var/www
 # libpq stays in the image; the headers are only needed to compile pdo_pgsql.
 RUN apk add --no-cache libpq \
