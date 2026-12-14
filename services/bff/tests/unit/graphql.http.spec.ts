@@ -301,6 +301,17 @@ describe('GraphQL router per module', () => {
   });
 
   describe('limits', () => {
+    it('R6 R14 a JSON body over the parser limit is a generic 413, not a 500', async () => {
+      const { headers } = await signIn();
+      const oversized = { query: VALID.admin, variables: { relleno: 'x'.repeat(200_000) } };
+
+      const response = await post('admin', oversized, headers);
+
+      expect(response.status).toBe(413);
+      expect(response.body).toEqual({ error: 'carga_demasiado_grande' });
+      expect(received()).toEqual([]);
+    });
+
     // Each alias selects two fields: `libros` and `total`.
     const aliases = (count: number) =>
       Array.from({ length: count }, (_, i) => `a${i}: libros { total }`).join(' ');

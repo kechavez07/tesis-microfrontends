@@ -6,9 +6,11 @@ export interface Recorded {
   path: string;
   headers: IncomingHttpHeaders;
   body: unknown;
+  /** The bytes as received; `body` is only parsed for JSON requests. */
+  raw: Buffer;
 }
 
-export type Reply = { status: number; body?: unknown };
+export type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
 type Handler = (request: Recorded) => Reply;
 
 /** A real HTTP server standing in for `auth-svc`: records every call it receives. */
@@ -28,17 +30,19 @@ export class FakeAuthSvc {
       const chunks: Buffer[] = [];
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('utf8');
+        const raw = Buffer.concat(chunks);
+        const isJson = req.headers['content-type']?.startsWith('application/json');
         const recorded: Recorded = {
           method: req.method ?? '',
           path: req.url ?? '',
           headers: req.headers,
-          body: raw ? (JSON.parse(raw) as unknown) : undefined,
+          body: isJson && raw.length ? (JSON.parse(raw.toString('utf8')) as unknown) : undefined,
+          raw,
         };
         this.requests.push(recorded);
         const handler = this.handlers.get(`${recorded.method} ${recorded.path}`);
         const reply = handler ? handler(recorded) : { status: 500, body: { error: 'unhandled' } };
-        res.writeHead(reply.status, { 'Content-Type': 'application/json' });
+        res.writeHead(reply.status, { 'Content-Type': 'application/json', ...reply.headers });
         res.end(reply.body === undefined ? undefined : JSON.stringify(reply.body));
       });
     });

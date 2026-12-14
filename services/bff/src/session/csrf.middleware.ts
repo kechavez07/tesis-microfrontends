@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { FACE_CAPTURE_PATHS } from '../auth/face-capture';
 import type { WriteLog } from '../logging';
 import { readCookie, SESSION_COOKIE } from './cookies';
 import type { SessionService } from './session.service';
@@ -18,7 +19,7 @@ const PRESESSION_PATHS = new Set([
 ]);
 
 // R6: facial captures are the only multipart requests.
-const MULTIPART_PATHS = new Set(['/bff/auth/face/verify', '/bff/auth/face/enroll']);
+const MULTIPART_PATHS = new Set(FACE_CAPTURE_PATHS);
 
 export interface CsrfOptions {
   appOrigin: string;
