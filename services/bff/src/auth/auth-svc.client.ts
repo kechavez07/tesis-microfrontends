@@ -36,6 +36,18 @@ export type FaceVerifyResult =
 
 export type FaceEnrollResult = { status: 'ok' } | { status: 'rejected'; code: 403 | 409 | 422 };
 
+/** `Reto` of auth-svc.yaml: these four fields and nothing else reach the browser. */
+export interface Challenge {
+  challenge_id: string;
+  nonce: string;
+  instruccion: string;
+  expira_en: string;
+}
+
+export type ChallengeResult =
+  | { status: 'ok'; challenge: Challenge }
+  | { status: 'rejected'; code: 403 | 429 | 503; retryAfter?: string };
+
 const TIMEOUT_MS = 5000;
 // Face inference is far slower than the other calls.
 const FACE_TIMEOUT_MS = 30_000;
@@ -43,6 +55,10 @@ const FACTORS = ['FACE', 'TOTP', 'CAMBIO_PASSWORD', 'CONFIGURAR_TOTP'] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Only the delta-seconds form of `Retry-After` is passed on. */
+const secondsOf = (retryAfter: string | null): string | undefined =>
+  retryAfter !== null && /^[0-9]+$/.test(retryAfter) ? retryAfter : undefined;
 
 /** HTTP client of `contracts/openapi/auth-svc.yaml`. It never logs or returns bodies it does not parse. */
 export class AuthSvcClient {
@@ -140,8 +156,7 @@ export class AuthSvcClient {
       return { status: 'rejected', code: status };
     }
     if (status === 429) {
-      const seconds = /^[0-9]+$/.test(retryAfter ?? '') ? (retryAfter ?? undefined) : undefined;
-      return { status: 'rejected', code: 429, retryAfter: seconds };
+      return { status: 'rejected', code: 429, retryAfter: secondsOf(retryAfter) };
     }
     throw new AuthSvcError();
   }
@@ -157,8 +172,45 @@ export class AuthSvcClient {
     throw new AuthSvcError();
   }
 
-  private callFace({ bioToken, ...context }: FaceContext, path: string, form: FormData) {
-    return this.call(context, 'POST', path, form, { 'X-Token-Bio': bioToken }, FACE_TIMEOUT_MS);
+  /** Liveness challenge of the login (BIO-001). */
+  async loginChallenge(context: FaceContext, sesionRef: string): Promise<ChallengeResult> {
+    const reply = await this.callFace(context, '/face/challenge', { sesion_ref: sesionRef });
+    if (reply.status === 429) {
+      return { status: 'rejected', code: 429, retryAfter: secondsOf(reply.retryAfter) };
+    }
+    return this.challengeOf(reply);
+  }
+
+  /** Liveness challenge of the enrolment (BIO-019). */
+  async enrolChallenge(context: FaceContext, sesionRef: string): Promise<ChallengeResult> {
+    const reply = await this.callFace(context, '/face/enroll/challenge', { sesion_ref: sesionRef });
+    // A template deletion is still pending (BIO-026).
+    if (reply.status === 503) {
+      return { status: 'rejected', code: 503 };
+    }
+    return this.challengeOf(reply);
+  }
+
+  private challengeOf({ status, body }: { status: number; body: unknown }): ChallengeResult {
+    if (status === 403) {
+      return { status: 'rejected', code: 403 };
+    }
+    if (
+      status === 201 &&
+      isRecord(body) &&
+      typeof body.challenge_id === 'string' &&
+      typeof body.nonce === 'string' &&
+      typeof body.instruccion === 'string' &&
+      typeof body.expira_en === 'string'
+    ) {
+      const { challenge_id, nonce, instruccion, expira_en } = body;
+      return { status: 'ok', challenge: { challenge_id, nonce, instruccion, expira_en } };
+    }
+    throw new AuthSvcError();
+  }
+
+  private callFace({ bioToken, ...context }: FaceContext, path: string, body: unknown) {
+    return this.call(context, 'POST', path, body, { 'X-Token-Bio': bioToken }, FACE_TIMEOUT_MS);
   }
 
   private async call(
