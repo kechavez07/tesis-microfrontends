@@ -17,7 +17,7 @@ from app.models import (
     User,
     UserRole,
 )
-from app.second_factor import SessionRecord, TotpFailure, TotpState
+from app.second_factor import SessionRecord, TotpCompletion, TotpFailure, TotpState
 from app.totp_cipher import TotpCipher
 from app.user_repository import UserAdminQueries
 
@@ -186,32 +186,6 @@ class SqlRepository(UserAdminQueries):
         )
         return TotpState(secret, row.activado_en is not None, row.ultimo_paso_usado)
 
-    def accept_totp_step(self, user_id: uuid.UUID, step: int) -> bool:
-        # Comparar y cambiar en una sentencia: dos envíos simultáneos del mismo código no
-        # pueden aceptarse los dos (AUT-008). Un secreto provisional no acepta pasos, y con
-        # la cuenta bloqueada tampoco (AUT-012), comprobado aquí y no solo antes.
-        locked = (
-            select(LockState.usuario_id)
-            .where(
-                LockState.usuario_id == TotpFactor.usuario_id,
-                LockState.cuenta_bloqueada_hasta > func.now(),
-            )
-            .exists()
-        )
-        with OrmSession(self._engine) as db, db.begin():
-            result = db.execute(
-                update(TotpFactor)
-                .where(
-                    TotpFactor.usuario_id == user_id,
-                    TotpFactor.activado_en.is_not(None),
-                    (TotpFactor.ultimo_paso_usado.is_(None))
-                    | (TotpFactor.ultimo_paso_usado < step),
-                    ~locked,
-                )
-                .values(ultimo_paso_usado=step)
-            )
-        return result.rowcount == 1
-
     def register_totp_failure(
         self, user_id, session_id, *, session_limit, account_limit, lock_for
     ) -> TotpFailure:
@@ -284,11 +258,22 @@ class SqlRepository(UserAdminQueries):
             )
 
     def complete_totp_success(
-        self, session_id: uuid.UUID, *, user_id, state: str, amr: list[str], ip, correlation_id
-    ) -> bool:
-        # Sesión y auditoría en una sola transacción: se confirman juntas o ninguna (AUT-006).
+        self,
+        session_id: uuid.UUID,
+        *,
+        user_id,
+        step: int,
+        state: str,
+        amr: list[str],
+        ip,
+        correlation_id,
+    ) -> TotpCompletion:
+        # Paso, sesión e intento en una sola transacción: se confirman juntos o ninguno
+        # (AUT-006): un fallo de la base no quema el código.
         # Solo desde una presesión de segundo factor: una sesión ya revocada no se reabre.
         with OrmSession(self._engine) as db, db.begin():
+            if not self._consume_totp_step(db, user_id, step):
+                return TotpCompletion.STEP_REJECTED
             result = db.execute(
                 update(Session)
                 .where(
@@ -308,7 +293,32 @@ class SqlRepository(UserAdminQueries):
                     correlation_id=correlation_id,
                 )
             )
-        return completed
+        return TotpCompletion.COMPLETED if completed else TotpCompletion.SESSION_CLOSED
+
+    @staticmethod
+    def _consume_totp_step(db: OrmSession, user_id: uuid.UUID, step: int) -> bool:
+        # Comparar y cambiar en una sentencia: dos envíos simultáneos del mismo código no
+        # pueden aceptarse los dos (AUT-008). Un secreto provisional no acepta pasos, y con
+        # la cuenta bloqueada tampoco (AUT-012), comprobado aquí y no solo antes.
+        locked = (
+            select(LockState.usuario_id)
+            .where(
+                LockState.usuario_id == TotpFactor.usuario_id,
+                LockState.cuenta_bloqueada_hasta > func.now(),
+            )
+            .exists()
+        )
+        result = db.execute(
+            update(TotpFactor)
+            .where(
+                TotpFactor.usuario_id == user_id,
+                TotpFactor.activado_en.is_not(None),
+                (TotpFactor.ultimo_paso_usado.is_(None)) | (TotpFactor.ultimo_paso_usado < step),
+                ~locked,
+            )
+            .values(ultimo_paso_usado=step)
+        )
+        return result.rowcount == 1
 
     def create_session(self, user_id: uuid.UUID, state: str, ip: str) -> uuid.UUID:
         session_id = uuid.uuid4()

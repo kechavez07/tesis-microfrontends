@@ -143,7 +143,7 @@ jobs:
   # dentro de ella, para que un error de sintaxis falle en el PR y no en el despliegue a main.
   borde:
     needs: changes
-    if: ${{ contains(needs.changes.outputs.cambios, 'edge-proxy') }}
+    if: ${{ contains(needs.changes.outputs.cambios, 'edge-proxy') || contains(needs.changes.outputs.cambios, 'shared-mf-imagen') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
