@@ -174,7 +174,7 @@ export class AuthSvcClient {
 
   /** Liveness challenge of the login (BIO-001). */
   async loginChallenge(context: FaceContext, sesionRef: string): Promise<ChallengeResult> {
-    const reply = await this.callFace(context, '/face/challenge', { sesion_ref: sesionRef });
+    const reply = await this.askChallenge(context, '/face/challenge', sesionRef);
     if (reply.status === 429) {
       return { status: 'rejected', code: 429, retryAfter: secondsOf(reply.retryAfter) };
     }
@@ -183,7 +183,7 @@ export class AuthSvcClient {
 
   /** Liveness challenge of the enrolment (BIO-019). */
   async enrolChallenge(context: FaceContext, sesionRef: string): Promise<ChallengeResult> {
-    const reply = await this.callFace(context, '/face/enroll/challenge', { sesion_ref: sesionRef });
+    const reply = await this.askChallenge(context, '/face/enroll/challenge', sesionRef);
     // A template deletion is still pending (BIO-026).
     if (reply.status === 503) {
       return { status: 'rejected', code: 503 };
@@ -209,8 +209,17 @@ export class AuthSvcClient {
     throw new AuthSvcError();
   }
 
-  private callFace({ bioToken, ...context }: FaceContext, path: string, body: unknown) {
-    return this.call(context, 'POST', path, body, { 'X-Token-Bio': bioToken }, FACE_TIMEOUT_MS);
+  private askChallenge(context: FaceContext, path: string, sesionRef: string) {
+    return this.callFace(context, path, { sesion_ref: sesionRef }, TIMEOUT_MS);
+  }
+
+  private callFace(
+    { bioToken, ...context }: FaceContext,
+    path: string,
+    body: unknown,
+    timeoutMs = FACE_TIMEOUT_MS,
+  ) {
+    return this.call(context, 'POST', path, body, { 'X-Token-Bio': bioToken }, timeoutMs);
   }
 
   private async call(

@@ -187,7 +187,7 @@ describe('facial liveness challenges (/bff/auth/face)', () => {
       expect(response.body).toEqual({ error: 'prohibido' });
     });
 
-    it('bff-auth.yaml a pending deletion is a 503 intente_mas_tarde', async () => {
+    it('[BIO-026] a pending deletion is a 503 intente_mas_tarde', async () => {
       authSvc.on('POST /face/enroll/challenge', { status: 503, body: { error: 'x' } });
 
       const response = await post(ENROLL, await active());
@@ -212,6 +212,27 @@ describe('facial liveness challenges (/bff/auth/face)', () => {
 
       expect(response.status).toBe(502);
       expect(response.body).toEqual({ error: 'error_interno' });
+    });
+
+    it('R4 a text/plain request is a 403 and nothing is asked', async () => {
+      const cookies = await headers();
+
+      const response = await post(path, { ...cookies, 'Content-Type': 'text/plain' });
+
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ error: 'prohibido' });
+      expect(authSvc.requests).toEqual([]);
+    });
+
+    it('waits for auth-svc 5 s, not the time of a face inference', async () => {
+      const cookies = await headers();
+      const timeout = jest.spyOn(AbortSignal, 'timeout');
+
+      await post(path, cookies);
+
+      const waits = [...timeout.mock.calls];
+      timeout.mockRestore();
+      expect(waits).toEqual([[5000]]);
     });
 
     it('passes on only the four fields of Reto and never logs the nonce', async () => {
