@@ -14,3 +14,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 `- AAAA-MM-DD · #issue · aprendizaje`
 
 - 2026-12-10 · #130 · El contexto Docker de cada app es su carpeta (`.github/unidades.json`): importar de `packages/*` rompe la imagen hasta que `infra` amplíe el contexto.
+- 2026-12-13 · #180 · El `bff` exige `Content-Type: application/json` en toda petición que cambia estado, también sin cuerpo; sin ella responde 403 (los mocks de `fetch` no lo detectan).

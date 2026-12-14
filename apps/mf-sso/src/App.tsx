@@ -1,23 +1,42 @@
 import { useEffect, useState } from 'react';
-import { loginWithPassword, logout, readSessionState, verifyTotp } from './api';
+import {
+  changePassword,
+  confirmTotp,
+  loginWithPassword,
+  logout,
+  type NextFactor,
+  probeSession,
+  readSessionState,
+  setupTotp,
+  verifyTotp,
+} from './api';
+import ChangePasswordForm from './ChangePasswordForm';
+import ConditionsStep from './ConditionsStep';
 import PasswordForm from './PasswordForm';
 import { onSessionEnded } from './session';
 import TotpForm from './TotpForm';
+import TotpQr from './TotpQr';
 
-type Step = 'password' | 'face' | 'totp' | 'enrolment' | 'unsupported';
+type Step = 'password' | 'face' | 'totp' | 'change' | 'setup' | 'conditions' | 'registration';
 
 const TITLES: Record<Step, string> = {
   password: 'Iniciar sesión',
   face: 'Verificación por rostro',
   totp: 'Verificación en dos pasos',
-  enrolment: 'Registro pendiente',
-  unsupported: 'Primer ingreso',
+  change: 'Primer ingreso: cambie su contraseña',
+  setup: 'Primer ingreso: active el segundo factor',
+  conditions: 'Registro pendiente',
+  registration: 'Registro pendiente',
 };
 
 const BAD_CREDENTIALS = 'Correo o contraseña incorrectos.';
 const BAD_CODE = 'No se pudo verificar el código.';
 const UNAVAILABLE = 'No se pudo completar el inicio de sesión. Inténtelo de nuevo.';
 const LOGOUT_FAILED = 'No se pudo cerrar la sesión.';
+const CHANGE_FAILED = 'No se pudo cambiar la contraseña.';
+const POLICY =
+  'La contraseña nueva debe tener entre 12 y 256 caracteres y ser distinta de la actual.';
+const MISMATCH = 'Las contraseñas nuevas no coinciden.';
 
 const goTo = (url: string) => window.location.assign(url);
 
@@ -25,20 +44,48 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
   const [step, setStep] = useState<Step>('password');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Provisional TOTP secret: memory only, dropped as soon as the step is left.
+  const [otpauthUri, setOtpauthUri] = useState<string | null>(null);
+  const hasSession = step === 'conditions' || step === 'registration';
 
   const show = (next: Step) => {
     setError(null);
+    setOtpauthUri(null);
     setStep(next);
   };
 
-  // Only the enrolment screen holds a session; a presession has nothing to clear.
+  // A reload with a pending session resumes the registration (FE-008).
   useEffect(() => {
-    if (step !== 'enrolment') return;
+    void probeSession().then((session) => {
+      if (session.ok && session.value === 'PENDIENTE_ENROLAMIENTO') {
+        setStep((current) => (current === 'password' ? 'conditions' : current));
+      }
+    });
+  }, []);
+
+  // Only the registration screens hold a session; a presession has nothing to clear.
+  useEffect(() => {
+    if (!hasSession) return;
     return onSessionEnded(() => {
       setError(null);
       setStep('password');
     });
-  }, [step]);
+  }, [hasSession]);
+
+  async function follow(factor: NextFactor) {
+    if (factor === 'TOTP') show('totp');
+    else if (factor === 'FACE') show('face');
+    else if (factor === 'CAMBIO_PASSWORD') show('change');
+    else {
+      // Requested here and not in an effect: a second call would replace the secret.
+      show('setup');
+      setBusy(true);
+      const setup = await setupTotp();
+      setBusy(false);
+      if (setup.ok) setOtpauthUri(setup.value);
+      else setError(UNAVAILABLE);
+    }
+  }
 
   async function signOut() {
     setBusy(true);
@@ -55,21 +102,28 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
     setError(null);
     const result = await loginWithPassword(email, password);
     setBusy(false);
-    if (!result.ok) {
-      setError(result.failure === 'rejected' ? BAD_CREDENTIALS : UNAVAILABLE);
-    } else if (result.value === 'TOTP') {
-      show('totp');
-    } else if (result.value === 'FACE') {
-      show('face');
-    } else {
-      show('unsupported');
-    }
+    if (result.ok) await follow(result.value);
+    else setError(result.failure === 'rejected' ? BAD_CREDENTIALS : UNAVAILABLE);
   }
 
-  async function submitCode(code: string) {
+  async function submitNewPassword(current: string, next: string, repeated: string) {
+    if (next !== repeated) {
+      setError(MISMATCH);
+      return;
+    }
     setBusy(true);
     setError(null);
-    const verified = await verifyTotp(code);
+    const result = await changePassword(current, next);
+    setBusy(false);
+    if (result.ok) await follow(result.value);
+    else if (result.failure === 'invalid') setError(POLICY);
+    else setError(result.failure === 'rejected' ? CHANGE_FAILED : UNAVAILABLE);
+  }
+
+  async function submitCode(send: typeof verifyTotp, code: string) {
+    setBusy(true);
+    setError(null);
+    const verified = await send(code);
     if (!verified.ok) {
       setBusy(false);
       setError(verified.failure === 'rejected' ? BAD_CODE : UNAVAILABLE);
@@ -81,7 +135,7 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
     if (session.ok && session.value === 'ACTIVA') {
       navigate('/');
     } else if (session.ok && session.value === 'PENDIENTE_ENROLAMIENTO') {
-      show('enrolment');
+      show('conditions');
     } else {
       setError(UNAVAILABLE);
     }
@@ -103,22 +157,36 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
         </>
       )}
 
-      {step === 'totp' && <TotpForm busy={busy} onSubmit={submitCode} />}
+      {step === 'totp' && (
+        <TotpForm busy={busy} onSubmit={(code) => submitCode(verifyTotp, code)} />
+      )}
 
-      {step === 'enrolment' && (
+      {step === 'change' && <ChangePasswordForm busy={busy} onSubmit={submitNewPassword} />}
+
+      {step === 'setup' && otpauthUri && (
         <>
-          <p>Para continuar debe completar su registro. Esta opción todavía no está disponible.</p>
-          <button type="button" disabled={busy} onClick={signOut}>
-            Cerrar sesión
-          </button>
+          <TotpQr uri={otpauthUri} />
+          <TotpForm
+            busy={busy}
+            submitLabel="Activar"
+            onSubmit={(code) => submitCode(confirmTotp, code)}
+          />
         </>
       )}
 
-      {step === 'unsupported' && (
-        <p>Su cuenta requiere completar el primer ingreso, que todavía no está disponible.</p>
+      {step === 'conditions' && <ConditionsStep onAccepted={() => show('registration')} />}
+
+      {step === 'registration' && (
+        <p>Aceptó las condiciones. El registro del rostro todavía no está disponible.</p>
       )}
 
-      {step !== 'password' && step !== 'enrolment' && (
+      {hasSession && (
+        <button type="button" className="secondary" disabled={busy} onClick={signOut}>
+          Cerrar sesión
+        </button>
+      )}
+
+      {step !== 'password' && !hasSession && (
         <button
           type="button"
           className="secondary"
