@@ -12,6 +12,8 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from app.second_factor import TotpCompletion
+
 KID = "kid-prueba"
 PASSWORD = "contraseña-correcta-de-prueba"
 EMAIL = "ana@universidad.test"
@@ -138,7 +140,7 @@ class FakeRepository:
     def get_totp(self, user_id):
         return self.totp.get(user_id)
 
-    def accept_totp_step(self, user_id, step):
+    def _consume_totp_step(self, user_id, step):
         """Comparar y cambiar: un paso solo se acepta si es posterior al último usado."""
         factor = self.totp[user_id]
         locked = self.locks.get(user_id)
@@ -169,8 +171,10 @@ class FakeRepository:
     def reset_totp_failures(self, user_id):
         self.totp_failures[user_id] = 0
 
-    def complete_totp_success(self, session_id, *, user_id, state, amr, ip, correlation_id):
+    def complete_totp_success(self, session_id, *, user_id, step, state, amr, ip, correlation_id):
         """En la base real, una sola transacción."""
+        if not self._consume_totp_step(user_id, step):
+            return TotpCompletion.STEP_REJECTED
         session = self.session(session_id)
         completed = session["state"] in ("PENDIENTE_TOTP", "PENDIENTE_ROSTRO")
         if completed:
@@ -183,7 +187,7 @@ class FakeRepository:
             ip=ip,
             correlation_id=correlation_id,
         )
-        return completed
+        return TotpCompletion.COMPLETED if completed else TotpCompletion.SESSION_CLOSED
 
     def record_attempt(self, *, user_id, factor, result, ip, correlation_id):
         self.attempts.append(

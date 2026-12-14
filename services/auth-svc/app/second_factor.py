@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from enum import Enum, auto
 from typing import Protocol
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -44,6 +45,12 @@ class TotpResult:
     session_terminated: bool = False
 
 
+class TotpCompletion(Enum):
+    COMPLETED = auto()
+    STEP_REJECTED = auto()  # paso ya usado, cuenta bloqueada o factor inactivo: no escribe nada
+    SESSION_CLOSED = auto()  # la presesión ya no está pendiente: paso e intento quedan registrados
+
+
 class TotpRepository(Protocol):
     def find_session(self, session_id: uuid.UUID) -> SessionRecord | None: ...
 
@@ -52,10 +59,6 @@ class TotpRepository(Protocol):
     def roles(self, user_id: uuid.UUID) -> list[str]: ...
 
     def get_totp(self, user_id: uuid.UUID) -> TotpState | None: ...
-
-    def accept_totp_step(self, user_id: uuid.UUID, step: int) -> bool:
-        """Comparar y cambiar: solo acepta un paso posterior al último usado."""
-        ...
 
     def register_totp_failure(
         self,
@@ -76,14 +79,16 @@ class TotpRepository(Protocol):
         session_id: uuid.UUID,
         *,
         user_id: uuid.UUID,
+        step: int,
         state: str,
         amr: list[str],
         ip: str,
         correlation_id: uuid.UUID,
-    ) -> bool:
-        """En una transacción: completa la presesión y registra el intento.
+    ) -> TotpCompletion:
+        """En una transacción: consume el paso, completa la presesión y registra el intento.
 
-        Si la presesión ya no está pendiente, registra `FALLO_CREDENCIAL` y devuelve False.
+        El paso solo se acepta si es posterior al último usado. Si algo falla, no se consume.
+        Si la presesión ya no está pendiente, registra `FALLO_CREDENCIAL`.
         """
         ...
 
@@ -139,12 +144,12 @@ def verify_totp(
         record("BLOQUEADO")
         return TotpResult(session_terminated=True)
 
-    if step is not None and repository.accept_totp_step(user_id, step):
+    if step is not None:
         # Sin plantilla facial la sesión no llega a ACTIVA (AUT-023). El consentimiento
         # vigente se añadirá con #70.
         state = "ACTIVA" if account.face_enrolled else "PENDIENTE_ENROLAMIENTO"
-        # Se firma antes: si falla, la sesión sigue pendiente. La sesión y su auditoría
-        # se confirman después en una sola transacción (AUT-006).
+        # Se firma antes: si falla, no se consume nada. El paso, la sesión y el intento
+        # se confirman después en una sola transacción (AUT-006, AUT-008).
         assertion = sign_assertion(
             assertion_key,
             sub=user_id,
@@ -152,27 +157,29 @@ def verify_totp(
             amr=AMR,
             auth_time=int(now),
         )
-        completed = repository.complete_totp_success(
+        completion = repository.complete_totp_success(
             session_id,
             user_id=user_id,
+            step=step,
             state=state,
             amr=AMR,
             ip=ip,
             correlation_id=correlation_id,
         )
-        if not completed:
+        if completion is TotpCompletion.SESSION_CLOSED:
             return TotpResult()  # la presesión se cerró entretanto: la aserción se descarta
-        try:
-            repository.reset_totp_failures(user_id)
-        except Exception as error:
-            # La sesión ya está confirmada: perder la aserción aquí no la desharía. El
-            # contador sin reiniciar solo adelanta el bloqueo.
-            log(
-                "totp_failures_reset_failed",
-                correlation_id=correlation_id,
-                error_type=type(error).__name__,
-            )
-        return TotpResult(assertion=assertion)
+        if completion is TotpCompletion.COMPLETED:
+            try:
+                repository.reset_totp_failures(user_id)
+            except Exception as error:
+                # La sesión ya está confirmada: perder la aserción aquí no la desharía. El
+                # contador sin reiniciar solo adelanta el bloqueo.
+                log(
+                    "totp_failures_reset_failed",
+                    correlation_id=correlation_id,
+                    error_type=type(error).__name__,
+                )
+            return TotpResult(assertion=assertion)
 
     failure = repository.register_totp_failure(
         user_id,
