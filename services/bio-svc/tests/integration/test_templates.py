@@ -64,6 +64,26 @@ def test_bio_006_only_the_encrypted_embedding_is_stored(engine):  # noqa: F811
     assert (row["estado"], row["dimension"], row["version_modelo"]) == ("ACTIVA", 64, "test-1")
 
 
+def test_r8_the_arrays_of_the_model_are_wiped(engine):  # noqa: F811
+    """R8: no clear embedding survives the request, not even the one the model returned."""
+    from app.templates import TemplateVault
+
+    returned = []
+
+    class KeepingEmbedder(PixelEmbedder):
+        def embed(self, frame):
+            returned.append(super().embed(frame))
+            return returned[-1]
+
+    vault = TemplateVault(engine, TemplateCipher(KEY, key_id="k1"), KeepingEmbedder())
+    user = uuid.uuid4()
+    vault.enroll(user, frames())
+    distance(vault, user)
+
+    assert len(returned) == 2
+    assert not any(embedding.any() for embedding in returned)
+
+
 def test_bio_015_enrolling_again_revokes_the_previous_template(engine):  # noqa: F811
     """[BIO-015]"""
     vault, user = make_vault(engine), uuid.uuid4()

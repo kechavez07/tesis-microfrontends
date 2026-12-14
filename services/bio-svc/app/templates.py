@@ -66,7 +66,11 @@ class TemplateVault:
 
     def _embed(self, frames: Sequence[np.ndarray]) -> np.ndarray:
         # Versión 1: el primer fotograma, anterior al gesto. La selección por calidad es #105.
-        return np.array(self._embedder.embed(frames[0]), dtype=np.float32)
+        returned = self._embedder.embed(frames[0])
+        try:
+            return np.array(returned, dtype=np.float32)
+        finally:
+            returned.fill(0)
 
     def enroll(self, usuario_ref: uuid.UUID, frames: Sequence[np.ndarray]) -> None:
         version = self._embedder.version_modelo
