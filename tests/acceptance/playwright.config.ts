@@ -10,7 +10,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL ?? 'https://localhost',
     ignoreHTTPSErrors: true,     // certificado local de desarrollo
-    trace: 'retain-on-failure',
+    trace: 'off',                 // a trace stores request bodies, passwords included
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 });
