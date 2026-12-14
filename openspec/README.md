@@ -18,7 +18,7 @@ openspec/
 | Capacidad | Prefijo | Diagramas | Escenarios |
 |---|---|---|---|
 | `autenticacion` | AUT | 3, 8 | 25 |
-| `biometria` | BIO | 3, 6, 7 | 29 |
+| `biometria` | BIO | 3, 6, 7 | 36 |
 | `sesion` | SES | 4, 8 | 19 |
 | `autorizacion-interna` | TOK | 4 | 14 |
 | `composicion-frontend` | FE | 2 | 8 |
