@@ -248,6 +248,33 @@ describe('sesión del shell', () => {
     },
   );
 
+  it('[SES-009] descarta del canal los eventos sin un reason o unos roles válidos', async () => {
+    const tab = otherTab();
+    const { store, navigate } = setup();
+    await store.start();
+    const handler = vi.fn();
+    store.onSessionEvent(handler);
+
+    for (const message of [
+      null,
+      'session:ended',
+      { type: 'session:ended' },
+      { type: 'session:ended', reason: 'hacked' },
+      { type: 'session:started' },
+      { type: 'session:started', roles: 'ADMIN' },
+      { type: 'session:started', roles: ['ADMIN', 'ROOT'] },
+    ]) {
+      tab.channel.postMessage(message);
+    }
+    // Delivered in order: once this one arrives, the invalid ones were already handled.
+    tab.channel.postMessage({ type: 'session:started', roles: ['DOCENTE'], extra: 'x' });
+
+    await vi.waitFor(() => expect(handler).toHaveBeenCalled());
+    expect(handler.mock.calls).toEqual([[{ type: 'session:started', roles: ['DOCENTE'] }]]);
+    expect(store.getSession()).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('onSessionEvent deja de avisar tras cancelar la suscripción', async () => {
     const { store } = setup();
     await store.start();

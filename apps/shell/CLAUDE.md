@@ -15,7 +15,7 @@
 - Perfil y `csrfToken` solo en memoria (estado de módulo o contexto). Nunca `localStorage`/`sessionStorage`.
 - Un 401 en cualquier llamada → `session:ended` y redirección a `/sso`.
 - Sin dependencias de CDN; remotos servidos desde el mismo origen.
-- Sin HTML sin sanear: ESLint prohíbe `dangerouslySetInnerHTML` (mitigación de `style-src 'unsafe-inline'`, ADR-0015).
+- Sin HTML sin sanear: ESLint prohíbe `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` y `document.write` (mitigación de `style-src 'unsafe-inline'`, ADR-0015).
 - `authFetch` solo admite el mismo origen: el token CSRF no sale de la plataforma.
 
 ## Mapa de `src/`

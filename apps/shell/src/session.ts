@@ -20,6 +20,26 @@ export interface SessionDeps {
 
 type EndReason = Extract<SessionEvent, { type: 'session:ended' }>['reason'];
 
+const END_REASONS: readonly unknown[] = ['logout', 'expired', 'revoked'] satisfies EndReason[];
+const ROLES: readonly unknown[] = ['ESTUDIANTE', 'DOCENTE', 'ADMIN'] satisfies Sesion['roles'];
+
+/** Rebuilds a channel message as a contract event, dropping anything else; null if invalid. */
+function parseEvent(data: unknown): SessionEvent | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, reason, roles } = data as Record<string, unknown>;
+  if (type === 'session:ended' && END_REASONS.includes(reason)) {
+    return { type, reason: reason as EndReason };
+  }
+  if (
+    type === 'session:started' &&
+    Array.isArray(roles) &&
+    roles.every((role) => ROLES.includes(role))
+  ) {
+    return { type, roles: roles as Sesion['roles'] };
+  }
+  return null;
+}
+
 /** Body of GET /bff/session (contracts/openapi/bff-auth.yaml), as far as the shell reads it. */
 interface SessionBody {
   perfil: { usuarioId: string; nombre: string };
@@ -60,9 +80,10 @@ export function createSessionStore({ fetch, navigate }: SessionDeps): SessionSto
     navigate('/sso');
   }
 
-  channel.onmessage = ({ data }: MessageEvent<SessionEvent>) => {
-    if (data?.type === 'session:ended') end(data.reason, false);
-    else if (data?.type === 'session:started') emit(data);
+  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+    const event = parseEvent(data);
+    if (event?.type === 'session:ended') end(event.reason, false);
+    else if (event) emit(event);
   };
 
   function redirect(): StartResult {

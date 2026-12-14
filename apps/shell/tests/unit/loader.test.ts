@@ -34,7 +34,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('cargador por manifiesto', () => {
   it.each([ENTRY, '/mf/academico/mf-academico.Bk_3x9-Q.js'])(
-    '[FE-011] inserta el script con integrity para el entry válido %s',
+    '[FE-009] [FE-011] inserta el script con integrity para el entry válido %s',
     async (entry) => {
       const { loader, fetch, scripts, define } = setup({ body: { ...manifest, entry } });
 

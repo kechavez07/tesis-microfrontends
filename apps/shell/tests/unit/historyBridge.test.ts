@@ -26,14 +26,36 @@ describe('historyBridge', () => {
     },
   );
 
-  it('[FE-014] una navegación hecha dentro del popstate no emite otro (sin bucles)', () => {
+  it('[FE-014] tras una redirección dentro del popstate, los listeners anteriores ven la ruta final', () => {
     installHistoryBridge(window);
-    const handler = vi.fn(() => window.history.replaceState({}, '', '/academico/b'));
+    const seen: string[] = [];
+    onPopState(() => seen.push(window.location.pathname));
+    onPopState(() => window.history.replaceState({}, '', '/academico/b'));
+
+    window.history.pushState({}, '', '/academico/a');
+
+    expect(seen).toEqual(['/academico/a', '/academico/b']);
+  });
+
+  it('[FE-014] un listener que siempre navega provoca un solo popstate extra (sin bucles)', () => {
+    installHistoryBridge(window);
+    let visits = 0;
+    const handler = vi.fn(() => window.history.replaceState({}, '', `/academico/${++visits}`));
     onPopState(handler);
 
     window.history.pushState({}, '', '/academico/a');
 
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(window.location.pathname).toBe('/academico/2');
+  });
+
+  it('[FE-014] reescribir la misma URL dentro del popstate no emite un popstate extra', () => {
+    installHistoryBridge(window);
+    const handler = vi.fn(() => window.history.replaceState({}, '', '/academico/misma'));
+    onPopState(handler);
+
+    window.history.pushState({}, '', '/academico/misma');
+
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(window.location.pathname).toBe('/academico/b');
   });
 });
