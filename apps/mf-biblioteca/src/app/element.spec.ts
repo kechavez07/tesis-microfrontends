@@ -13,6 +13,7 @@ function fakeShell(initial: Session | null) {
   return {
     handlers,
     getSession: () => session,
+    getCsrfToken: () => 'csrf-de-prueba',
     onSessionEvent: (handler: Handler) => {
       handlers.add(handler);
       return () => void handlers.delete(handler);
@@ -41,7 +42,11 @@ async function mount(): Promise<HTMLElement> {
 describe('<mf-biblioteca>', () => {
   beforeAll(() => registerLibraryElement());
 
-  beforeEach(() => history.replaceState(null, '', '/biblioteca'));
+  beforeEach(() => {
+    history.replaceState(null, '', '/biblioteca');
+    // These tests are about composition: data requests stay pending.
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+  });
 
   // What the shell's historyBridge does: change the URL, then emit popstate.
   function navigate(url: string): void {
@@ -52,6 +57,7 @@ describe('<mf-biblioteca>', () => {
   afterEach(() => {
     document.body.replaceChildren();
     delete globals.__shell;
+    vi.unstubAllGlobals();
   });
 
   it('[FE-022] renders the getSession() data inside an open shadowRoot', async () => {
