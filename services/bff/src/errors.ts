@@ -8,12 +8,21 @@ const CODES: Record<number, string> = {
   413: 'carga_demasiado_grande',
 };
 
+/** body-parser errors are not `HttpException`s; `expose` marks the ones the client caused. */
+function parserStatus(exception: unknown): number | undefined {
+  const { status, expose } = (exception ?? {}) as { status?: unknown; expose?: unknown };
+  return expose === true && typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : undefined;
+}
+
 /** Generic client errors (R14): the body depends only on the status code. */
 @Catch()
 export class GenericExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
-    const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    const status =
+      exception instanceof HttpException ? exception.getStatus() : (parserStatus(exception) ?? 500);
     const error = status >= 500 ? 'error_interno' : (CODES[status] ?? 'solicitud_invalida');
     response.status(status).json({ error });
   }

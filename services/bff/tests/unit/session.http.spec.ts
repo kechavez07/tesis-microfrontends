@@ -11,6 +11,9 @@ const HOST = 'bff:3000';
 const NOW = Date.parse('2026-12-08T12:00:00.000Z');
 const MINUTE = 60_000;
 
+const STORE_REQ_ID = '66666666-6666-4666-8666-666666666666';
+const ORIGIN_REQ_ID = '77777777-7777-4777-8777-777777777777';
+
 describe('session over HTTP', () => {
   let clock: number;
   let app: NestExpressApplication;
@@ -218,7 +221,7 @@ describe('session over HTTP', () => {
       await post('/graphql/admin', {
         Cookie: cookie,
         'X-CSRF-Token': csrf,
-        'X-Request-Id': 'req-store',
+        'X-Request-Id': STORE_REQ_ID,
       });
 
       const errors = lines
@@ -230,7 +233,7 @@ describe('session over HTTP', () => {
           time: expect.any(String),
           level: 'error',
           event: 'session_check_failed',
-          correlation_id: 'req-store',
+          correlation_id: STORE_REQ_ID,
           method: 'POST',
           path: '/graphql/admin',
         },
@@ -331,14 +334,14 @@ describe('session over HTTP', () => {
           Cookie: cookie,
           'X-CSRF-Token': csrf,
           Origin: origin,
-          'X-Request-Id': 'req-origin',
+          'X-Request-Id': ORIGIN_REQ_ID,
         });
 
         expect(response.status).toBe(403);
         expect(response.body).toEqual({ error: 'prohibido' });
         expect(repository.calls).toBe(0);
         expect(audit()).toEqual([
-          expect.objectContaining({ event: 'origin_rejected', correlation_id: 'req-origin' }),
+          expect.objectContaining({ event: 'origin_rejected', correlation_id: ORIGIN_REQ_ID }),
         ]);
         expect(lines.join('\n')).not.toContain(csrf);
       },
