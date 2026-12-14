@@ -17,6 +17,7 @@ export const appConfig: ApplicationConfig = {
     provideApollo(() => ({
       link: inject(HttpLink).create({ uri: '/graphql/biblioteca' }),
       cache: new InMemoryCache({ typePolicies: { Libro: { keyFields: ['codigo'] } } }),
+      devtools: { enabled: false },
     })),
   ],
 };
