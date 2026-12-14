@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.12-slim AS deps
+FROM python:3.15-slim AS deps
 WORKDIR /app
 # El tope de píxeles impide que un JPEG diminuto se expanda al decodificarlo: 2 MP son 6 MB por
 # fotograma y unos 90 MB por petición de 15. Una captura 1920x1080 (2,07 MP) lo supera.
