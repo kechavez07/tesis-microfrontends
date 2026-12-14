@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { BadGatewayException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { WriteLog } from '../logging';
@@ -17,8 +16,6 @@ export interface LoginRuntime {
   verifier: AssertionVerifier;
   writeLog: WriteLog;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A presession is in the state its next factor implies (contracts/openapi/bff-auth.yaml). */
 export function stateOf(factor: NextFactor): IssuerState {
@@ -56,10 +53,9 @@ export function failed(writeLog: WriteLog, res: Response, event: string): BadGat
   return new BadGatewayException();
 }
 
-/** auth-svc requires a UUID; the browser-facing correlation id may be any safe string. */
+/** The id of this request's log lines; always a UUID (logging.ts). */
 export function requestIdOf(res: Response): string {
-  const incoming = String(res.locals.correlationId ?? '');
-  return UUID.test(incoming) ? incoming : randomUUID();
+  return String(res.locals.correlationId);
 }
 
 /** `req.ip` honors X-Forwarded-For only from `trustedProxies`; otherwise it is the socket peer. */

@@ -7,7 +7,11 @@ export const FACE_CAPTURE_PATHS = [FACE_VERIFY_PATH, FACE_ENROLL_PATH];
 /** Same figure as `edge-proxy` (8MB, decimal). */
 export const MAX_CAPTURE_BYTES = 8_000_000;
 const MAX_FRAMES = 15;
+// The two text fields plus the frames.
+const MAX_PARTS = MAX_FRAMES + 2;
 const FIELDS = ['challenge_id', 'nonce', 'frames'];
+// A single `boundary` and nothing else, so the count and the parser read the same delimiter.
+const MULTIPART = /^multipart\/form-data;\s*boundary=("?)([0-9A-Za-z'_.+-]{1,70})\1$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `CapturaFacial` as the browser sends it (bff-auth.yaml). It only ever lives in memory (R8). */
@@ -17,18 +21,36 @@ export interface FaceCapture {
   frames: Blob[];
 }
 
+/** Scans the buffer and stops at the first delimiter too many, building nothing. */
+function hasTooManyParts(body: Buffer, delimiter: string): boolean {
+  let at = -1;
+  // One delimiter opens each part and one more closes the body.
+  for (let found = 0; found <= MAX_PARTS + 1; found += 1) {
+    at = body.indexOf(delimiter, at + 1);
+    if (at === -1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function parseCapture(
   body: unknown,
   contentType: string | undefined,
 ): Promise<FaceCapture> {
-  if (!Buffer.isBuffer(body) || !contentType) {
+  const boundary = MULTIPART.exec(contentType ?? '')?.[2];
+  if (!Buffer.isBuffer(body) || !boundary) {
     throw new BadRequestException();
+  }
+  // R6: before parsing, which would allocate an object for each of thousands of parts.
+  if (hasTooManyParts(body, `--${boundary}`)) {
+    throw new PayloadTooLargeException();
   }
   let form: FormData;
   try {
     // The platform parser works on the buffer: nothing is spooled to disk.
     form = await new Response(new Uint8Array(body), {
-      headers: { 'Content-Type': contentType },
+      headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
     }).formData();
   } catch {
     throw new BadRequestException();

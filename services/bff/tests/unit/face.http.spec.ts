@@ -294,6 +294,63 @@ describe('facial capture relay (/bff/auth/face)', () => {
     });
   });
 
+  describe('R6: the number of parts is bounded before the body is parsed', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Thousands of near-empty parts, well under the byte limit. */
+    const tiny = (name: string): Buffer =>
+      multipart([...fields, ...Array.from({ length: 5000 }, () => ({ name, value: 'x' }))]);
+    const verify = async (body: Buffer, contentType = CONTENT_TYPE) => {
+      const { cookie } = await pending();
+      return send('/bff/auth/face/verify', body, { Cookie: cookie, 'Content-Type': contentType });
+    };
+
+    it.each([
+      ['tiny frames', tiny('frames')],
+      ['tiny unknown fields', tiny('x')],
+      ['16 frames', capture(Array.from({ length: 16 }, () => frame(8)))],
+    ])('answers 413 to %s without parsing them', async (_, body) => {
+      const parse = jest.spyOn(Response.prototype, 'formData');
+
+      const response = await verify(body);
+
+      expect(body.length).toBeLessThan(MAX_BYTES);
+      expect(response.status).toBe(413);
+      expect(parse).not.toHaveBeenCalled();
+      expect(authSvc.requests).toEqual([]);
+    });
+
+    it('accepts exactly 15 frames', async () => {
+      await loginSucceeds();
+
+      const response = await verify(capture(Array.from({ length: 15 }, () => frame(8))));
+
+      expect(response.status).toBe(204);
+    });
+
+    it('accepts a quoted boundary', async () => {
+      await loginSucceeds();
+
+      const response = await verify(capture(), `multipart/form-data; boundary="${BOUNDARY}"`);
+
+      expect(response.status).toBe(204);
+    });
+
+    // The count and the parser must never disagree on what the delimiter is.
+    it.each([
+      ['no boundary', 'multipart/form-data'],
+      ['two boundaries', `${CONTENT_TYPE}; boundary=other`],
+      ['another parameter first', `multipart/form-data; x="; boundary=other"; boundary=a`],
+    ])('answers 400 to a Content-Type with %s', async (_, contentType) => {
+      const parse = jest.spyOn(Response.prototype, 'formData');
+
+      const response = await verify(capture(), contentType);
+
+      expect(response.status).toBe(400);
+      expect(parse).not.toHaveBeenCalled();
+    });
+  });
+
   describe('R8: without the right cookie the capture is never read', () => {
     /**
      * Announces a 5 MB body and sends none of it. An answer proves the bff decided on the
@@ -443,10 +500,13 @@ describe('facial capture relay (/bff/auth/face)', () => {
       }
     });
 
+    const ANY_UUID = '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+
     it.each([
-      ['the one received', { 'X-Request-Id': REQ_ID }],
-      ['a generated one', {} as Record<string, string>],
-    ])('R11 auth-svc gets the logged correlation_id: %s', async (_, extra) => {
+      ['the UUID received', { 'X-Request-Id': REQ_ID }, REQ_ID],
+      ['a generated one', {} as Record<string, string>, ANY_UUID],
+      ['a new one for an id that is not a UUID', { 'X-Request-Id': 'req-abc.123' }, ANY_UUID],
+    ])('R11 auth-svc gets the logged correlation_id: %s', async (_, extra, id) => {
       authSvc.on('POST /face/enroll', enrolled);
       const headers = await active();
 
@@ -455,9 +515,7 @@ describe('facial capture relay (/bff/auth/face)', () => {
       const [call] = authSvc.calls('POST /face/enroll');
       const logged = JSON.parse(lines.at(-1) ?? '{}') as { correlation_id: string };
       expect(call.headers['x-request-id']).toBe(logged.correlation_id);
-      expect(logged.correlation_id).toMatch(
-        new RegExp(`^${extra['X-Request-Id'] ?? '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'}$`),
-      );
+      expect(logged.correlation_id).toMatch(new RegExp(`^${id}$`));
     });
 
     it('R11 logs carry no frame, nonce, token or cookie', async () => {
