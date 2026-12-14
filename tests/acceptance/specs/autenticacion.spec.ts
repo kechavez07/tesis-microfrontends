@@ -66,29 +66,34 @@ test.describe('autenticacion', () => {
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
-  test('[AUT-014] El bloqueo no revela si la cuenta existe', async ({ loginPassword }) => {
-    // GIVEN una cuenta existente E y un correo X que no corresponde a ninguna cuenta
-    // WHEN se envían 6 `POST /bff/auth/password` con contraseña incorrecta para E y 6 para X, y después uno con la contraseña correcta de E
-    // THEN las 13 respuestas tienen el mismo código HTTP y el mismo cuerpo
-    // AND ninguna de ellas envía `Set-Cookie`
-    // E must exist and be unlocked: this locks it for 15 minutes, so it needs a fresh database.
-    expect((await loginPassword(SEED_EMAIL.lockout, seedPassword())).status()).toBe(200);
+  test.describe('bloqueo de cuenta', () => {
+    // A retry would meet the account this test has just locked.
+    test.describe.configure({ retries: 0 });
 
-    const attempts: [string, string][] = [
-      ...Array<[string, string]>(6).fill([SEED_EMAIL.lockout, 'synthetic-wrong-password']),
-      ...Array<[string, string]>(6).fill(['nadie.aut014@universidad.test', 'synthetic-wrong-password']),
-      [SEED_EMAIL.lockout, seedPassword()],
-    ];
-    const answers: string[] = [];
-    for (const [email, password] of attempts) {
-      const response = await loginPassword(email, password);
-      expect(setCookies(response)).toEqual([]);
-      answers.push(`${response.status()} ${await response.text()}`);
-    }
+    test('[AUT-014] El bloqueo no revela si la cuenta existe', async ({ loginPassword }) => {
+      // GIVEN una cuenta existente E y un correo X que no corresponde a ninguna cuenta
+      // WHEN se envían 6 `POST /bff/auth/password` con contraseña incorrecta para E y 6 para X, y después uno con la contraseña correcta de E
+      // THEN las 13 respuestas tienen el mismo código HTTP y el mismo cuerpo
+      // AND ninguna de ellas envía `Set-Cookie`
+      // E must exist and be unlocked: this locks it for 15 minutes, so it needs a fresh database.
+      expect((await loginPassword(SEED_EMAIL.lockout, seedPassword())).status()).toBe(200);
 
-    expect(answers).toHaveLength(13);
-    expect(answers[0]).toMatch(/^401 /);
-    expect(new Set(answers).size).toBe(1);
+      const attempts: [string, string][] = [
+        ...Array<[string, string]>(6).fill([SEED_EMAIL.lockout, 'synthetic-wrong-password']),
+        ...Array<[string, string]>(6).fill(['nadie.aut014@universidad.test', 'synthetic-wrong-password']),
+        [SEED_EMAIL.lockout, seedPassword()],
+      ];
+      const answers: string[] = [];
+      for (const [email, password] of attempts) {
+        const response = await loginPassword(email, password);
+        expect(setCookies(response)).toEqual([]);
+        answers.push(`${response.status()} ${await response.text()}`);
+      }
+
+      expect(answers).toHaveLength(13);
+      expect(answers[0]).toMatch(/^401 /);
+      expect(new Set(answers).size).toBe(1);
+    });
   });
 
   test('[AUT-015] Una contraseña temporal pide cambiarla', async ({ request, origin, loginPassword }) => {
