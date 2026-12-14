@@ -1,6 +1,8 @@
 # Qué carpetas disparan qué unidad. Lo compartido (contratos, paquetes) dispara a sus consumidores.
 # Clave = nombre de imagen en ghcr. Mantener en sync con infra/compose/docker-compose.yml.
 shared-front: &front ['packages/**']
+# No es una unidad (cd.yml la ignora): dispara infra/tests cuando cambian las imágenes con manifest.json.
+shared-mf-imagen: ['apps/mf-academico/Dockerfile', 'apps/mf-academico/nginx.conf', 'apps/mf-biblioteca/Dockerfile', 'apps/mf-biblioteca/nginx.conf']
 shell:          ['apps/shell/**', *front]
 mf-sso:         ['apps/mf-sso/**', *front]
 mf-admin:       ['apps/mf-admin/**', *front]

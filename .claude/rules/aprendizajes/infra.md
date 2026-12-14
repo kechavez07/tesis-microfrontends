@@ -30,4 +30,5 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-10 · #86 · `compose config` no detecta variables que faltan: `infra/tests/test_variables_[compose.py](http://compose.py)` las extrae de los cargadores de configuración, y conviene arrancar los servicios con `docker compose -p <aislado> up --wait`.
 - 2026-12-10 · #55 · En nginx un `return 404` toma el `Content-Type` de la extensión pedida: para un 404 en texto plano hace falta `types {}` junto a `default_type text/plain`.
 - 2026-12-10 · #171 · Una app que usa `packages/*` los recibe por un contexto con nombre (`build_contexts` en `unidades.json`, `additional_contexts` en Compose): su `.dockerignore` sigue aplicando; cada paquete nuevo necesita su `COPY --from=packages` en el `Dockerfile`.
+- 2026-12-13 · #129 · `nginx-unprivileged` trae su `index.html` y `50x.html`: una imagen solo de activos debe vaciar `/usr/share/nginx/html` antes del `COPY`.
 - 2026-12-13 · #188 · El job `aceptacion` solo corre en PR a `main`: un cambio en él se comprueba antes reproduciendo sus pasos con `docker compose -p <aislado>` sobre los compose base y ci.
