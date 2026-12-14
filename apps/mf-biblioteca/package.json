@@ -24,7 +24,7 @@
     "@graphql-typed-document-node/core": "3.2.0",
     "@tesis/shell-contract": "file:../../packages/shell-contract",
     "apollo-angular": "14.2.0",
-    "graphql": "16.15.0",
+    "graphql": "17.1.0",
     "rxjs": "7.8.2",
     "tslib": "2.9.1"
   },
