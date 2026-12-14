@@ -1,0 +1,40 @@
+query Libros($busqueda: String, $limite: Int) {
+  libros(busqueda: $busqueda, limite: $limite) {
+    total
+    elementos {
+      codigo
+      titulo
+      autor
+      ejemplares
+      disponibles
+    }
+  }
+}
+
+mutation Reservar($codigoLibro: String!) {
+  reservar(codigoLibro: $codigoLibro) {
+    id
+    estado
+  }
+}
+
+query MisReservas($limite: Int) {
+  misReservas(limite: $limite) {
+    id
+    estado
+    creadaEn
+    canceladaEn
+    libro {
+      codigo
+      titulo
+    }
+  }
+}
+
+mutation CancelarReserva($id: ID!) {
+  cancelarReserva(id: $id) {
+    id
+    estado
+    canceladaEn
+  }
+}
