@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bff — autenticación y sesión (navegador ↔ bff)
-  version: 0.3.0
+  version: 0.3.1
   summary: Rutas /bff/auth/* y /bff/session que usan shell y mf-sso.
   description: |
     Contrato público del `bff` para el login de dos factores, el primer ingreso, el enrolamiento
@@ -51,7 +51,7 @@ info:
     internos no firma para los servicios de dominio fuera de `ACTIVA` (TOK-017).
 
     Fuentes: diagramas 3, 4, 7 y 8; D1, D2, D4, D5, D9, D10, D11; ADR-0012, ADR-0016; escenarios
-    AUT-001..004, AUT-007, AUT-011..023, BIO-001..005, BIO-009, BIO-012, BIO-013, BIO-018..028,
+    AUT-001..004, AUT-007, AUT-011..023, BIO-001..005, BIO-009, BIO-012, BIO-013, BIO-018..028, BIO-034, BIO-036,
     SES-001..004, SES-011..019, FE-008.
 servers:
   - url: /
@@ -327,7 +327,8 @@ paths:
         '400': { $ref: '#/components/responses/SolicitudInvalida' }
         '401':
           description: |
-            «Verificación no superada», sin indicar qué control falló (BIO-005). Si la biometría acaba
+            «Verificación no superada», sin indicar qué control falló (BIO-005), incluidos los
+            controles 1–4 de la captura; cuenta como fallo facial y nunca es 403 (BIO-034). Si la biometría acaba
             de quedar deshabilitada (fallo n.º 50, BIO-010), `siguiente_factor` es `TOTP` y la
             presesión sigue viva para `/bff/auth/totp`.
           content:
@@ -412,7 +413,7 @@ paths:
         '413': { $ref: '#/components/responses/DemasiadoGrande' }
         '422':
           description: |
-            Enrolamiento no superado: PAD, gesto, calidad o coincidencia con otra cuenta (BIO-014).
+            Enrolamiento no superado: controles 1–5 de la captura o coincidencia con otra cuenta (BIO-014, BIO-036).
             Mismo cuerpo en todos los casos; nunca se devuelve un identificador.
           content:
             application/json:

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bio-svc — API interna consumida por auth-svc
-  version: 0.2.1
+  version: 0.3.0
   summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
   description: |
     Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
@@ -32,7 +32,14 @@ info:
     AND proposito = <esperado> AND usuario_ref = … AND sesion_ref = …`. Un nonce de otro propósito
     responde 409 y no se consume (BIO-022).
 
-    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11; ADR-0019.
+    **Controles de la captura (0.3.0, issue #193).** `bio-svc` evalúa en orden y se detiene en el primer
+    fallo: (1) exactamente una cara, (2) sin celular, (3) sin mascarilla ni gafas de sol, (4) gesto
+    del reto, (5) PAD, (6) ArcFace (BIO-030..033, BIO-035). Un control fallido es una decisión, no un
+    error: `/verificaciones` responde 200 con `DecisionVerificacion` y nunca 403; `/enrolamientos`
+    responde 422 con `motivo`. Todo control fallido o no ejecutado vale `false` (fallo cerrado). El
+    nonce se consume antes de evaluar. El nombre del control fallido solo va al log interno (R11).
+
+    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11; ADR-0019, ADR-0024.
 servers:
   - url: http://bio-svc:8000
     description: Red interna net-bio.
@@ -70,7 +77,7 @@ paths:
   /verificaciones:
     post:
       operationId: verificar
-      summary: Verificación 1:1 para el login (BIO-004..006). Solo acepta retos `LOGIN`.
+      summary: Verificación 1:1 para el login (BIO-004..006, BIO-030..035). Solo acepta retos `LOGIN`.
       parameters:
         - $ref: '#/components/parameters/RequestId'
       requestBody:
@@ -83,7 +90,9 @@ paths:
                 contentType: image/jpeg
       responses:
         '200':
-          description: Decisión. `auth-svc` aplica contadores y bloqueos (D11).
+          description: |
+            Decisión, también cuando falla un control (BIO-030..033). `auth-svc` aplica contadores y
+            bloqueos (D11) y cuenta cualquier `match=false` como fallo facial (BIO-034).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DecisionVerificacion' }
@@ -120,9 +129,11 @@ paths:
         '413': { $ref: '#/components/responses/DemasiadoGrande' }
         '422':
           description: |
-            No superado. `motivo` es solo para la auditoría de `auth-svc`, que responde al navegador con
-            un cuerpo genérico. `EN_REVISION` = coincide con otra cuenta; se crea el caso de revisión
-            sin devolver ningún identificador (BIO-014).
+            No superado; no se crea plantilla y la anterior sigue `ACTIVA`. `motivo` es solo para la
+            auditoría de `auth-svc`, que responde al navegador con un cuerpo genérico. Por control
+            (BIO-036): `FALLO_CALIDAD` = 1 (una cara) o 3 (mascarilla o gafas de sol); `FALLO_PAD` =
+            2 (celular) o 5 (PAD); `FALLO_GESTO` = 4. `EN_REVISION` = coincide con otra cuenta; se
+            crea el caso de revisión sin devolver ningún identificador (BIO-014).
           content:
             application/json:
               schema:
@@ -231,18 +242,28 @@ components:
       type: object
       additionalProperties: false
       required: [pad_ok, reto_ok, match, puntaje]
-      description: Únicos campos permitidos (BIO-006). Nunca embedding ni imágenes.
+      description: |
+        Únicos campos permitidos (BIO-006). Nunca embedding ni imágenes. Todo control fallido o no
+        ejecutado vale `false`. Las respuestas a los controles 1–4 son idénticas (BIO-030..033):
+        `{pad_ok: false, reto_ok: false, match: false, puntaje: null}`. Con el PAD fallido:
+        `{pad_ok: false, reto_ok: true, match: false, puntaje: null}` (BIO-035).
+        Invariante: `match = true` ⇒ `pad_ok ∧ reto_ok ∧ puntaje ≤ τ`.
       properties:
-        pad_ok: { type: boolean }
-        reto_ok: { type: boolean }
+        pad_ok:
+          type: boolean
+          description: Controles 1, 2, 3 y 5 superados (captura válida y viva).
+        reto_ok:
+          type: boolean
+          description: Control 4 (gesto del reto) superado.
         match: { type: boolean }
         puntaje:
-          type: number
+          type: [number, 'null']
           minimum: 0
           maximum: 2
           description: |
             Distancia coseno ArcFace (DeepFace) entre la captura y la plantilla; menor es más parecido.
-            `match = puntaje ≤ τ` (`BIO_UMBRAL_TAU`, ADR-0021).
+            `match = puntaje ≤ τ` (`BIO_UMBRAL_TAU`, ADR-0021). `null` si ArcFace no se ejecutó
+            porque falló un control anterior (0.3.0).
     Error:
       type: object
       additionalProperties: false
