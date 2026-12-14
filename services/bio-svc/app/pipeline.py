@@ -11,6 +11,12 @@ import numpy as np
 
 
 class CaptureControls(Protocol):
+    def single_face(self, frame: np.ndarray) -> bool: ...
+
+    def no_phone(self, frame: np.ndarray) -> bool: ...
+
+    def no_occlusion(self, frame: np.ndarray) -> bool: ...
+
     def gesture(self, frames: Sequence[np.ndarray], expected: Sequence[str]) -> bool: ...
 
     def liveness(self, frame: np.ndarray) -> bool: ...
@@ -21,10 +27,17 @@ def check_capture(
 ) -> str | None:
     """Nombre del primer control fallido, o `None`. Es interno: nunca llega al cliente (R14)."""
     if not frames:
-        return "gesture"
+        return "single_face"
+
+    def every_frame(control):
+        return all(control(frame) for frame in frames)
+
     steps = (
+        ("single_face", lambda: every_frame(controls.single_face)),
+        ("no_phone", lambda: every_frame(controls.no_phone)),
+        ("no_occlusion", lambda: every_frame(controls.no_occlusion)),
         ("gesture", lambda: controls.gesture(frames, gestures)),
-        ("liveness", lambda: all(controls.liveness(frame) for frame in frames)),
+        ("liveness", lambda: every_frame(controls.liveness)),
     )
     return next((name for name, passes in steps if not passes()), None)
 

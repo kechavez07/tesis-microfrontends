@@ -37,8 +37,14 @@ ENROLMENT_FACTORS = {"pwd", "otp"}
 MAX_JSON_BYTES = 4_096
 MAX_UPLOAD_BYTES = 8_000_000  # El mismo tope que `edge-proxy`.
 MAX_FRAMES = 15
-NO_DISTANCE = 2.0  # La distancia coseno más lejana: nunca se comparó.
-REJECTION_REASONS = {"gesture": "FALLO_GESTO", "liveness": "FALLO_PAD"}
+MAX_DISTANCE = 2.0  # La distancia coseno va de 0 a 2.
+REJECTION_REASONS = {  # BIO-036
+    "single_face": "FALLO_CALIDAD",
+    "no_phone": "FALLO_PAD",
+    "no_occlusion": "FALLO_CALIDAD",
+    "gesture": "FALLO_GESTO",
+    "liveness": "FALLO_PAD",
+}
 
 
 class Vault(Protocol):
@@ -263,13 +269,14 @@ def _verify(
                 capture.usuario_ref, frames, correlation_id=correlation_id
             )
     if distance is None or not math.isfinite(distance):
-        distance, match = NO_DISTANCE, False
+        distance, match = None, False
     else:
-        distance = min(max(float(distance), 0.0), NO_DISTANCE)
+        distance = min(max(float(distance), 0.0), MAX_DISTANCE)
         match = is_match(distance, tau=biometrics.tau)
 
     result = "FALLO_PAD" if failed else "OK" if match else "FALLO_MATCH"
-    log("verificacion", correlation_id=correlation_id, resultado=result)
+    # El control fallido solo va al log interno, nunca a la respuesta (R11, R14).
+    log("verificacion", correlation_id=correlation_id, resultado=result, control=failed)
     # Un control que no llegó a ejecutarse no cuenta como superado.
     return {
         "pad_ok": failed is None,
@@ -294,8 +301,8 @@ def _enroll(
     if failed is None:
         log("enrolamiento", correlation_id=correlation_id, resultado="ACTIVADA")
         return JSONResponse({"resultado": "ACTIVADA"}, status_code=201)
-    log("enrolamiento", correlation_id=correlation_id, resultado="NO_SUPERADO")
-    reason = REJECTION_REASONS.get(failed, "FALLO_CALIDAD")
+    log("enrolamiento", correlation_id=correlation_id, resultado="NO_SUPERADO", control=failed)
+    reason = REJECTION_REASONS[failed]
     return JSONResponse({"resultado": "NO_SUPERADO", "motivo": reason}, status_code=422)
 
 

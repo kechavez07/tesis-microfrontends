@@ -40,10 +40,17 @@ def test_bio_015_a_valid_capture_activates_a_template():
 
 
 @pytest.mark.parametrize(
-    ("failed", "reason"), [("gesture", "FALLO_GESTO"), ("liveness", "FALLO_PAD")]
+    ("failed", "reason"),
+    [
+        ("single_face", "FALLO_CALIDAD"),
+        ("no_phone", "FALLO_PAD"),
+        ("no_occlusion", "FALLO_CALIDAD"),
+        ("gesture", "FALLO_GESTO"),
+        ("liveness", "FALLO_PAD"),
+    ],
 )
-def test_bio_005_a_failed_control_creates_no_template(failed, reason, capsys):
-    """[BIO-005]"""
+def test_bio_036_a_failed_control_creates_no_template(failed, reason, capsys):
+    """[BIO-036]"""
     service = Service(controls=Controls(**{failed: False}))
 
     response = enroll(service)

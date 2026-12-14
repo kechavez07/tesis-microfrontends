@@ -29,6 +29,15 @@ class _NoModels:
 
     version_modelo = "sin-modelos"
 
+    def single_face(self, frame):
+        raise ModelsUnavailable
+
+    def no_phone(self, frame):
+        raise ModelsUnavailable
+
+    def no_occlusion(self, frame):
+        raise ModelsUnavailable
+
     def gesture(self, frames, expected):
         raise ModelsUnavailable
 

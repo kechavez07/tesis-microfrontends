@@ -38,16 +38,25 @@ def noise_image(extension=".jpg", size=(64, 64), seed=68):
 
 
 class Controls:
-    def __init__(self, gesture=True, liveness=True):
-        self.results = {"gesture": gesture, "liveness": liveness}
+    def __init__(self, **results):
+        self.results = results
         self.seen = []
+
+    def single_face(self, frame):
+        return self.results.get("single_face", True)
+
+    def no_phone(self, frame):
+        return self.results.get("no_phone", True)
+
+    def no_occlusion(self, frame):
+        return self.results.get("no_occlusion", True)
 
     def gesture(self, frames, expected):
         self.seen.extend(frames)
-        return self.results["gesture"]
+        return self.results.get("gesture", True)
 
     def liveness(self, frame):
-        return self.results["liveness"]
+        return self.results.get("liveness", True)
 
 
 class FakeVault:

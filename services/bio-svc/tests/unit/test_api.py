@@ -181,17 +181,34 @@ def test_bio_006_the_decision_has_only_four_fields(distance, match):
     }
 
 
-@pytest.mark.parametrize(("failed", "reto_ok"), [("gesture", False), ("liveness", True)])
-def test_bio_005_a_failed_control_answers_200_without_comparing(failed, reto_ok, capsys):
-    """[BIO-005] Controls after the failed one do not count as passed."""
+@pytest.mark.parametrize(
+    ("failed", "reto_ok"),
+    [
+        ("single_face", False),
+        ("no_phone", False),
+        ("no_occlusion", False),
+        ("gesture", False),
+        ("liveness", True),
+    ],
+)
+def test_bio_030_to_035_a_failed_control_is_a_200_decision(failed, reto_ok, capsys):
+    """[BIO-030] [BIO-031] [BIO-032] [BIO-033] [BIO-035] [BIO-005] ArcFace does not run."""
     service = Service(controls=Controls(**{failed: False}))
+    challenge = service.new_challenge()
 
-    response = service.verify()
+    response = service.verify(challenge)
 
     assert response.status_code == 200
-    assert response.json() == {"pad_ok": False, "reto_ok": reto_ok, "match": False, "puntaje": 2}
+    assert response.json() == {
+        "pad_ok": False,
+        "reto_ok": reto_ok,
+        "match": False,
+        "puntaje": None,
+    }
     assert service.vault.calls == 0
-    assert "FALLO_PAD" in [event.get("resultado") for event in events(capsys)]
+    assert len(service.challenges.consumed) == 1
+    output = events(capsys)
+    assert ("FALLO_PAD", failed) in [(e.get("resultado"), e.get("control")) for e in output]
 
 
 @pytest.mark.parametrize("distance", [None, float("nan")])
@@ -199,7 +216,7 @@ def test_bio_004_without_a_usable_distance_there_is_no_match(distance):
     """[BIO-004] No template, or a broken comparison: fail closed."""
     response = Service(vault=FakeVault(distance)).verify()
 
-    assert response.json() == {"pad_ok": True, "reto_ok": True, "match": False, "puntaje": 2}
+    assert response.json() == {"pad_ok": True, "reto_ok": True, "match": False, "puntaje": None}
 
 
 def test_bio_002_a_reused_nonce_is_409_and_logged(capsys):

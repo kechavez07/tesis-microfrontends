@@ -1,13 +1,13 @@
-"""Server-side gesture and liveness controls: order, short-circuit and threshold.
+"""Server-side capture controls 1 to 5: order, short-circuit and threshold.
 
 The controls are injected, so these tests need no model and no real face. Frames are synthetic
-arrays generated here (R8). Order: `docs/arquitectura/alcance-funcional.md`, section 1.
+arrays generated here (R8). Order: scenarios BIO-030 to BIO-035.
 """
 
 import numpy as np
 import pytest
 
-ORDER = ("gesture", "liveness")
+ORDER = ("single_face", "no_phone", "no_occlusion", "gesture", "liveness")
 
 
 def synthetic_frames(count=3):
@@ -29,6 +29,15 @@ class FakeControls:
             return True
         return self.bad_frame is not None and frame is not self.bad_frame
 
+    def single_face(self, frame):
+        return self._answer("single_face", frame)
+
+    def no_phone(self, frame):
+        return self._answer("no_phone", frame)
+
+    def no_occlusion(self, frame):
+        return self._answer("no_occlusion", frame)
+
     def gesture(self, frames, expected):
         return self._answer("gesture")
 
@@ -42,8 +51,8 @@ def check(frames, controls):
     return check_capture(frames, gestures=("blink", "smile"), controls=controls)
 
 
-def test_bio_005_a_valid_capture_runs_the_controls_in_order():
-    """[BIO-005] Gesture first, then liveness."""
+def test_bio_035_a_valid_capture_runs_every_control_in_order():
+    """[BIO-035] Cheapest first."""
     controls = FakeControls()
 
     assert check(synthetic_frames(), controls) is None
@@ -51,27 +60,27 @@ def test_bio_005_a_valid_capture_runs_the_controls_in_order():
 
 
 @pytest.mark.parametrize("failed", ORDER)
-def test_bio_005_the_first_failed_control_stops_the_pipeline(failed):
-    """[BIO-005] Nothing after the failed control runs."""
+def test_bio_030_to_033_the_first_failed_control_stops_the_pipeline(failed):
+    """[BIO-030] [BIO-031] [BIO-032] [BIO-033] [BIO-035] Nothing after it runs."""
     controls = FakeControls(failing=[failed])
 
     assert check(synthetic_frames(), controls) == failed
     assert tuple(dict.fromkeys(controls.calls)) == ORDER[: ORDER.index(failed) + 1]
 
 
-def test_bio_005_one_bad_frame_fails_liveness():
-    """[BIO-005] Checking only the first frame is not enough."""
+@pytest.mark.parametrize("failed", ["single_face", "no_phone", "no_occlusion", "liveness"])
+def test_bio_030_to_032_one_bad_frame_rejects_the_whole_capture(failed):
+    """[BIO-030] [BIO-031] [BIO-032] [BIO-005] Checking only the first frame is not enough."""
     frames = synthetic_frames()
-    controls = FakeControls(failing=["liveness"], bad_frame=frames[-1])
 
-    assert check(frames, controls) == "liveness"
+    assert check(frames, FakeControls(failing=[failed], bad_frame=frames[-1])) == failed
 
 
-def test_bio_005_a_capture_without_frames_is_rejected():
-    """[BIO-005] Fail closed: an empty capture never passes."""
+def test_bio_030_a_capture_without_frames_is_rejected():
+    """[BIO-030] Fail closed: no frame means no face."""
     controls = FakeControls()
 
-    assert check([], controls) == "gesture"
+    assert check([], controls) == "single_face"
     assert controls.calls == []
 
 
