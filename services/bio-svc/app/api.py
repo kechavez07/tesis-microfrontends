@@ -1,4 +1,4 @@
-"""`POST /retos` y `POST /verificaciones` (contracts/openapi/auth-bio.yaml).
+"""API interna que consume `auth-svc` (contracts/openapi/auth-bio.yaml).
 
 Los fotogramas nunca tocan disco (BIO-007): el `multipart` se lee a memoria con un tope propio,
 porque el analizador de formularios de Starlette vuelca a archivos temporales los de más de 1 MB,
@@ -7,10 +7,12 @@ y solo se decodifica JPEG, porque con otros formatos OpenCV puede recurrir a arc
 
 import math
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
-from typing import Literal
+from typing import Literal, Protocol
 
 import anyio.to_thread
 import cv2
@@ -18,7 +20,7 @@ import jwt
 import numpy as np
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import MultipartParser, parse_options_header
@@ -31,10 +33,22 @@ ISSUER = "https://bff.internal"
 AUDIENCE = "bio-svc"
 MAX_TOKEN_SECONDS = 300
 CLOCK_LEEWAY_SECONDS = 30
+ENROLMENT_FACTORS = {"pwd", "otp"}
 MAX_JSON_BYTES = 4_096
 MAX_UPLOAD_BYTES = 8_000_000  # El mismo tope que `edge-proxy`.
 MAX_FRAMES = 15
 NO_DISTANCE = 2.0  # La distancia coseno más lejana: nunca se comparó.
+REJECTION_REASONS = {"gesture": "FALLO_GESTO", "liveness": "FALLO_PAD"}
+
+
+class Vault(Protocol):
+    def distance(
+        self, usuario_ref: uuid.UUID, frames: Sequence[np.ndarray], *, correlation_id: uuid.UUID
+    ) -> float | None: ...
+
+    def enroll(self, usuario_ref: uuid.UUID, frames: Sequence[np.ndarray]) -> None: ...
+
+    def delete(self, usuario_ref: uuid.UUID, *, created_before: datetime) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -44,7 +58,7 @@ class Biometrics:
     issue: Callable[..., Challenge]
     consume: Callable[..., tuple[str, ...] | None]
     controls: CaptureControls
-    matcher: Callable[[uuid.UUID, Sequence[np.ndarray]], float | None]
+    vault: Vault
 
 
 class ChallengeRequest(BaseModel):
@@ -82,7 +96,7 @@ def _unauthorized() -> Rejected:
     return Rejected(401, "no_autorizado")
 
 
-def _claims(token: str, key: ec.EllipticCurvePublicKey) -> dict:
+def _decode_token(token: str, key: ec.EllipticCurvePublicKey) -> dict:
     return jwt.decode(
         token,
         key,
@@ -97,28 +111,35 @@ def _claims(token: str, key: ec.EllipticCurvePublicKey) -> dict:
     )
 
 
-def _subject(request: Request, public_keys: Sequence[ec.EllipticCurvePublicKey]) -> str:
-    """`sub` de un token interno válido (contracts/token-interno). Fallo cerrado."""
+def _claims(request: Request, public_keys: Sequence[ec.EllipticCurvePublicKey]) -> dict:
+    """Claims de un token interno válido (contracts/token-interno). Fallo cerrado."""
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     try:
         if scheme.lower() != "bearer" or jwt.get_unverified_header(token).get("typ") != "at+jwt":
             raise _unauthorized()
         for key in public_keys:
             try:
-                claims = _claims(token, key)
+                claims = _decode_token(token, key)
             except jwt.InvalidSignatureError:
                 continue
             if claims["exp"] - claims["iat"] > MAX_TOKEN_SECONDS:
                 break
-            return claims["sub"]
+            return claims
     except jwt.PyJWTError:
         pass
     raise _unauthorized()
 
 
-def _require_owner(subject: str, usuario_ref: uuid.UUID) -> None:
-    if subject != str(usuario_ref):
+def _require_owner(claims: dict, usuario_ref: uuid.UUID) -> None:
+    if claims["sub"] != str(usuario_ref):
         raise _unauthorized()
+
+
+def _require_enrolment_factors(claims: dict) -> None:
+    """Contraseña y TOTP (BIO-012, BIO-020). El consentimiento lo comprueba `auth-svc`."""
+    amr = claims.get("amr")
+    if not isinstance(amr, list) or not all(factor in amr for factor in ENROLMENT_FACTORS):
+        raise Rejected(403, "prohibido")
 
 
 async def _body(request: Request, limit: int) -> bytes:
@@ -183,6 +204,17 @@ def _multipart(content_type: str, body: bytes) -> tuple[dict[str, str], list[byt
     return fields, frames
 
 
+async def _capture(request: Request, claims: dict) -> tuple[CaptureFields, list[bytes]]:
+    body = await _body(request, MAX_UPLOAD_BYTES)
+    fields, jpegs = _multipart(request.headers.get("content-type", ""), body)
+    try:
+        capture = CaptureFields.model_validate(fields)
+    except ValidationError:
+        raise _invalid() from None
+    _require_owner(claims, capture.usuario_ref)
+    return capture, jpegs
+
+
 def _decode(jpeg: bytes) -> np.ndarray:
     if not jpeg.startswith(b"\xff\xd8\xff"):
         raise _invalid()
@@ -195,62 +227,107 @@ def _decode(jpeg: bytes) -> np.ndarray:
     return frame
 
 
-def _decide(
+@contextmanager
+def _checked_frames(
+    biometrics: Biometrics,
+    capture: CaptureFields,
+    jpegs: list[bytes],
+    purpose: str,
+    correlation_id: uuid.UUID,
+) -> Iterator[tuple[list[np.ndarray], str | None]]:
+    """Consume el reto, aplica los controles y sobrescribe los fotogramas al salir."""
+    frames: list[np.ndarray] = []
+    try:
+        for jpeg in jpegs:
+            frames.append(_decode(jpeg))
+        gestures = biometrics.consume(**capture.model_dump(), proposito=purpose)
+        if gestures is None:
+            log("reto_rechazado", correlation_id=correlation_id, resultado="NONCE_INVALIDO")
+            raise Rejected(409, "reto_invalido")
+        yield frames, check_capture(frames, gestures=gestures, controls=biometrics.controls)
+    finally:
+        for frame in frames:
+            frame.fill(0)
+
+
+def _verify(
     biometrics: Biometrics,
     capture: CaptureFields,
     jpegs: list[bytes],
     correlation_id: uuid.UUID,
 ) -> dict:
-    frames: list[np.ndarray] = []
-    try:
-        for jpeg in jpegs:
-            frames.append(_decode(jpeg))
-        gestures = biometrics.consume(**capture.model_dump(), proposito="LOGIN")
-        if gestures is None:
-            log("verificacion", correlation_id=correlation_id, resultado="NONCE_INVALIDO")
-            raise Rejected(409, "reto_invalido")
-
-        failed = check_capture(frames, gestures=gestures, controls=biometrics.controls)
+    with _checked_frames(biometrics, capture, jpegs, "LOGIN", correlation_id) as (frames, failed):
         distance = None
         if failed is None:
-            distance = biometrics.matcher(capture.usuario_ref, frames)
-        if distance is None or not math.isfinite(distance):
-            distance, match = NO_DISTANCE, False
-        else:
-            distance = min(max(float(distance), 0.0), NO_DISTANCE)
-            match = is_match(distance, tau=biometrics.tau)
+            distance = biometrics.vault.distance(
+                capture.usuario_ref, frames, correlation_id=correlation_id
+            )
+    if distance is None or not math.isfinite(distance):
+        distance, match = NO_DISTANCE, False
+    else:
+        distance = min(max(float(distance), 0.0), NO_DISTANCE)
+        match = is_match(distance, tau=biometrics.tau)
 
-        result = "FALLO_PAD" if failed else "OK" if match else "FALLO_MATCH"
-        log("verificacion", correlation_id=correlation_id, resultado=result)
-        # Un control que no llegó a ejecutarse no cuenta como superado.
-        return {
-            "pad_ok": failed is None,
-            "reto_ok": failed in (None, "liveness"),
-            "match": match,
-            "puntaje": distance,
-        }
-    finally:
-        for frame in frames:
-            frame.fill(0)
+    result = "FALLO_PAD" if failed else "OK" if match else "FALLO_MATCH"
+    log("verificacion", correlation_id=correlation_id, resultado=result)
+    # Un control que no llegó a ejecutarse no cuenta como superado.
+    return {
+        "pad_ok": failed is None,
+        "reto_ok": failed in (None, "liveness"),
+        "match": match,
+        "puntaje": distance,
+    }
+
+
+def _enroll(
+    biometrics: Biometrics,
+    capture: CaptureFields,
+    jpegs: list[bytes],
+    correlation_id: uuid.UUID,
+) -> JSONResponse:
+    with _checked_frames(biometrics, capture, jpegs, "ENROLAMIENTO", correlation_id) as (
+        frames,
+        failed,
+    ):
+        if failed is None:
+            biometrics.vault.enroll(capture.usuario_ref, frames)
+    if failed is None:
+        log("enrolamiento", correlation_id=correlation_id, resultado="ACTIVADA")
+        return JSONResponse({"resultado": "ACTIVADA"}, status_code=201)
+    log("enrolamiento", correlation_id=correlation_id, resultado="NO_SUPERADO")
+    reason = REJECTION_REASONS.get(failed, "FALLO_CALIDAD")
+    return JSONResponse({"resultado": "NO_SUPERADO", "motivo": reason}, status_code=422)
+
+
+def _cutoff(raw: str | None) -> datetime:
+    try:
+        moment = datetime.fromisoformat(raw or "")
+    except ValueError:
+        raise _invalid() from None
+    if moment.tzinfo is None:
+        raise _invalid()
+    return moment
 
 
 def router(biometrics: Biometrics) -> APIRouter:
     api = APIRouter()
 
     def reject(request: Request, rejected: Rejected) -> JSONResponse:
-        if rejected.status == 401:
+        if rejected.status in (401, 403):
             log("token_rechazado", correlation_id=request.state.correlation_id)
         return JSONResponse({"error": rejected.error}, status_code=rejected.status)
 
     @api.post("/retos")
     async def create_challenge(request: Request):
         try:
-            subject = _subject(request, biometrics.public_keys)
+            claims = _claims(request, biometrics.public_keys)
             try:
                 wanted = ChallengeRequest.model_validate_json(await _body(request, MAX_JSON_BYTES))
             except ValidationError:
                 raise _invalid() from None
-            _require_owner(subject, wanted.usuario_ref)
+            _require_owner(claims, wanted.usuario_ref)
+            if wanted.proposito == "ENROLAMIENTO":
+                _require_enrolment_factors(claims)
         except Rejected as rejected:
             return reject(request, rejected)
         challenge = await anyio.to_thread.run_sync(partial(biometrics.issue, **wanted.model_dump()))
@@ -268,18 +345,43 @@ def router(biometrics: Biometrics) -> APIRouter:
     async def verify(request: Request):
         try:
             # El token se comprueba antes de leer los megabytes de fotogramas.
-            subject = _subject(request, biometrics.public_keys)
-            body = await _body(request, MAX_UPLOAD_BYTES)
-            fields, jpegs = _multipart(request.headers.get("content-type", ""), body)
-            try:
-                capture = CaptureFields.model_validate(fields)
-            except ValidationError:
-                raise _invalid() from None
-            _require_owner(subject, capture.usuario_ref)
+            claims = _claims(request, biometrics.public_keys)
+            capture, jpegs = await _capture(request, claims)
             return await anyio.to_thread.run_sync(
-                _decide, biometrics, capture, jpegs, request.state.correlation_id
+                _verify, biometrics, capture, jpegs, request.state.correlation_id
             )
         except Rejected as rejected:
             return reject(request, rejected)
+
+    @api.post("/enrolamientos")
+    async def enroll(request: Request):
+        try:
+            claims = _claims(request, biometrics.public_keys)
+            _require_enrolment_factors(claims)
+            capture, jpegs = await _capture(request, claims)
+            return await anyio.to_thread.run_sync(
+                _enroll, biometrics, capture, jpegs, request.state.correlation_id
+            )
+        except Rejected as rejected:
+            return reject(request, rejected)
+
+    @api.delete("/plantillas/{usuario_ref}")
+    async def delete_templates(usuario_ref: str, request: Request):
+        try:
+            claims = _claims(request, biometrics.public_keys)
+            if claims["sub"] != usuario_ref:
+                raise _unauthorized()
+            try:
+                owner = uuid.UUID(usuario_ref)
+            except ValueError:
+                raise _unauthorized() from None
+            before = _cutoff(request.query_params.get("creadas_antes"))
+        except Rejected as rejected:
+            return reject(request, rejected)
+        await anyio.to_thread.run_sync(
+            partial(biometrics.vault.delete, owner, created_before=before)
+        )
+        log("plantilla_suprimida", correlation_id=request.state.correlation_id)
+        return Response(status_code=204)
 
     return api

@@ -30,8 +30,8 @@ def bearer(sub, **changes):
     return {"Authorization": f"Bearer {token(sub, **changes)}"}
 
 
-def noise_image(extension=".jpg", size=(64, 64)):
-    pixels = np.random.default_rng(68).integers(0, 256, (*size, 3), dtype=np.uint8)
+def noise_image(extension=".jpg", size=(64, 64), seed=68):
+    pixels = np.random.default_rng(seed).integers(0, 256, (*size, 3), dtype=np.uint8)
     encoded, buffer = cv2.imencode(extension, pixels)
     assert encoded
     return buffer.tobytes()
@@ -50,14 +50,34 @@ class Controls:
         return self.results["liveness"]
 
 
-class Matcher:
-    def __init__(self, distance=0.25):
-        self.distance = distance
-        self.calls = 0
+class FakeVault:
+    """Stands in for `app.templates.TemplateVault`, which is tested against the database."""
 
-    def __call__(self, usuario_ref, frames):
+    def __init__(self, distance=0.25):
+        self.result = distance
+        self.calls = 0
+        self.enrolled = []
+        self.deleted = []
+
+    def distance(self, usuario_ref, frames, *, correlation_id):
         self.calls += 1
-        return self.distance
+        return self.result
+
+    def enroll(self, usuario_ref, frames):
+        self.enrolled.append(usuario_ref)
+
+    def delete(self, usuario_ref, *, created_before):
+        self.deleted.append((usuario_ref, created_before))
+
+
+class PixelEmbedder:
+    """A deterministic stand-in for ArcFace: the same synthetic image gives the same vector."""
+
+    def __init__(self, version_modelo="test-1"):
+        self.version_modelo = version_modelo
+
+    def embed(self, frame):
+        return frame[:8, :8, 0].astype(np.float32).ravel() - 127.5
 
 
 class MemoryChallenges:

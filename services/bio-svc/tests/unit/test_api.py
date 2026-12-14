@@ -12,7 +12,7 @@ import pytest
 from api_support import (
     SIGNING_KEY,
     Controls,
-    Matcher,
+    FakeVault,
     MemoryChallenges,
     bearer,
     capture_form,
@@ -27,20 +27,20 @@ from support import record_file_writes
 
 
 class Service:
-    def __init__(self, *, controls=None, matcher=None):
+    def __init__(self, *, controls=None, vault=None):
         from app.api import Biometrics
         from app.main import create_app
 
         self.challenges = MemoryChallenges()
         self.controls = controls or Controls()
-        self.matcher = matcher or Matcher()
+        self.vault = vault or FakeVault()
         biometrics = Biometrics(
             public_keys=(SIGNING_KEY.public_key(),),
             tau=0.5,
             issue=self.challenges.issue,
             consume=self.challenges.consume,
             controls=self.controls,
-            matcher=self.matcher,
+            vault=self.vault,
         )
         self.client = TestClient(create_app(ping=lambda: None, biometrics=biometrics))
         self.user, self.session = uuid.uuid4(), uuid.uuid4()
@@ -170,7 +170,7 @@ def test_tok_009_the_subject_must_own_the_resource(sub):
 @pytest.mark.parametrize(("distance", "match"), [(0.25, True), (0.75, False)])
 def test_bio_006_the_decision_has_only_four_fields(distance, match):
     """[BIO-006]"""
-    response = Service(matcher=Matcher(distance)).verify()
+    response = Service(vault=FakeVault(distance)).verify()
 
     assert response.status_code == 200
     assert response.json() == {
@@ -190,14 +190,14 @@ def test_bio_005_a_failed_control_answers_200_without_comparing(failed, reto_ok,
 
     assert response.status_code == 200
     assert response.json() == {"pad_ok": False, "reto_ok": reto_ok, "match": False, "puntaje": 2}
-    assert service.matcher.calls == 0
+    assert service.vault.calls == 0
     assert "FALLO_PAD" in [event.get("resultado") for event in events(capsys)]
 
 
 @pytest.mark.parametrize("distance", [None, float("nan")])
 def test_bio_004_without_a_usable_distance_there_is_no_match(distance):
     """[BIO-004] No template, or a broken comparison: fail closed."""
-    response = Service(matcher=Matcher(distance)).verify()
+    response = Service(vault=FakeVault(distance)).verify()
 
     assert response.json() == {"pad_ok": True, "reto_ok": True, "match": False, "puntaje": 2}
 
@@ -211,7 +211,7 @@ def test_bio_002_a_reused_nonce_is_409_and_logged(capsys):
 
     assert first.status_code == 200
     assert (second.status_code, second.json()) == (409, {"error": "reto_invalido"})
-    assert service.matcher.calls == 1
+    assert service.vault.calls == 1
     output = events(capsys)
     assert "NONCE_INVALIDO" in [event.get("resultado") for event in output]
     assert challenge["nonce"] not in json.dumps(output)

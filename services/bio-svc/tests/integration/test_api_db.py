@@ -7,7 +7,7 @@ from functools import partial
 from api_support import (
     SIGNING_KEY,
     Controls,
-    Matcher,
+    FakeVault,
     bearer,
     capture_form,
     jpeg_parts,
@@ -55,6 +55,14 @@ def test_r7_without_models_production_gives_no_decision(
     assert challenge.status_code == 201
     assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
 
+    # Revocation does not depend on any model (LOPDP).
+    deleted = client.delete(
+        f"/plantillas/{user}",
+        params={"creadas_antes": "2026-12-13T00:00:00+00:00"},
+        headers=bearer(user),
+    )
+    assert deleted.status_code == 204
+
 
 def test_bio_002_a_challenge_works_once_end_to_end(engine):  # noqa: F811
     """[BIO-001] [BIO-002]"""
@@ -68,7 +76,7 @@ def test_bio_002_a_challenge_works_once_end_to_end(engine):  # noqa: F811
         issue=partial(issue_challenge, engine),
         consume=partial(consume_challenge, engine),
         controls=Controls(),
-        matcher=Matcher(),
+        vault=FakeVault(),
     )
     client = TestClient(create_app(ping=lambda: None, biometrics=biometrics))
     user, session = uuid.uuid4(), uuid.uuid4()

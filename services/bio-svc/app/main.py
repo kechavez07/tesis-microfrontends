@@ -13,7 +13,11 @@ from sqlalchemy import create_engine, text
 from app.api import Biometrics, router
 from app.challenges import consume_challenge, issue_challenge
 from app.config import load_settings
+from app.crypto import TemplateCipher
 from app.logs import log
+from app.templates import TemplateVault
+
+TEMPLATE_KEY_ID = "v1"
 
 
 class ModelsUnavailable(Exception):
@@ -23,15 +27,16 @@ class ModelsUnavailable(Exception):
 class _NoModels:
     """Sin los pesos (#88) no hay decisión: fallo cerrado, nunca un «modo prueba»."""
 
+    version_modelo = "sin-modelos"
+
     def gesture(self, frames, expected):
         raise ModelsUnavailable
 
     def liveness(self, frame):
         raise ModelsUnavailable
 
-
-def _no_matcher(usuario_ref, frames):
-    raise ModelsUnavailable
+    def embed(self, frame):
+        raise ModelsUnavailable
 
 
 def _correlation_id(header: str | None) -> uuid.UUID:
@@ -98,6 +103,8 @@ def build_app() -> FastAPI:
         issue=partial(issue_challenge, engine),
         consume=partial(consume_challenge, engine),
         controls=_NoModels(),
-        matcher=_no_matcher,
+        vault=TemplateVault(
+            engine, TemplateCipher(settings.template_key, key_id=TEMPLATE_KEY_ID), _NoModels()
+        ),
     )
     return create_app(ping=ping, biometrics=biometrics)
