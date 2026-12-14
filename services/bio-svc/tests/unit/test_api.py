@@ -1,5 +1,7 @@
 """`POST /retos` and `POST /verificaciones` (contracts/openapi/auth-bio.yaml)."""
 
+import base64
+import hmac
 import json
 import time
 import uuid
@@ -18,6 +20,7 @@ from api_support import (
     noise_image,
     token,
 )
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from support import record_file_writes
@@ -114,6 +117,31 @@ def test_tok_003_to_006_an_invalid_token_is_401(name):
 
     assert (response.status_code, response.json()) == (401, {"error": "no_autorizado"})
     assert service.challenges.pending == {}
+
+
+def test_tok_004_hs256_signed_with_the_public_key_is_401():
+    """[TOK-004] Algorithm confusion. Built by hand: PyJWT refuses a PEM as an HMAC secret."""
+    service = Service()
+    public_pem = SIGNING_KEY.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    header = {"alg": "HS256", "typ": "at+jwt", "kid": "k1"}
+    signed = token(service.user).split(".")[1]
+    unsigned = f"{_base64url(json.dumps(header).encode())}.{signed}"
+    signature = _base64url(hmac.digest(public_pem, unsigned.encode(), "sha256"))
+
+    response = service.client.post(
+        "/retos",
+        json=service.challenge_body(),
+        headers={"Authorization": f"Bearer {unsigned}.{signature}"},
+    )
+
+    assert response.status_code == 401
+    assert service.challenges.pending == {}
+
+
+def _base64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
 @pytest.mark.parametrize("path", ["/retos", "/verificaciones"])
