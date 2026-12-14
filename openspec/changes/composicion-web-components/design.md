@@ -31,7 +31,7 @@ Aplica ADR-0015 con la evidencia del spike #52. El código del spike (commit loc
 
 ### Historial
 
-`historyBridge` sustituye `history.pushState` y `history.replaceState` por funciones que llaman a la original y después despachan `new PopStateEvent('popstate', { state })`, con una bandera de reentrada: si un manejador de ese `popstate` vuelve a llamar a `pushState`/`replaceState`, la llamada se ejecuta pero no emite otro evento. Así el router del shell (prefijo) y el del módulo (subrutas) leen siempre `location`. «Atrás» genera el `popstate` nativo y ambos reaccionan igual ([FE-014]). Instalación idempotente: si ya está instalado, no vuelve a envolver.
+`historyBridge` sustituye `history.pushState` y `history.replaceState` por funciones que llaman a la original y después despachan `new PopStateEvent('popstate', { state })`, con una bandera de reentrada: si un manejador de ese `popstate` vuelve a llamar a `pushState`/`replaceState`, la llamada se ejecuta pero no emite un evento anidado. Al terminar el despacho, si `location.href` cambió respecto a la URL anunciada, se emite un único `popstate` extra con `history.state`, porque los manejadores que corrieron antes de la redirección se quedaron con la ruta vieja (PR #191). Solo uno, aunque un manejador navegue siempre, y ninguno si la URL es la misma. Así el router del shell (prefijo) y el del módulo (subrutas) leen siempre `location`. «Atrás» genera el `popstate` nativo y ambos reaccionan igual ([FE-014]). Instalación idempotente: si ya está instalado, no vuelve a envolver.
 
 ### Fin de sesión
 
@@ -87,7 +87,7 @@ El hook de propiedad no deja al `arquitecto` escribir estos archivos. Texto exac
 | Servidor estático comprometido cambia JS y manifiesto | Fuera del alcance de SRI; declarado en ADR-0015; firmar el manifiesto como trabajo futuro. |
 | Despliegue mezclado (manifiesto nuevo, JS viejo o al revés) | `manifest.json` `no-cache`, JS con hash `immutable`; si no coinciden, SRI bloquea y se muestra «Módulo no disponible» ([FE-010]). |
 | Un `nginx` devuelve `index.html` para un JS o manifiesto ausente y el shell lo interpreta | `try_files $uri =404` en los estáticos de módulos ([FE-012]); el shell valida el JSON ([FE-011]). |
-| Bucle de `popstate` entre routers | Bandera de reentrada en `historyBridge`; [FE-014] lo fija. |
+| Bucle de `popstate` entre routers | Bandera de reentrada en `historyBridge` y como máximo un `popstate` extra por llamada si la URL cambió durante el despacho; [FE-014] lo fija (`apps/shell/tests/unit/historyBridge.test.ts`). |
 | Fuga de estado al reutilizar un elemento desmontado (Angular Elements destruye con retardo) | Elemento nuevo en cada montaje ([FE-017]); desmontaje encolado en React. |
 | Un módulo muestra datos tras el logout | `getSession()` reactivo, suscripción en el montaje, limpieza antes de navegar a `/sso` ([FE-016]). |
 | Un módulo sustituye `window.__shell` | Propiedad no escribible y objeto congelado ([FE-015]): impide sustituirlo por accidente; no aísla módulos maliciosos (mismo realm, mismo privilegio que el shell), limitación declarada en ADR-0015. |
