@@ -4,6 +4,7 @@ import base64
 import hmac
 import json
 import time
+import tracemalloc
 import uuid
 
 import cv2
@@ -295,6 +296,40 @@ def test_bio_007_a_frame_with_too_many_pixels_is_rejected():
     response = Service().verify(files=jpeg_parts(huge))
 
     assert response.status_code == 400
+
+
+def flat_frames(width, height, count=15):
+    """Black frames: tiny as JPEG, `width * height * 3` bytes each once decoded."""
+    image = cv2.imencode(".jpg", np.zeros((height, width, 3), dtype=np.uint8))[1].tobytes()
+    return jpeg_parts(*[image] * count)
+
+
+def test_bio_007_frames_over_two_megapixels_are_rejected():
+    """[BIO-007] Just over the limit, in every one of the 15 allowed frames."""
+    service = Service()
+
+    response = service.verify(files=flat_frames(1600, 1300))
+
+    assert response.status_code == 400
+    assert service.challenges.consumed == []
+
+
+def test_bio_007_the_largest_accepted_capture_has_bounded_memory():
+    """[BIO-007] 15 frames of exactly 2 MP are about 90 MB decoded."""
+    service = Service()
+    challenge = service.new_challenge()
+    parts = flat_frames(1600, 1250)
+
+    tracemalloc.start()
+    try:
+        response = service.verify(challenge, files=parts)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert response.status_code == 200
+    # The lower bound proves that the decoded frames are being measured.
+    assert 90_000_000 <= peak < 120_000_000
 
 
 def test_r8_decoded_frames_are_wiped_after_the_request():
