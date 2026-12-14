@@ -3,6 +3,8 @@ import request from 'supertest';
 import { createApp } from '../../src/app';
 import { InMemorySessionRepository } from '../support/in-memory-session.repository';
 
+const REQ_ID = '55555555-5555-4555-8555-555555555555';
+
 describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
   let app: NestExpressApplication;
   let lines: string[];
@@ -45,11 +47,11 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
   });
 
   it('R11 logs one JSON line per request with the incoming X-Request-Id', async () => {
-    await request(app.getHttpServer()).get('/health').set('X-Request-Id', 'req-123');
+    await request(app.getHttpServer()).get('/health').set('X-Request-Id', REQ_ID);
 
     expect(logEntries()).toEqual([
       expect.objectContaining({
-        correlation_id: 'req-123',
+        correlation_id: REQ_ID,
         method: 'GET',
         path: '/health',
         status: 200,
@@ -57,12 +59,13 @@ describe('scaffold HTTP behaviour (R11, R14, R15)', () => {
     ]);
   });
 
-  it('R11 generates a correlation_id when X-Request-Id is missing or unsafe', async () => {
+  it('R11 generates a correlation_id when X-Request-Id is missing or not a UUID', async () => {
     await request(app.getHttpServer()).get('/health');
     await request(app.getHttpServer()).get('/health').set('X-Request-Id', 'a"b {c}');
+    await request(app.getHttpServer()).get('/health').set('X-Request-Id', 'req-123');
 
     const ids = logEntries().map((entry) => entry.correlation_id);
-    expect(ids).toHaveLength(2);
+    expect(ids).toHaveLength(3);
     for (const id of ids) {
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
     }

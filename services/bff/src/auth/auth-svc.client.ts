@@ -25,7 +25,20 @@ export interface Profile {
 /** Anything the contract does not describe: the caller answers a generic 502. */
 export class AuthSvcError extends Error {}
 
+export interface FaceContext extends CallContext {
+  /** Internal token with `aud=bio-svc`, which auth-svc forwards untouched. */
+  bioToken: string;
+}
+
+export type FaceVerifyResult =
+  | { status: 'ok'; asercion: string }
+  | { status: 'rejected'; code: 401 | 403 | 409 | 429; totp?: boolean; retryAfter?: string };
+
+export type FaceEnrollResult = { status: 'ok' } | { status: 'rejected'; code: 403 | 409 | 422 };
+
 const TIMEOUT_MS = 5000;
+// Face inference is far slower than the other calls.
+const FACE_TIMEOUT_MS = 30_000;
 const FACTORS = ['FACE', 'TOTP', 'CAMBIO_PASSWORD', 'CONFIGURAR_TOTP'] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -114,26 +127,65 @@ export class AuthSvcClient {
     }
   }
 
+  async verifyFace(context: FaceContext, form: FormData): Promise<FaceVerifyResult> {
+    const { status, body, retryAfter } = await this.callFace(context, '/face/verify', form);
+    if (status === 200 && isRecord(body) && typeof body.asercion === 'string') {
+      return { status: 'ok', asercion: body.asercion };
+    }
+    // A 401 is also how a refused token looks: only the documented body is a failed check.
+    if (status === 401 && isRecord(body) && body.error === 'verificacion_no_superada') {
+      return { status: 'rejected', code: 401, totp: body.siguiente_factor === 'TOTP' };
+    }
+    if (status === 403 || status === 409) {
+      return { status: 'rejected', code: status };
+    }
+    if (status === 429) {
+      const seconds = /^[0-9]+$/.test(retryAfter ?? '') ? (retryAfter ?? undefined) : undefined;
+      return { status: 'rejected', code: 429, retryAfter: seconds };
+    }
+    throw new AuthSvcError();
+  }
+
+  async enrollFace(context: FaceContext, form: FormData): Promise<FaceEnrollResult> {
+    const { status, body } = await this.callFace(context, '/face/enroll', form);
+    if (status === 201 && isRecord(body) && body.resultado === 'ENROLADO') {
+      return { status: 'ok' };
+    }
+    if (status === 403 || status === 409 || status === 422) {
+      return { status: 'rejected', code: status };
+    }
+    throw new AuthSvcError();
+  }
+
+  private callFace({ bioToken, ...context }: FaceContext, path: string, form: FormData) {
+    return this.call(context, 'POST', path, form, { 'X-Token-Bio': bioToken }, FACE_TIMEOUT_MS);
+  }
+
   private async call(
     { token, requestId }: CallContext,
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
-  ): Promise<{ status: number; body: unknown }> {
+    extraHeaders: Record<string, string> = {},
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       'X-Request-Id': requestId,
+      ...extraHeaders,
     };
-    if (body !== undefined) {
+    // `fetch` writes the multipart header itself, with its boundary.
+    const isForm = body instanceof FormData;
+    if (body !== undefined && !isForm) {
       headers['Content-Type'] = 'application/json';
     }
     try {
       const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       const text = await response.text();
       let parsed: unknown;
@@ -142,7 +194,11 @@ export class AuthSvcClient {
       } catch {
         parsed = undefined;
       }
-      return { status: response.status, body: parsed };
+      return {
+        status: response.status,
+        body: parsed,
+        retryAfter: response.headers.get('retry-after'),
+      };
     } catch {
       // The cause may carry the URL or headers: never propagate it (R11).
       throw new AuthSvcError();
