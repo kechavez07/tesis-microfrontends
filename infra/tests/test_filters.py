@@ -50,6 +50,15 @@ class TestFilters(unittest.TestCase):
         for ruta in ("contracts/shell-api.md", "contracts/pact/bff-auth-svc.json", "contracts/openapi/x.yaml"):
             self.assertIn("bff", unidades_que_dispara(self.f, ruta), ruta)
 
+    def test_fe009_las_imagenes_de_los_modulos_disparan_sus_pruebas(self):
+        globs = self.f.get("shared-mf-imagen", [])
+        for modulo in ("academico", "biblioteca"):
+            for archivo in ("Dockerfile", "nginx.conf"):
+                ruta = f"apps/mf-{modulo}/{archivo}"
+                self.assertTrue(any(a_regex(g).match(ruta) for g in globs), ruta)
+        borde = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())["jobs"]["borde"]
+        self.assertIn("'shared-mf-imagen'", borde["if"])
+
     def test_el_traductor_de_globs(self):
         self.assertTrue(a_regex("contracts/**").match("contracts/a/b.md"))
         self.assertFalse(a_regex("contracts/graphql/admin*").match("contracts/graphql/x/admin.graphql"))
