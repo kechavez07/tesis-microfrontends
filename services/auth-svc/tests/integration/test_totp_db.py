@@ -10,6 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from support import KID, NOW, TOTP_SECRET, ec_key, internal_token, totp_code, totp_step
 
+from app.second_factor import TotpCompletion
+
 IP = "203.0.113.7"
 LOCK = timedelta(minutes=15)
 LIMIT = 5
@@ -67,6 +69,18 @@ def make_session(engine):
         return session_id
 
     return make
+
+
+def _complete(repository, user_id, session_id, step):
+    return repository.complete_totp_success(
+        session_id,
+        user_id=user_id,
+        step=step,
+        state="ACTIVA",
+        amr=["pwd", "otp"],
+        ip=IP,
+        correlation_id=uuid.uuid4(),
+    )
 
 
 def _fail(repository, user_id, session_id):
@@ -132,20 +146,25 @@ def test_aut_020_un_secreto_copiado_a_otro_usuario_falla_cerrado(
 
 
 def test_aut_008_un_paso_solo_se_acepta_una_vez_aunque_lleguen_a_la_vez(
-    engine, totp_repository, make_user, add_totp
+    engine, totp_repository, make_user, make_session, add_totp
 ):
-    """[AUT-008] Comparar y cambiar en una sentencia: 12 envíos simultáneos, uno acepta."""
+    """[AUT-008] 12 envíos simultáneos del mismo paso desde presesiones distintas: uno."""
     user_id, _ = make_user()
     add_totp(user_id)
     step = totp_step()
+    sessions = [make_session(user_id) for _ in range(12)]
     with ThreadPoolExecutor(max_workers=12) as pool:
-        results = list(
-            pool.map(lambda _: totp_repository.accept_totp_step(user_id, step), range(12))
-        )
+        results = list(pool.map(lambda s: _complete(totp_repository, user_id, s, step), sessions))
 
-    assert results.count(True) == 1
-    assert totp_repository.accept_totp_step(user_id, step - 1) is False
-    assert totp_repository.accept_totp_step(user_id, step + 1) is True
+    assert results.count(TotpCompletion.COMPLETED) == 1
+    assert results.count(TotpCompletion.STEP_REJECTED) == 11
+    later = make_session(user_id)
+    assert _complete(totp_repository, user_id, later, step - 1) is TotpCompletion.STEP_REJECTED
+    assert _complete(totp_repository, user_id, later, step + 1) is TotpCompletion.COMPLETED
+    attempts = _row(
+        engine, "SELECT count(*) AS n FROM intento_autenticacion WHERE usuario_id = :u", u=user_id
+    )
+    assert attempts.n == 2, "un paso rechazado no escribe nada en esta transacción"
     stored = _row(
         engine, "SELECT ultimo_paso_usado AS s FROM factor_totp WHERE usuario_id = :u", u=user_id
     )
@@ -153,7 +172,7 @@ def test_aut_008_un_paso_solo_se_acepta_una_vez_aunque_lleguen_a_la_vez(
 
 
 def test_aut_012_con_la_cuenta_bloqueada_no_se_acepta_ningun_paso(
-    engine, totp_repository, make_user, add_totp
+    engine, totp_repository, make_user, make_session, add_totp
 ):
     """[AUT-012] El bloqueo se comprueba dentro de la sentencia atómica, no antes."""
     user_id, _ = make_user()
@@ -167,19 +186,25 @@ def test_aut_012_con_la_cuenta_bloqueada_no_se_acepta_ningun_paso(
             {"u": user_id},
         )
 
-    assert totp_repository.accept_totp_step(user_id, totp_step()) is False
+    result = _complete(totp_repository, user_id, make_session(user_id), totp_step())
+
+    assert result is TotpCompletion.STEP_REJECTED
     stored = _row(
         engine, "SELECT ultimo_paso_usado AS s FROM factor_totp WHERE usuario_id = :u", u=user_id
     )
     assert stored.s is None
 
 
-def test_aut_008_un_secreto_provisional_no_acepta_pasos(totp_repository, make_user, add_totp):
+def test_aut_008_un_secreto_provisional_no_acepta_pasos(
+    totp_repository, make_user, make_session, add_totp
+):
     """[AUT-019] Triangula: sin `activado_en` no se consume ningún paso."""
     user_id, _ = make_user()
     add_totp(user_id, active=False)
 
-    assert totp_repository.accept_totp_step(user_id, totp_step()) is False
+    result = _complete(totp_repository, user_id, make_session(user_id), totp_step())
+
+    assert result is TotpCompletion.STEP_REJECTED
 
 
 def test_aut_011_el_quinto_fallo_de_la_presesion_la_revoca(
@@ -265,25 +290,19 @@ def test_aut_012_fallos_concurrentes_no_se_pierden_y_bloquean_una_sola_vez(
 
 
 def test_aut_007_completar_la_sesion_solo_desde_una_presesion_de_segundo_factor(
-    engine, totp_repository, make_user, make_session
+    engine, totp_repository, make_user, make_session, add_totp
 ):
     """[AUT-007] Una sesión ya revocada no se resucita con un código válido tardío."""
     user_id, _ = make_user()
     pending = make_session(user_id, "PENDIENTE_TOTP")
     revoked = make_session(user_id, "REVOCADA")
 
-    def complete(session_id):
-        return totp_repository.complete_totp_success(
-            session_id,
-            user_id=user_id,
-            state="ACTIVA",
-            amr=["pwd", "otp"],
-            ip=IP,
-            correlation_id=uuid.uuid4(),
-        )
+    add_totp(user_id)
+    step = totp_step()
 
-    assert complete(pending) is True
-    assert complete(revoked) is False
+    assert _complete(totp_repository, user_id, pending, step) is TotpCompletion.COMPLETED
+    closed = _complete(totp_repository, user_id, revoked, step + 1)
+    assert closed is TotpCompletion.SESSION_CLOSED
     with engine.connect() as connection:
         results = connection.execute(
             text(
@@ -426,11 +445,16 @@ def break_write(engine):
             )
         created.append((name, table))
 
+    def repair():
+        with engine.begin() as connection:
+            while created:
+                name, table = created.pop()
+                connection.execute(text(f"DROP TRIGGER {name} ON {table}"))
+                connection.execute(text(f"DROP FUNCTION {name}()"))
+
+    break_on.repair = repair
     yield break_on
-    with engine.begin() as connection:
-        for name, table in created:
-            connection.execute(text(f"DROP TRIGGER {name} ON {table}"))
-            connection.execute(text(f"DROP FUNCTION {name}()"))
+    repair()
 
 
 @pytest.mark.parametrize(
@@ -448,9 +472,10 @@ def test_aut_006_si_falla_la_transaccion_no_queda_intento_y_la_sesion_sigue_pend
     add_totp(user_id)
     session_id = make_session(user_id)
     break_write(table, event, user_id)
+    assertion_key = ec_key()
 
-    with pytest.raises(DBAPIError, match="fallo provocado"):
-        verify_totp(
+    def verify():
+        return verify_totp(
             totp_repository,
             user_id=user_id,
             session_id=session_id,
@@ -458,9 +483,15 @@ def test_aut_006_si_falla_la_transaccion_no_queda_intento_y_la_sesion_sigue_pend
             ip=IP,
             correlation_id=uuid.uuid4(),
             now=NOW,
-            assertion_key=ec_key(),
+            assertion_key=assertion_key,
         )
 
+    with pytest.raises(DBAPIError, match="fallo provocado"):
+        verify()
+
+    factor = _row(
+        engine, "SELECT ultimo_paso_usado AS s FROM factor_totp WHERE usuario_id = :u", u=user_id
+    )
     attempts = _row(
         engine, "SELECT count(*) AS n FROM intento_autenticacion WHERE usuario_id = :u", u=user_id
     )
@@ -470,3 +501,7 @@ def test_aut_006_si_falla_la_transaccion_no_queda_intento_y_la_sesion_sigue_pend
     assert attempts.n == 0
     assert session.e == "PENDIENTE_TOTP"
     assert not session.amr
+    assert factor.s is None, "el paso se consumió sin sesión ni intento (#156)"
+
+    break_write.repair()
+    assert verify().assertion is not None, "el mismo código debe servir al reintentar"
