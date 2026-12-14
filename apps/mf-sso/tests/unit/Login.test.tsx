@@ -27,7 +27,16 @@ const session = (estado: 'ACTIVA' | 'PENDIENTE_ENROLAMIENTO') =>
 function setup(...responses: Response[]) {
   const fetchMock = vi.fn<typeof fetch>();
   for (const response of responses) fetchMock.mockResolvedValueOnce(response);
-  vi.stubGlobal('fetch', fetchMock);
+  // The start-up probe and the conditions are answered apart, so `responses` stays the script.
+  vi.stubGlobal('fetch', (input: RequestInfo, init?: RequestInit) => {
+    if (input === '/bff/session' && fetchMock.mock.calls.length === 0) {
+      return Promise.resolve(json(401, { error: 'no_autenticado' }));
+    }
+    if (input === '/bff/auth/condiciones') {
+      return Promise.resolve(json(200, { version: 'v1', texto: 'Condiciones ficticias' }));
+    }
+    return fetchMock(input, init);
+  });
   const navigate = vi.fn<(url: string) => void>();
   render(<App navigate={navigate} />);
   return { fetchMock, navigate };

@@ -39,7 +39,16 @@ async function signIn(...afterTotp: Response[]) {
   for (const response of [json(200, { siguiente_factor: 'TOTP' }), noContent(), ...afterTotp]) {
     fetchMock.mockResolvedValueOnce(response);
   }
-  vi.stubGlobal('fetch', fetchMock);
+  // The start-up probe and the conditions are answered apart, so the script above is unchanged.
+  vi.stubGlobal('fetch', (input: RequestInfo, init?: RequestInit) => {
+    if (input === '/bff/session' && fetchMock.mock.calls.length === 0) {
+      return Promise.resolve(json(401, { error: 'no_autenticado' }));
+    }
+    if (input === '/bff/auth/condiciones') {
+      return Promise.resolve(json(200, { version: 'v1', texto: 'Condiciones ficticias' }));
+    }
+    return fetchMock(input, init);
+  });
   render(<App navigate={vi.fn()} />);
 
   fireEvent.change(screen.getByLabelText(/correo/i), { target: { value: 'ana@example.test' } });
@@ -72,6 +81,8 @@ describe('sesión en /sso', () => {
     expect(url).toBe('/bff/auth/logout');
     expect(init).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe(CSRF);
+    // The bff rejects any state-changing request without it, even with no body.
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
     await waitFor(() =>
       expect(tab.received).toEqual([{ type: 'session:ended', reason: 'logout' }]),
     );
