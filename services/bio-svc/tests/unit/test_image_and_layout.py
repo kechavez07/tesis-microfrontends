@@ -70,9 +70,11 @@ def test_r8_test_image_receives_the_dockerfile_these_checks_read():
     assert lines.index("!.dockerignore") > lines.index(".dockerignore")
 
 
-def test_r13_alembic_is_configured_without_business_tables():
+def test_r13_alembic_migrations_only_go_forward():
     assert (SERVICE / "alembic.ini").is_file()
     env = (SERVICE / "migrations" / "env.py").read_text(encoding="utf-8")
+    versions = list((SERVICE / "migrations" / "versions").glob("*.py"))
 
     assert "load_database_settings" in env
-    assert not list((SERVICE / "migrations" / "versions").glob("*.py"))
+    assert versions
+    assert not any("def downgrade" in path.read_text(encoding="utf-8") for path in versions)
