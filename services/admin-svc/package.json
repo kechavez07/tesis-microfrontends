@@ -27,7 +27,7 @@
     "@nestjs/graphql": "13.4.5",
     "@nestjs/platform-express": "11.2.12",
     "express": "5.2.1",
-    "graphql": "16.15.0",
+    "graphql": "17.1.0",
     "jose": "6.3.0",
     "node-pg-migrate": "9.0.1",
     "pg": "8.23.1",
