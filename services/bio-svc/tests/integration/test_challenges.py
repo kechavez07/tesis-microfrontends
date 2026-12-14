@@ -4,7 +4,6 @@ import hashlib
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -57,7 +56,8 @@ def test_bio_001_only_the_nonce_hash_is_stored(engine):
     row = stored(engine, challenge)
 
     assert 32 <= len(challenge.nonce) <= 128
-    assert 0 < (challenge.expira_en - datetime.now(UTC)).total_seconds() <= 60
+    assert 0 < (row["expira_en"] - row["emitido_en"]).total_seconds() <= 60
+    assert challenge.expira_en == row["expira_en"]
     assert row["nonce_hash"] == hashlib.sha256(challenge.nonce.encode()).hexdigest()
     assert challenge.nonce not in [str(value) for value in row.values()]
 

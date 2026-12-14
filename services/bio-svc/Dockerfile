@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.7
 FROM python:3.12-slim AS deps
 WORKDIR /app
-ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
+# El tope de píxeles impide que un JPEG diminuto se expanda a gigabytes al decodificarlo.
+ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 OPENCV_IO_MAX_IMAGE_PIXELS=16777216
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install -r requirements.txt
 

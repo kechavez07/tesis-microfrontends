@@ -3,14 +3,35 @@
 import os
 import uuid
 from collections.abc import Callable
+from functools import partial
 
 import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, text
 
+from app.api import Biometrics, router
+from app.challenges import consume_challenge, issue_challenge
 from app.config import load_settings
 from app.logs import log
+
+
+class ModelsUnavailable(Exception):
+    pass
+
+
+class _NoModels:
+    """Sin los pesos (#88) no hay decisión: fallo cerrado, nunca un «modo prueba»."""
+
+    def gesture(self, frames, expected):
+        raise ModelsUnavailable
+
+    def liveness(self, frame):
+        raise ModelsUnavailable
+
+
+def _no_matcher(usuario_ref, frames):
+    raise ModelsUnavailable
 
 
 def _correlation_id(header: str | None) -> uuid.UUID:
@@ -20,12 +41,13 @@ def _correlation_id(header: str | None) -> uuid.UUID:
         return uuid.uuid4()
 
 
-def create_app(*, ping: Callable[[], None]) -> FastAPI:
+def create_app(*, ping: Callable[[], None], biometrics: Biometrics | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
 
     @app.middleware("http")
     async def correlate(request: Request, call_next):
         correlation_id = _correlation_id(request.headers.get("x-request-id"))
+        request.state.correlation_id = correlation_id
         try:
             response = await call_next(request)
         except Exception as error:
@@ -51,6 +73,9 @@ def create_app(*, ping: Callable[[], None]) -> FastAPI:
             return JSONResponse({"status": "error"}, status_code=503)
         return {"status": "ok"}
 
+    if biometrics is not None:
+        app.include_router(router(biometrics))
+
     return app
 
 
@@ -67,4 +92,12 @@ def build_app() -> FastAPI:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
 
-    return create_app(ping=ping)
+    biometrics = Biometrics(
+        public_keys=settings.jwt_public_keys,
+        tau=settings.tau,
+        issue=partial(issue_challenge, engine),
+        consume=partial(consume_challenge, engine),
+        controls=_NoModels(),
+        matcher=_no_matcher,
+    )
+    return create_app(ping=ping, biometrics=biometrics)
