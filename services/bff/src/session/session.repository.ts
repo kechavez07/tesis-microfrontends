@@ -42,6 +42,11 @@ export interface SessionRepository {
   ): Promise<boolean>;
   /** Deletes the session and drops it from the user's index. Idempotent. */
   remove(sidHash: string, usuarioId: string): Promise<void>;
+  /**
+   * Deletes every session listed in `user_sessions:{usuarioId}` and then the index itself.
+   * Idempotent; other users' sessions are untouched. Rejects when the store is unreachable.
+   */
+  revokeUser(usuarioId: string): Promise<void>;
   /** Deletes a presession (its attempts are over). Idempotent. */
   removePresession(presidHash: string): Promise<void>;
   find(sidHash: string): Promise<SessionRecord | null>;
