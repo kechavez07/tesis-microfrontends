@@ -5,7 +5,7 @@ namespace Tests\Unit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/** R15: no interactive documentation and no GraphQL endpoint until the schema exists. */
+/** R6 and R15: no interactive documentation and no GraphQL path other than /graphql/biblioteca. */
 class SurfaceTest extends TestCase
 {
     /** @return iterable<string, array{string}> */
