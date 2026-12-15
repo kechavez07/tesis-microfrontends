@@ -1,6 +1,7 @@
 """Segundo factor TOTP (diagrama 3): decide en el servidor; MediaPipe no interviene (R7)."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
@@ -145,9 +146,8 @@ def verify_totp(
         return TotpResult(session_terminated=True)
 
     if step is not None:
-        # Sin plantilla facial la sesión no llega a ACTIVA (AUT-023). El consentimiento
-        # vigente se añadirá con #70.
-        state = "ACTIVA" if account.face_enrolled else "PENDIENTE_ENROLAMIENTO"
+        # Sin plantilla facial o sin consentimiento vigente la sesión no llega a ACTIVA (AUT-023).
+        state = "PENDIENTE_ENROLAMIENTO" if account.enrollment_required else "ACTIVA"
         # Se firma antes: si falla, no se consume nada. El paso, la sesión y el intento
         # se confirman después en una sola transacción (AUT-006, AUT-008).
         assertion = sign_assertion(
@@ -181,6 +181,17 @@ def verify_totp(
                 )
             return TotpResult(assertion=assertion)
 
+    return reject_code(repository, user_id=user_id, session_id=session_id, record=record)
+
+
+def reject_code(
+    repository: TotpRepository,
+    *,
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    record: Callable[[str], None],
+) -> TotpResult:
+    """Un código que no vale: cuenta para la presesión y para la cuenta (AUT-011, AUT-012)."""
     failure = repository.register_totp_failure(
         user_id,
         session_id,

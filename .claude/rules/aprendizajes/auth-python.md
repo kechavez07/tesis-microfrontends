@@ -10,4 +10,8 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 `- AAAA-MM-DD · #issue · aprendizaje`
 
 - 2026-12-12 · #98 · En la imagen `test`, `make ci` falla en `lint` si el código se monta en solo lectura (ruff no puede escribir su caché): reconstruir la imagen en vez de montar.
+- 2026-12-15 · #233 · El host trae Python 3.10 sin `venv`: las pruebas se corren con `docker build --target test` y el código montado (`--user $(id -u)`, `-e RUFF_CACHE_DIR=/tmp/ruff`); el integration necesita `DB_PASSWORD_FILE` (el Makefile lo crea desde `DB_PASSWORD`; con `pytest` suelto hay que crearlo).
+- 2026-12-15 · #233 · El hook de la shell bloquea heredocs que mencionan variables de entorno o secretos: crea y edita archivos con Write/Edit, no con `cat <<EOF` ni `python - <<EOF`.
+- 2026-12-15 · #233 · `rowcount` de un `INSERT … ON CONFLICT` hecho con una entidad ORM no es fiable: usa `.returning(...)` y comprueba si devolvió fila.
+- 2026-12-15 · #233 · Dobles de `FakeRepository`: `find_account_by_id` y `find_account` deben aplicar los mismos contadores (`failures`, `locks`), o las pruebas de bloqueo pasan en falso.
 
