@@ -3,7 +3,7 @@
 Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores (contraseña + rostro, alternativa TOTP). Trabajo de integración curricular.
 
 - Arquitectura (10 diagramas, decisiones D1–D12): `docs/arquitectura/arquitectura_diagramas_tesis.md`. Léela por secciones, no entera.
-- Comportamiento acordado: `openspec/specs/` (169 escenarios con ID). Cambios en curso: `openspec/changes/`.
+- Comportamiento acordado: `openspec/specs/` (170 escenarios con ID). Cambios en curso: `openspec/changes/`.
 - Contratos entre piezas: `contracts/`. Decisiones: `docs/adr/`.
 - Repositorio, CI/CD, entorno de demostración (extra) y bases de datos: `docs/arquitectura/repositorio-y-cicd.md`. La tesis se evalúa en local; el VPS es un extra fuera de la tesis (ADR-0014).
 
