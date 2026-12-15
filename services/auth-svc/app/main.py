@@ -22,6 +22,7 @@ from app.config import load_settings
 from app.login import Repository, verify_password
 from app.logs import log
 from app.passwords import PasswordVerifier, VerifierSaturated
+from app.profile import ProfileRepository
 from app.repository import build_repository
 from app.second_factor import TotpRepository, verify_totp
 from app.totp_cipher import TotpCipher
@@ -29,7 +30,9 @@ from app.totp_cipher import TotpCipher
 HEALTH_DEADLINE_S = 2
 
 
-class AppRepository(Repository, TotpRepository, user_admin.UserAdminRepository, Protocol):
+class AppRepository(
+    Repository, TotpRepository, ProfileRepository, user_admin.UserAdminRepository, Protocol
+):
     """Todo lo que las rutas piden al repositorio."""
 
 
@@ -156,6 +159,9 @@ def create_app(
     def presession_caller(request: Request) -> uuid.UUID:
         return authenticate(request, internal_token.presession_subject)
 
+    def session_caller(request: Request) -> uuid.UUID:
+        return authenticate(request, internal_token.own_session_subject)
+
     def administrator(request: Request) -> uuid.UUID:
         subject, claims = authenticate(
             request, lambda claims: (internal_token.session_subject(claims), claims)
@@ -166,6 +172,17 @@ def create_app(
         return subject
 
     app.include_router(user_admin.build_router(repository, verifier, administrator))
+
+    @app.get("/perfil")
+    def read_profile(user_id: Annotated[uuid.UUID, Depends(session_caller)]):
+        profile = repository.find_profile(user_id)
+        if profile is None:
+            raise HTTPException(401, "no_autorizado")
+        return {
+            "usuario_id": str(user_id),
+            "nombre": profile.full_name,
+            "enrolamiento_requerido": profile.enrollment_required,
+        }
 
     @app.post("/totp")
     def totp(

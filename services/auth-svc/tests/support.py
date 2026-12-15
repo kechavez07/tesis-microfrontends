@@ -12,6 +12,7 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from app.profile import Profile
 from app.second_factor import TotpCompletion
 
 KID = "kid-prueba"
@@ -78,6 +79,7 @@ class FakeRepository:
         self.totp_failures = {}  # user_id -> fallos de TOTP acumulados en la cuenta
         self.session_failures = {}  # session_id -> fallos de TOTP de la presesión
         self.user_roles = {}  # user_id -> roles
+        self.names = {}  # user_id -> nombre completo
 
     def find_account(self, email):
         account = self.accounts.get(email.lower())
@@ -88,6 +90,12 @@ class FakeRepository:
             failed_passwords=self.failures.get(account.user_id, account.failed_passwords),
             locked_until=self.locks.get(account.user_id, account.locked_until),
         )
+
+    def find_profile(self, user_id):
+        account = self.find_account_by_id(user_id)
+        if account is None:
+            return None
+        return Profile(self.names[user_id], account.face_enrolled)
 
     def register_password_failure(self, user_id, *, limit, lock_for):
         """En la base real es una sola sentencia; devuelve `bloqueada_hasta` si hay bloqueo."""
