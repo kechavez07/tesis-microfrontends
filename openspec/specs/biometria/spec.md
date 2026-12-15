@@ -58,6 +58,17 @@ El sistema DEBE ejecutar PAD pasivo, verificación del gesto activo, control de 
 ### Requisito: Controles de la captura en orden
 `bio-svc` DEBE ejecutar sobre los fotogramas, en este orden y deteniéndose en el primer fallo: (1) exactamente una cara, (2) sin celular, (3) sin mascarilla ni gafas de sol (los lentes de receta se permiten), (4) gesto del reto, (5) PAD y (6) ArcFace. Un control fallido es una decisión, no un error: en el login responde 200 con `DecisionVerificacion`, donde todo control fallido o no ejecutado vale `false` y `puntaje` es `null` si ArcFace no se ejecutó. `auth-svc` lo cuenta como fallo facial y el navegador no sabe qué control falló.
 
+Cada control tiene un identificador interno estable, que `bio-svc` escribe solo en su log (campo `control` del evento `verificacion`, R11) y nunca en una respuesta; `motivo` es el valor del 422 de `/enrolamientos` (BIO-036):
+
+| # | Control | Identificador | `motivo` |
+|---|---|---|---|
+| 1 | Exactamente una cara | `single_face` | `FALLO_CALIDAD` |
+| 2 | Sin celular | `no_phone` | `FALLO_PAD` |
+| 3 | Sin mascarilla ni gafas de sol | `no_occlusion` | `FALLO_CALIDAD` |
+| 4 | Gesto del reto | `gesture` | `FALLO_GESTO` |
+| 5 | PAD | `liveness` | `FALLO_PAD` |
+| 6 | ArcFace | — (no es un control de captura: decide `match`) | — |
+
 #### Scenario: [BIO-030] Una captura sin exactamente una cara se rechaza
 - **Nivel**: servicio
 - **GIVEN** un reto `LOGIN` vigente y unos fotogramas donde alguno tiene cero caras o más de una
