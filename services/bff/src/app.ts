@@ -25,6 +25,7 @@ import { csrfProtection } from './session/csrf.middleware';
 import { SessionController } from './session/session.controller';
 import type { SessionRepository } from './session/session.repository';
 import { SessionService } from './session/session.service';
+import { INTERNAL_LOG, InternalController } from './tokens/internal.controller';
 import { InternalTokenIssuer } from './tokens/internal-token.issuer';
 import { JwksController } from './tokens/jwks.controller';
 
@@ -54,7 +55,7 @@ class AppModule {
       controllers: [
         HealthController,
         SessionController,
-        ...(login ? [AuthController, FaceController, JwksController] : []),
+        ...(login ? [AuthController, FaceController, JwksController, InternalController] : []),
         ...(graphql ? [GraphqlController] : []),
         ...extraControllers,
       ],
@@ -65,6 +66,7 @@ class AppModule {
           ? [
               { provide: LOGIN_RUNTIME, useValue: login },
               { provide: InternalTokenIssuer, useValue: login.issuer },
+              { provide: INTERNAL_LOG, useValue: login.writeLog },
             ]
           : []),
         ...(graphql ? [{ provide: GRAPHQL_RUNTIME, useValue: graphql }] : []),
