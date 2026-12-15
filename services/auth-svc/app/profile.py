@@ -9,12 +9,12 @@ from typing import Protocol
 class Profile:
     full_name: str
     face_enrolled: bool
+    consent_active: bool
 
     @property
     def enrollment_required(self) -> bool:
-        # INTERIM: solo mira el rostro. El contrato exige además consentimiento vigente.
-        # TODO(#70/#103): sumar esa condición cuando exista `consentimiento_biometrico`.
-        return not self.face_enrolled
+        # `biometria_deshabilitada` no cuenta (contrato, `GET /perfil`).
+        return not (self.face_enrolled and self.consent_active)
 
 
 class ProfileRepository(Protocol):
