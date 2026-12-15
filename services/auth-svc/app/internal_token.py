@@ -77,6 +77,13 @@ def session_subject(claims: dict) -> uuid.UUID:
     return _user_subject(claims)
 
 
+def own_session_subject(claims: dict) -> uuid.UUID:
+    """La sesión del propio usuario: un token intercambiado (`act`) solo vale en administración."""
+    if "act" in claims:
+        raise InvalidToken
+    return session_subject(claims)
+
+
 def is_admin_actor(claims: dict) -> bool:
     """TOK-020: un administrador que actúa a través de `admin-svc`."""
     roles = claims.get("roles")

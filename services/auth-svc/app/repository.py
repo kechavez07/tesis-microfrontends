@@ -17,6 +17,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.profile import Profile
 from app.second_factor import SessionRecord, TotpCompletion, TotpFailure, TotpState
 from app.totp_cipher import TotpCipher
 from app.user_repository import UserAdminQueries
@@ -97,6 +98,18 @@ class SqlRepository(UserAdminQueries):
             failed_passwords=row.fallos_password or 0,
             locked_until=row.cuenta_bloqueada_hasta,
         )
+
+    def find_profile(self, user_id: uuid.UUID) -> Profile | None:
+        query = (
+            select(User.nombre_completo, LockState.rostro_enrolado)
+            .outerjoin(LockState, LockState.usuario_id == User.id)
+            .where(User.id == user_id)
+        )
+        with OrmSession(self._engine) as db:
+            row = db.execute(query).one_or_none()
+        if row is None:
+            return None
+        return Profile(row.nombre_completo, bool(row.rostro_enrolado))
 
     def register_password_failure(self, user_id, *, limit, lock_for):
         # Una sola sentencia: el bloqueo no depende de leer y luego escribir (sin pérdidas
