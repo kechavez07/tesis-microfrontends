@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: bio-svc — API interna consumida por auth-svc
-  version: 0.3.0
+  version: 0.3.1
   summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
   description: |
     Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
@@ -38,6 +38,10 @@ info:
     error: `/verificaciones` responde 200 con `DecisionVerificacion` y nunca 403; `/enrolamientos`
     responde 422 con `motivo`. Todo control fallido o no ejecutado vale `false` (fallo cerrado). El
     nonce se consume antes de evaluar. El nombre del control fallido solo va al log interno (R11).
+
+    **Identificadores de los controles (0.3.1, issue #193).** Solo en el log de `bio-svc` (campo
+    `control` del evento `verificacion`), nunca en una respuesta: 1 `single_face`, 2 `no_phone`,
+    3 `no_occlusion`, 4 `gesture`, 5 `liveness`. Sin cambios de esquema respecto a 0.3.0.
 
     Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11; ADR-0019, ADR-0024.
 servers:
