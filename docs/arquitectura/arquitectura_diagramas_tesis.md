@@ -283,7 +283,7 @@ D1 `session-store` (Redis) · D2 `auth-db` · D3 `bio-db` · D4 Bases de dominio
 | F11 | P4 → P3 | Aserción firmada ES256 (`typ=auth-assertion+jwt`, `aud=bff`, ≤ 60 s; ADR-0012) | — |
 | F12 | P3 → P1 | A5 (Set-Cookie) | **TB2 → TB1** |
 | F13 | D6 → P3 | Clave privada ES256 del token interno y `auth_assertion_public_key` (ADR-0012) | — |
-| F14 | P3 → P6 | A6 (`aud` del servicio), operación GraphQL validada contra su SDL | — |
+| F14 | P3 → P6 | Entrada: `POST /graphql/<módulo>` (cookie `__Host-sid` en P2→P3). P3 resuelve el módulo por la ruta (módulo desconocido → 404), valida la operación contra `contracts/graphql/<módulo>.graphql` y reenvía a un único servicio de dominio con A6 (`aud` de ese servicio). Sin supergrafo ni federación (ADR-0011) | — |
 | F15 | P6 ↔ D4 | Datos de negocio | **TB4** |
 | F16 | P3, P4, P5, P6 → D5 | Eventos con `correlation_id`, sin A1–A9 | — |
 | F17 | P4 → E2 | Notificaciones sin datos sensibles | **TB5 Interno → Externo** |
