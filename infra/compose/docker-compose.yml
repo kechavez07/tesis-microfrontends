@@ -157,6 +157,7 @@ services:
       DB_NAME: biblioteca
       DB_USER: biblioteca
       DB_PASSWORD_FILE: /run/secrets/biblioteca_db_password
+      BFF_JWKS_URL: "http://bff:3000/internal/jwks.json"   # R4: JWKS del bff para validar el token interno
       LOG_CHANNEL: stderr                 # sistema de archivos de solo lectura
       VIEW_COMPILED_PATH: /tmp/views
       CACHE_STORE: array

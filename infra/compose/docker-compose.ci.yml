@@ -5,7 +5,7 @@ services:
   edge-proxy:        { image: local/edge-proxy:ci,     build: { context: ../edge },                         environment: { SITE_ADDRESS: "localhost", ACME_EMAIL: "ci@example.com" } }
   static-shell:      { image: local/shell:ci,          build: { <<: *b, context: ../../apps/shell, additional_contexts: { packages: ../../packages } } }
   static-sso:        { image: local/mf-sso:ci,         build: { <<: *b, context: ../../apps/mf-sso, additional_contexts: { packages: ../../packages } } }
-  static-academico:  { image: local/mf-academico:ci,   build: { <<: *b, context: ../../apps/mf-academico } }
+  static-academico:  { image: local/mf-academico:ci,   build: { <<: *b, context: ../../apps/mf-academico, additional_contexts: { packages: ../../packages } } }
   static-biblioteca: { image: local/mf-biblioteca:ci,  build: { <<: *b, context: ../../apps/mf-biblioteca, additional_contexts: { packages: ../../packages } } }
   mf-admin-next:     { image: local/mf-admin:ci,       build: { <<: *b, context: ../../apps/mf-admin } }
   bff:               { image: local/bff:ci,            build: { <<: *b, context: ../../services/bff } }

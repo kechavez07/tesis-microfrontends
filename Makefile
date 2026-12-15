@@ -1,5 +1,7 @@
 # Contrato común: cada app/servicio expone los mismos objetivos en su propio Makefile.
 # Uso: make ci SERVICE=services/bff   |   make up   |   make e2e   |   make down
+# make up exige exportar antes el umbral facial (ADR-0013); sin él bio-svc no arranca (fallo cerrado, sin default):
+#   export BIO_UMBRAL_TAU=<valor>
 SERVICE ?=
 export SECRETS_DIR ?= $(CURDIR)/.secrets
 export REGISTRY ?= local
