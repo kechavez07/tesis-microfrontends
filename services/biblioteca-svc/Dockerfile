@@ -26,6 +26,7 @@ COPY bin bin
 COPY bootstrap bootstrap
 COPY config config
 COPY database database
+COPY graphql graphql
 COPY public public
 # The file system is read-only at run time, so Laravel's manifests are written now.
 # The database values are placeholders for this command only; nothing connects.
