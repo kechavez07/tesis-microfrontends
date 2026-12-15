@@ -1,14 +1,4 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import App from './App';
+// Library entry: the shell inserts this script with SRI and then creates <mf-academico>.
+import { registerAcademicElement } from './element';
 
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Elemento #root no encontrado');
-}
-
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+registerAcademicElement();
