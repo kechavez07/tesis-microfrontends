@@ -28,6 +28,7 @@ class GraphQLErrorTest extends TestCase
         parent::tearDown();
     }
 
+    /** [BIB-012] */
     public function test_an_unhandled_exception_is_answered_and_logged_without_its_detail(): void
     {
         $this->app->bind(
