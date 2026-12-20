@@ -2,15 +2,15 @@
 
 ## 0. Piezas afectadas
 
-| Pieza | Cambio | Dueño |
-|---|---|---|
-| `tools/metricas/` (nueva) | CLI `metricas_desde_claude.py`, módulos internos, `Makefile` (`lint`, `test-unit`), pruebas `tests/test_*.py` con fixtures sintéticos | `infra` |
-| `tests/metricas/` (nueva) | Pruebas de aceptación de `MET-001` a `MET-004` y `MET-020` (pytest sobre el CLI) | `qa-aceptacion` |
-| `metricas/tarifas-modelos.json` (nuevo) | Tarifas por modelo, con fuente y fecha | persona, vía `coordinador` |
-| `metricas/claude-adaptador.json` (nuevo, opcional) | Sustituye los valores por defecto (mapas de fase y rol, reparto, carpetas) | `coordinador` |
-| `metricas/sesiones/claude-*.csv` | Datos generados y versionados por PR `chore(metricas)` | `coordinador` |
+| Pieza                                                                                        | Cambio                                                                                                                                             | Dueño                                                                            |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `tools/metricas/` (nueva)                                                                    | CLI `metricas_desde_claude.py`, módulos internos, `Makefile` (`lint`, `test-unit`), pruebas `tests/test_*.py` con fixtures sintéticos              | `infra`                                                                          |
+| `tests/metricas/` (nueva)                                                                    | Pruebas de aceptación de `MET-001` a `MET-004` y `MET-020` (pytest sobre el CLI)                                                                   | `qa-aceptacion`                                                                  |
+| `metricas/tarifas-modelos.json` (nuevo)                                                      | Tarifas por modelo, con fuente y fecha                                                                                                             | persona, vía `coordinador`                                                       |
+| `metricas/claude-adaptador.json` (nuevo, opcional)                                           | Sustituye los valores por defecto (mapas de fase y rol, reparto, carpetas)                                                                         | `coordinador`                                                                    |
+| `metricas/sesiones/claude-*.csv`                                                             | Datos generados y versionados por PR `chore(metricas)`                                                                                             | `coordinador`                                                                    |
 | `.claude/hooks/ownership.py`, `scripts/trazabilidad.py`, `openspec/config.yaml`, `CLAUDE.md` | Zona de `tools/metricas/**` para `infra` y de `metricas/**` para `coordinador`; `tools` en `TEST_DIRS`; capacidad `metricas: MET`; fila en el mapa | persona (los agentes tienen vetados `.claude/hooks/**` y `openspec/config.yaml`) |
-| `.specify/extensions/metricas/**`, `metricas/config.json` | **Sin cambios** | — |
+| `.specify/extensions/metricas/**`, `metricas/config.json`                                    | **Sin cambios**                                                                                                                                    | —                                                                                |
 
 **Diagramas 1–10:** ninguno cambia, porque el adaptador no forma parte del sistema desplegado. **D1–D12:** ninguna cambia.
 
