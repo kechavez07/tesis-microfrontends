@@ -31,6 +31,28 @@ export interface CsrfOptions {
   writeLog: WriteLog;
 }
 
+/**
+ * Origin, method and Content-Type: the checks that need no store access. Shared with the
+ * pending-enrolment gate, which must not read the store for a request this rejects.
+ */
+export function failedShapeCheck(
+  req: Request,
+  appOrigin: string,
+): 'origin' | 'content_type' | null {
+  if (SAFE_METHODS.has(req.method)) {
+    return null;
+  }
+  const internal = req.method === 'POST' && INTERNAL_PATHS.has(req.path);
+  if (!internal && req.get('origin') !== appOrigin) {
+    return 'origin';
+  }
+  const expectedType = MULTIPART_PATHS.has(req.path) ? 'multipart/form-data' : 'application/json';
+  if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== expectedType) {
+    return 'content_type';
+  }
+  return null;
+}
+
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
 /** Comparing digests keeps the comparison constant-time for any input length. */
@@ -67,16 +89,12 @@ export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
       next();
       return;
     }
+    const failed = failedShapeCheck(req, appOrigin);
+    if (failed) {
+      reject(req, res, `${failed}_rejected`);
+      return;
+    }
     const internal = req.method === 'POST' && INTERNAL_PATHS.has(req.path);
-    if (!internal && req.get('origin') !== appOrigin) {
-      reject(req, res, 'origin_rejected');
-      return;
-    }
-    const expectedType = MULTIPART_PATHS.has(req.path) ? 'multipart/form-data' : 'application/json';
-    if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== expectedType) {
-      reject(req, res, 'content_type_rejected');
-      return;
-    }
     if (internal || (req.method === 'POST' && PRESESSION_PATHS.has(req.path))) {
       next();
       return;
