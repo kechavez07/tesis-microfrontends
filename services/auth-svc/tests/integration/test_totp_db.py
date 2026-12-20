@@ -354,6 +354,15 @@ def test_aut_007_totp_de_extremo_a_extremo_con_filas_reales(
             ),
             {"u": user_id},
         )
+        # AUT-023: `ACTIVA` exige además un consentimiento biométrico vigente.
+        connection.execute(
+            text(
+                "INSERT INTO consentimiento_biometrico (id, usuario_id, version_texto, "
+                "finalidad, ip, evidencia_hash) VALUES (:id, :u, '1.0', 'AUTENTICACION', "
+                ":ip, :h)"
+            ),
+            {"id": uuid.uuid4(), "u": user_id, "ip": IP, "h": "a" * 64},
+        )
         connection.execute(
             text(
                 "INSERT INTO usuario_rol (usuario_id, rol_id) "

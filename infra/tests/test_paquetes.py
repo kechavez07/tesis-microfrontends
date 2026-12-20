@@ -37,9 +37,9 @@ class TestContextoDelShell(unittest.TestCase):
 
 
 class TestContextoDeLosFrontends(unittest.TestCase):
-    """mf-sso and mf-biblioteca also import packages/shell-contract."""
+    """mf-sso, mf-biblioteca and mf-academico also import packages/shell-contract."""
 
-    SERVICIOS = {"mf-sso": "static-sso", "mf-biblioteca": "static-biblioteca"}
+    SERVICIOS = {"mf-sso": "static-sso", "mf-biblioteca": "static-biblioteca", "mf-academico": "static-academico"}
 
     def test_unidades_declara_el_contexto_packages(self):
         unidades = json.loads((RAIZ / ".github/unidades.json").read_text())
@@ -65,6 +65,16 @@ class TestContextoDeLosFrontends(unittest.TestCase):
             self.assertRegex(antes, rf"COPY --from=packages {origen} /repo/packages/")
         self.assertNotRegex(dockerfile, r"COPY --from=packages (\.|shell-contract/?) ")
         self.assertNotIn("--from=build /app/", dockerfile)
+
+    def test_el_dockerfile_de_mf_academico_recibe_el_paquete(self):  # issue #241
+        dockerfile = (RAIZ / "apps/mf-academico/Dockerfile").read_text()
+        self.assertIn("WORKDIR /repo/apps/mf-academico", dockerfile)
+        antes = dockerfile.split("RUN npm ci")[0]
+        for origen in ("shell-contract/package.json", "shell-contract/src"):
+            self.assertRegex(antes, rf"COPY --from=packages {origen} /repo/packages/")
+        self.assertNotRegex(dockerfile, r"COPY --from=packages (\.|shell-contract/?) ")
+        self.assertNotIn("--from=build /app/", dockerfile)
+        self.assertIn("--from=build /repo/apps/mf-academico/dist /dist", dockerfile)
 
 
 @unittest.skipIf(yaml is None, "PyYAML no instalado")

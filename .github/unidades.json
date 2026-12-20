@@ -19,7 +19,10 @@
   },
   "mf-academico": {
     "path": "apps/mf-academico",
-    "context": "apps/mf-academico"
+    "context": "apps/mf-academico",
+    "build_contexts": {
+      "packages": "packages"
+    }
   },
   "mf-biblioteca": {
     "path": "apps/mf-biblioteca",

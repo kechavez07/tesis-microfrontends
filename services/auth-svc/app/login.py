@@ -23,6 +23,13 @@ class Account:
     totp_active: bool = True
     failed_passwords: int = 0
     locked_until: datetime | None = None
+    email: str = ""
+    consent_active: bool = False  # último consentimiento biométrico sin `revocado_en` (D10)
+
+    @property
+    def enrollment_required(self) -> bool:
+        """Sin rostro registrado o sin consentimiento vigente (AUT-023)."""
+        return not (self.face_enrolled and self.consent_active)
 
 
 @dataclass(frozen=True)

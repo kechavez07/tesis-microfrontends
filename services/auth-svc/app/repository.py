@@ -1,14 +1,18 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import Engine, create_engine, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session as OrmSession
 from sqlalchemy.pool import NullPool
 
+from app.consent import Revocation
 from app.login import Account
 from app.models import (
     Audit,
     AuthAttempt,
+    BiometricConsent,
     LockState,
     PasswordCredential,
     Role,
@@ -23,6 +27,34 @@ from app.totp_cipher import TotpCipher
 from app.user_repository import UserAdminQueries
 
 PING_TIMEOUT_S = 2
+FINISHED_SESSION_STATES = ("EXPIRADA", "REVOCADA")
+CONSENT_PURPOSE = "AUTENTICACION"
+
+
+class _Rollback(Exception):
+    """Deshace la transacción en curso sin ser un error (el resultado lo decide quien captura)."""
+
+
+def _consent_active(user_id_column):
+    """Hay un consentimiento biométrico sin `revocado_en` (D10)."""
+    return (
+        select(BiometricConsent.id)
+        .where(
+            BiometricConsent.usuario_id == user_id_column, BiometricConsent.revocado_en.is_(None)
+        )
+        .exists()
+    )
+
+
+def _account_locked(user_id_column):
+    """`cuenta_bloqueada_hasta > now()`: se comprueba en la propia sentencia que escribe."""
+    return (
+        select(LockState.usuario_id)
+        .where(
+            LockState.usuario_id == user_id_column, LockState.cuenta_bloqueada_hasta > func.now()
+        )
+        .exists()
+    )
 
 
 def build_repository(url: URL, totp_cipher: TotpCipher | None = None) -> "SqlRepository":
@@ -77,6 +109,8 @@ class SqlRepository(UserAdminQueries):
                 LockState.fallos_password,
                 LockState.cuenta_bloqueada_hasta,
                 TotpFactor.activado_en,
+                User.email,
+                _consent_active(User.id).label("consent_active"),
             )
             .join(PasswordCredential, PasswordCredential.usuario_id == User.id)
             .outerjoin(LockState, LockState.usuario_id == User.id)
@@ -97,11 +131,17 @@ class SqlRepository(UserAdminQueries):
             totp_active=row.activado_en is not None,
             failed_passwords=row.fallos_password or 0,
             locked_until=row.cuenta_bloqueada_hasta,
+            email=row.email,
+            consent_active=bool(row.consent_active),
         )
 
     def find_profile(self, user_id: uuid.UUID) -> Profile | None:
         query = (
-            select(User.nombre_completo, LockState.rostro_enrolado)
+            select(
+                User.nombre_completo,
+                LockState.rostro_enrolado,
+                _consent_active(User.id).label("consent_active"),
+            )
             .outerjoin(LockState, LockState.usuario_id == User.id)
             .where(User.id == user_id)
         )
@@ -109,7 +149,7 @@ class SqlRepository(UserAdminQueries):
             row = db.execute(query).one_or_none()
         if row is None:
             return None
-        return Profile(row.nombre_completo, bool(row.rostro_enrolado))
+        return Profile(row.nombre_completo, bool(row.rostro_enrolado), bool(row.consent_active))
 
     def register_password_failure(self, user_id, *, limit, lock_for):
         # Una sola sentencia: el bloqueo no depende de leer y luego escribir (sin pérdidas
@@ -212,15 +252,18 @@ class SqlRepository(UserAdminQueries):
                     fallos_totp = fallos_totp + 1,
                     estado = CASE
                         WHEN fallos_totp + 1 >= :session_limit
-                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO',
+                                            'PENDIENTE_CONFIG_TOTP')
                         THEN 'REVOCADA' ELSE estado END,
                     revocada_en = CASE
                         WHEN fallos_totp + 1 >= :session_limit
-                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO',
+                                            'PENDIENTE_CONFIG_TOTP')
                         THEN now() ELSE revocada_en END,
                     motivo_revocacion = CASE
                         WHEN fallos_totp + 1 >= :session_limit
-                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO')
+                             AND estado IN ('PENDIENTE_TOTP', 'PENDIENTE_ROSTRO',
+                                            'PENDIENTE_CONFIG_TOTP')
                         THEN 'TOTP_FALLIDO' ELSE motivo_revocacion END
                 WHERE id = :session_id
                 RETURNING fallos_totp
@@ -313,25 +356,224 @@ class SqlRepository(UserAdminQueries):
         # Comparar y cambiar en una sentencia: dos envíos simultáneos del mismo código no
         # pueden aceptarse los dos (AUT-008). Un secreto provisional no acepta pasos, y con
         # la cuenta bloqueada tampoco (AUT-012), comprobado aquí y no solo antes.
-        locked = (
-            select(LockState.usuario_id)
-            .where(
-                LockState.usuario_id == TotpFactor.usuario_id,
-                LockState.cuenta_bloqueada_hasta > func.now(),
-            )
-            .exists()
-        )
         result = db.execute(
             update(TotpFactor)
             .where(
                 TotpFactor.usuario_id == user_id,
                 TotpFactor.activado_en.is_not(None),
                 (TotpFactor.ultimo_paso_usado.is_(None)) | (TotpFactor.ultimo_paso_usado < step),
-                ~locked,
+                ~_account_locked(TotpFactor.usuario_id),
             )
             .values(ultimo_paso_usado=step)
         )
         return result.rowcount == 1
+
+    def complete_password_change(
+        self, user_id, session_id, *, old_hash, new_hash, next_state
+    ) -> bool:
+        # Una transacción: el hash, la sesión y la revocación de las demás se confirman juntos.
+        # Compara y cambia (si el hash cambió entretanto no se pisa) y, con la cuenta bloqueada
+        # desde otra presesión, tampoco cambia aunque la actual fuera correcta (AUT-018).
+        try:
+            with OrmSession(self._engine) as db, db.begin():
+                changed = db.execute(
+                    update(PasswordCredential)
+                    .where(
+                        PasswordCredential.usuario_id == user_id,
+                        PasswordCredential.hash == old_hash,
+                        ~_account_locked(PasswordCredential.usuario_id),
+                    )
+                    .values(hash=new_hash, debe_cambiar=False, cambiado_en=func.now())
+                )
+                if changed.rowcount != 1:
+                    raise _Rollback
+                moved = db.execute(
+                    update(Session)
+                    .where(
+                        Session.id == session_id,
+                        Session.usuario_id == user_id,
+                        Session.estado == "PENDIENTE_CAMBIO_PASSWORD",
+                    )
+                    .values(estado=next_state)
+                )
+                if moved.rowcount != 1:
+                    raise _Rollback  # deshace también el hash
+                db.execute(
+                    update(LockState)
+                    .where(LockState.usuario_id == user_id)
+                    .values(fallos_password=0)
+                )
+                db.execute(
+                    update(Session)
+                    .where(
+                        Session.usuario_id == user_id,
+                        Session.id != session_id,
+                        Session.estado.not_in(FINISHED_SESSION_STATES),
+                    )
+                    .values(
+                        estado="REVOCADA",
+                        revocada_en=func.now(),
+                        motivo_revocacion="CAMBIO_PASSWORD",
+                    )
+                )
+        except _Rollback:
+            return False
+        return True
+
+    def replace_provisional_totp(self, user_id: uuid.UUID, key: bytes) -> bool:
+        if self._totp_cipher is None:
+            raise RuntimeError("falta el cifrador del secreto TOTP")
+        blob = self._totp_cipher.encrypt(key, user_id=user_id)
+        statement = (
+            pg_insert(TotpFactor)
+            .values(
+                id=uuid.uuid4(),
+                usuario_id=user_id,
+                secreto_cifrado=blob,
+                key_id=self._totp_cipher.key_id,
+            )
+            .on_conflict_do_update(
+                index_elements=[TotpFactor.usuario_id],
+                set_={
+                    "secreto_cifrado": blob,
+                    "key_id": self._totp_cipher.key_id,
+                    "ultimo_paso_usado": None,
+                },
+                where=TotpFactor.activado_en.is_(None),  # un secreto activo nunca se sustituye
+            )
+            .returning(TotpFactor.id)
+        )
+        with OrmSession(self._engine) as db, db.begin():
+            # Sin fila devuelta no se escribió nada: el factor ya estaba activado.
+            return db.execute(statement).first() is not None
+
+    def activate_totp(
+        self, session_id, *, user_id, step: int, ip, correlation_id
+    ) -> TotpCompletion:
+        # Una transacción: la sesión, el paso y el intento se confirman juntos o ninguno.
+        try:
+            with OrmSession(self._engine) as db, db.begin():
+                moved = db.execute(
+                    update(Session)
+                    .where(
+                        Session.id == session_id,
+                        Session.usuario_id == user_id,
+                        Session.estado == "PENDIENTE_CONFIG_TOTP",
+                    )
+                    .values(estado="PENDIENTE_ENROLAMIENTO", amr=["pwd", "otp"])
+                )
+                if moved.rowcount != 1:
+                    return TotpCompletion.SESSION_CLOSED  # no se escribió nada
+                activated = db.execute(
+                    update(TotpFactor)
+                    .where(
+                        TotpFactor.usuario_id == user_id,
+                        TotpFactor.activado_en.is_(None),
+                        ~_account_locked(TotpFactor.usuario_id),
+                    )
+                    .values(activado_en=func.now(), ultimo_paso_usado=step)
+                )
+                if activated.rowcount != 1:
+                    raise _Rollback  # ya activado o cuenta bloqueada: la sesión no se mueve
+                db.add(
+                    AuthAttempt(
+                        usuario_id=user_id,
+                        factor="TOTP",
+                        resultado="OK",
+                        ip=ip,
+                        correlation_id=correlation_id,
+                    )
+                )
+        except _Rollback:
+            return TotpCompletion.STEP_REJECTED
+        return TotpCompletion.COMPLETED
+
+    def grant_consent(self, user_id, *, version, ip, evidence_hash, granted_at) -> None:
+        statement = (
+            pg_insert(BiometricConsent)
+            .values(
+                id=uuid.uuid4(),
+                usuario_id=user_id,
+                version_texto=version,
+                finalidad=CONSENT_PURPOSE,
+                otorgado_en=granted_at,
+                ip=ip,
+                evidencia_hash=evidence_hash,
+            )
+            # Con un consentimiento vigente no se inserta otro (índice único parcial).
+            .on_conflict_do_nothing(
+                index_elements=[BiometricConsent.usuario_id],
+                index_where=BiometricConsent.revocado_en.is_(None),
+            )
+        )
+        with OrmSession(self._engine) as db, db.begin():
+            db.execute(statement)
+
+    def revoke_consent(self, user_id, *, correlation_id) -> Revocation:
+        with OrmSession(self._engine) as db, db.begin():
+            # `now()` es el de la transacción: el `revocado_en` de la fila y el que se
+            # devuelve (para `creadas_antes` en `bio-svc`) son el mismo valor.
+            db.execute(
+                update(BiometricConsent)
+                .where(
+                    BiometricConsent.usuario_id == user_id, BiometricConsent.revocado_en.is_(None)
+                )
+                .values(revocado_en=func.now())
+            )
+            revoked_at, pending = db.execute(
+                select(
+                    func.max(BiometricConsent.revocado_en),
+                    func.bool_or(BiometricConsent.suprimida_en.is_(None)),
+                ).where(BiometricConsent.usuario_id == user_id)
+            ).one()
+            if revoked_at is None:  # enrolado antes de existir el consentimiento: nada que marcar
+                revoked_at, pending = db.scalar(select(func.now())), True
+            db.execute(
+                pg_insert(LockState)
+                .values(usuario_id=user_id, rostro_enrolado=False)
+                .on_conflict_do_update(
+                    index_elements=[LockState.usuario_id], set_={"rostro_enrolado": False}
+                )
+            )
+            db.execute(
+                update(Session)
+                .where(
+                    Session.usuario_id == user_id,
+                    Session.estado.not_in(FINISHED_SESSION_STATES),
+                )
+                .values(
+                    estado="REVOCADA",
+                    revocada_en=func.now(),
+                    motivo_revocacion="REVOCACION_CONSENTIMIENTO",
+                )
+            )
+            db.add(self._audit(correlation_id, user_id, "REVOCACION_CONSENTIMIENTO"))
+        return Revocation(revoked_at=revoked_at, deletion_pending=bool(pending))
+
+    def mark_template_deleted(self, user_id, *, revoked_at: datetime, correlation_id) -> None:
+        with OrmSession(self._engine) as db, db.begin():
+            db.execute(
+                update(BiometricConsent)
+                .where(
+                    BiometricConsent.usuario_id == user_id,
+                    BiometricConsent.revocado_en <= revoked_at,
+                    BiometricConsent.suprimida_en.is_(None),
+                )
+                .values(suprimida_en=func.now())
+            )
+            db.add(self._audit(correlation_id, user_id, "SUPRESION_PLANTILLA"))
+
+    @staticmethod
+    def _audit(correlation_id, user_id, action: str) -> Audit:
+        """Sin datos biométricos ni tokens: solo quién, qué y sobre quién (R8, R11)."""
+        return Audit(
+            correlation_id=correlation_id,
+            actor_id=user_id,
+            accion=action,
+            recurso=f"usuario/{user_id}",
+            resultado="OK",
+            servicio="auth-svc",
+        )
 
     def create_session(self, user_id: uuid.UUID, state: str, ip: str) -> uuid.UUID:
         session_id = uuid.uuid4()

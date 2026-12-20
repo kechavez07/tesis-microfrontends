@@ -129,6 +129,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/metricas_sesion.py\"; [ -f \"$f\" ] && python3 \"$f\" inicio || true",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -195,7 +204,22 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/metricas_sesion.py\"; [ -f \"$f\" ] && python3 \"$f\" fin || true",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   },
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "env": {
+    "METRICAS_HERRAMIENTA": "claude-code",
+    "METRICAS_NIVEL_RAZONAMIENTO": "medium"
+  }
 }
