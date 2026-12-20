@@ -111,4 +111,50 @@ describe('sessions in a real Redis', () => {
     );
     expect(await redis.exists(`sess:${sha256(first)}`, `sess:${sha256(second)}`)).toBe(0);
   });
+  it('[AUT-016] moving a presession on keeps its TTL and its other fields', async () => {
+    const presid = await service.createPresession({
+      ...presession,
+      siguienteFactor: 'CAMBIO_PASSWORD',
+    });
+    const key = `presess:${sha256(presid)}`;
+    await redis.expire(key, 120);
+
+    expect(await service.advancePresession(presid, 'CONFIGURAR_TOTP')).toBe(true);
+
+    expect(await redis.ttl(key)).toBeLessThanOrEqual(120);
+    expect(await redis.ttl(key)).toBeGreaterThan(100);
+    expect(JSON.parse((await redis.get(key)) as string)).toMatchObject({
+      usuario_ref: USER_ID,
+      siguiente_factor: 'CONFIGURAR_TOTP',
+      creada_en: expect.any(Number),
+    });
+  });
+
+  it('[AUT-018] moving on a presession that is gone creates nothing', async () => {
+    expect(await service.advancePresession('desconocida', 'TOTP')).toBe(false);
+    expect(await redis.keys('*')).toEqual([]);
+  });
+
+  it('[SES-017] a PENDIENTE_ENROLAMIENTO session lives at most 15 minutes', async () => {
+    const presid = await service.createPresession(presession);
+
+    const sid = (await service.activate(presid, {
+      ...identity,
+      estado: 'PENDIENTE_ENROLAMIENTO',
+    })) as string;
+
+    expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeLessThanOrEqual(900);
+    expect(await redis.ttl(`user_sessions:${USER_ID}`)).toBeLessThanOrEqual(900);
+  });
+  it('[BIO-025] a short pending session does not shorten the index of a longer one', async () => {
+    const active = await service.createPresession(presession);
+    await service.activate(active, identity);
+    const before = await redis.ttl(`user_sessions:${USER_ID}`);
+    const pendingPresid = await service.createPresession(presession);
+
+    await service.activate(pendingPresid, { ...identity, estado: 'PENDIENTE_ENROLAMIENTO' });
+
+    expect(await redis.ttl(`user_sessions:${USER_ID}`)).toBeGreaterThanOrEqual(before - 1);
+    expect(await redis.scard(`user_sessions:${USER_ID}`)).toBe(2);
+  });
 });

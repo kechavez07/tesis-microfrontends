@@ -1,4 +1,5 @@
 import type {
+  NextFactor,
   PresessionRecord,
   SessionRecord,
   SessionRepository,
@@ -29,6 +30,16 @@ export class InMemorySessionRepository implements SessionRepository {
   async findPresession(hash: string): Promise<PresessionRecord | null> {
     this.calls += 1;
     return this.live(this.presessions, hash);
+  }
+
+  async updatePresessionFactor(hash: string, factor: NextFactor): Promise<boolean> {
+    this.calls += 1;
+    const entry = this.presessions.get(hash);
+    if (!entry || entry.expiresAt <= this.now()) {
+      return false;
+    }
+    entry.value = { ...entry.value, siguienteFactor: factor };
+    return true;
   }
 
   async promote(
