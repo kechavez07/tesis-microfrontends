@@ -5,7 +5,9 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    CHAR,
     BigInteger,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Identity,
@@ -136,6 +138,35 @@ class AuthAttempt(Base):
     ip: Mapped[str] = mapped_column(INET)
     correlation_id: Mapped[uuid.UUID]
     creado_en: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BiometricConsent(Base):
+    """Histórico de versiones (1:N); como máximo uno vigente (`revocado_en` nulo) por usuario."""
+
+    __tablename__ = "consentimiento_biometrico"
+    __table_args__ = (
+        CheckConstraint(
+            "suprimida_en IS NULL OR revocado_en IS NOT NULL",
+            name="ck_consentimiento_supresion_tras_revocacion",
+        ),
+        Index("ix_consentimiento_usuario_otorgado", "usuario_id", "otorgado_en"),
+        Index(
+            "ux_consentimiento_vigente",
+            "usuario_id",
+            unique=True,
+            postgresql_where=text("revocado_en IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id"))
+    version_texto: Mapped[str] = mapped_column(String(32))
+    finalidad: Mapped[str] = mapped_column(Text)
+    otorgado_en: Mapped[datetime] = mapped_column(server_default=func.now())
+    revocado_en: Mapped[datetime | None]
+    suprimida_en: Mapped[datetime | None]
+    ip: Mapped[str] = mapped_column(INET)
+    evidencia_hash: Mapped[str] = mapped_column(CHAR(64))
 
 
 class Audit(Base):

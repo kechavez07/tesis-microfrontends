@@ -22,6 +22,15 @@ redis.call('SREM', KEYS[2], ARGV[1])
 return 1
 `;
 
+// One script: a session added between the read and the delete cannot survive the index.
+const REVOKE_USER = `
+for _, hash in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  redis.call('DEL', 'sess:' .. hash)
+end
+redis.call('DEL', KEYS[1])
+return 1
+`;
+
 export class RedisSessionRepository implements SessionRepository {
   constructor(private readonly redis: Redis) {}
 
@@ -103,6 +112,10 @@ export class RedisSessionRepository implements SessionRepository {
 
   async remove(sidHash: string, usuarioId: string): Promise<void> {
     await this.redis.eval(REMOVE, 2, sessionKey(sidHash), userKey(usuarioId), sidHash);
+  }
+
+  async revokeUser(usuarioId: string): Promise<void> {
+    await this.redis.eval(REVOKE_USER, 1, userKey(usuarioId));
   }
 
   async removePresession(presidHash: string): Promise<void> {
