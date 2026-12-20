@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1.7
+# Context: apps/mf-academico. Shared packages come in through the named context `packages`
+# (.github/unidades.json, docker-compose.ci.yml):
+#   docker build --build-context packages=packages apps/mf-academico
 FROM node:22.23.5-slim AS deps
-WORKDIR /app
+# Same relative path as in the repository, so `file:../../packages/<package>` resolves.
+WORKDIR /repo/apps/mf-academico
+COPY --from=packages shell-contract/package.json /repo/packages/shell-contract/
+COPY --from=packages shell-contract/src /repo/packages/shell-contract/src
 COPY package*.json ./
 RUN npm ci
 
@@ -16,7 +22,7 @@ RUN npm run build          # salida en dist/ con nombres con hash (inmutables)
 # manifest.json (contracts/manifiesto.md): the single built JS is renamed after its own SHA-384, so the
 # name always changes with the content, whatever the compiler called it. Same script in both modules.
 FROM node:22.23.5-slim AS manifest
-COPY --from=build /app/dist /dist
+COPY --from=build /repo/apps/mf-academico/dist /dist
 COPY <<'EOF' /manifest.mjs
 import { createHash } from 'crypto';
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
