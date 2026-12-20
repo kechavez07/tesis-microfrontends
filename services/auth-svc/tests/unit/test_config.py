@@ -143,3 +143,35 @@ def test_r12_el_arranque_falla_sin_secretos():
 
     assert result.returncode != 0
     assert "DB_HOST" in result.stderr
+
+
+def test_bio_025_la_url_de_bio_svc_es_opcional_y_por_defecto_la_del_contrato(env):
+    """[BIO-025] Sin `BIO_SVC_URL`, `http://bio-svc:8000` (`contracts/openapi/auth-bio.yaml`)."""
+    from app.config import load_settings
+
+    assert load_settings(env).bio_svc_url == "http://bio-svc:8000"
+    assert load_settings({**env, "BIO_SVC_URL": "https://bio:9000"}).bio_svc_url == (
+        "https://bio:9000"
+    )
+
+
+@pytest.mark.parametrize("value", ["", "bio-svc:8000", "ftp://bio-svc", "file:///tmp/x"])
+def test_bio_025_una_url_de_bio_svc_que_no_es_http_no_arranca(env, value):
+    """[BIO-025] Fallo cerrado, nombrando la variable."""
+    from app.config import ConfigError, load_settings
+
+    with pytest.raises(ConfigError, match="BIO_SVC_URL"):
+        load_settings({**env, "BIO_SVC_URL": value})
+
+
+def test_bio_025_el_arranque_entrega_la_url_de_bio_svc_al_cliente(env, monkeypatch):
+    """[BIO-025] `build_app` crea el cliente HTTP con la URL configurada."""
+    from app import main
+
+    captured = {}
+    monkeypatch.setattr(main.os, "environ", {**env, "BIO_SVC_URL": "http://bio:9000"})
+    monkeypatch.setattr(main, "create_app", lambda **kwargs: captured.update(kwargs))
+
+    main.build_app()
+
+    assert captured["bio_client"]._base_url == "http://bio:9000"

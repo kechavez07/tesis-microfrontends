@@ -1,0 +1,142 @@
+{
+  "moneda": "USD por millón de tokens",
+  "fuente": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "fecha_consulta": "2026-12-20",
+  "nota": "Costo equivalente a la API: el desarrollo se hizo con el plan Claude Pro (tarifa plana), no se pagó por token. Haiku 5.5 cobra la tarifa alta por petición cuando el prompt supera 100 000 tokens.",
+  "modelos": {
+    "claude-fable-5-2": {
+      "entrada": 8,
+      "cache_escritura_5m": 10,
+      "cache_escritura_1h": 16,
+      "cache_lectura": 0.2,
+      "salida": 40
+    },
+    "claude-mythos-5-2": {
+      "entrada": 8,
+      "cache_escritura_5m": 10,
+      "cache_escritura_1h": 16,
+      "cache_lectura": 0.2,
+      "salida": 40
+    },
+    "claude-opus-5-5": {
+      "entrada": 4,
+      "cache_escritura_5m": 5,
+      "cache_escritura_1h": 8,
+      "cache_lectura": 0.2,
+      "salida": 20
+    },
+    "claude-sonnet-5-5": {
+      "entrada": 2,
+      "cache_escritura_5m": 2.5,
+      "cache_escritura_1h": 4,
+      "cache_lectura": 0.1,
+      "salida": 10
+    },
+    "claude-haiku-5-5": {
+      "entrada": 0.1,
+      "cache_escritura_5m": 0.125,
+      "cache_escritura_1h": 0.2,
+      "cache_lectura": 0.01,
+      "salida": 0.5,
+      "umbral_prompt": 100000,
+      "sobre_umbral": {
+        "entrada": 0.5,
+        "cache_escritura_5m": 0.625,
+        "cache_escritura_1h": 1,
+        "cache_lectura": 0.05,
+        "salida": 2.5
+      }
+    },
+    "claude-fable-5-1": {
+      "entrada": 10,
+      "cache_escritura_5m": 12.5,
+      "cache_escritura_1h": 20,
+      "cache_lectura": 0.25,
+      "salida": 50
+    },
+    "claude-mythos-5-1": {
+      "entrada": 10,
+      "cache_escritura_5m": 12.5,
+      "cache_escritura_1h": 20,
+      "cache_lectura": 0.25,
+      "salida": 50
+    },
+    "claude-fable-5": {
+      "entrada": 10,
+      "cache_escritura_5m": 12.5,
+      "cache_escritura_1h": 20,
+      "cache_lectura": 1,
+      "salida": 50
+    },
+    "claude-mythos-5": {
+      "entrada": 10,
+      "cache_escritura_5m": 12.5,
+      "cache_escritura_1h": 20,
+      "cache_lectura": 1,
+      "salida": 50
+    },
+    "claude-opus-5": {
+      "entrada": 5,
+      "cache_escritura_5m": 6.25,
+      "cache_escritura_1h": 10,
+      "cache_lectura": 0.5,
+      "salida": 25
+    },
+    "claude-sonnet-5": {
+      "entrada": 2,
+      "cache_escritura_5m": 2.5,
+      "cache_escritura_1h": 4,
+      "cache_lectura": 0.2,
+      "salida": 10
+    },
+    "claude-opus-4-8": {
+      "entrada": 5,
+      "cache_escritura_5m": 6.25,
+      "cache_escritura_1h": 10,
+      "cache_lectura": 0.5,
+      "salida": 25
+    },
+    "claude-opus-4-7": {
+      "entrada": 5,
+      "cache_escritura_5m": 6.25,
+      "cache_escritura_1h": 10,
+      "cache_lectura": 0.5,
+      "salida": 25
+    },
+    "claude-opus-4-6": {
+      "entrada": 5,
+      "cache_escritura_5m": 6.25,
+      "cache_escritura_1h": 10,
+      "cache_lectura": 0.5,
+      "salida": 25
+    },
+    "claude-opus-4-5": {
+      "entrada": 5,
+      "cache_escritura_5m": 6.25,
+      "cache_escritura_1h": 10,
+      "cache_lectura": 0.5,
+      "salida": 25
+    },
+    "claude-sonnet-4-6": {
+      "entrada": 3,
+      "cache_escritura_5m": 3.75,
+      "cache_escritura_1h": 6,
+      "cache_lectura": 0.3,
+      "salida": 15
+    },
+    "claude-sonnet-4-5": {
+      "entrada": 3,
+      "cache_escritura_5m": 3.75,
+      "cache_escritura_1h": 6,
+      "cache_lectura": 0.3,
+      "salida": 15
+    },
+    "claude-haiku-4-5": {
+      "entrada": 1,
+      "cache_escritura_5m": 1.25,
+      "cache_escritura_1h": 2,
+      "cache_lectura": 0.1,
+      "salida": 5
+    }
+  }
+}

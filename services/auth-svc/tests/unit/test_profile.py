@@ -21,7 +21,7 @@ def read_profile(client, signing_key):
 def test_aut_023_el_perfil_exige_enrolamiento_solo_sin_rostro_registrado(
     add_account, repository, read_profile, face_enrolled, enrollment_required
 ):
-    """[AUT-023] `enrolamiento_requerido` es la negación de `rostro_enrolado` (INTERIM #70/#103)."""
+    """[AUT-023] Con consentimiento vigente, `enrolamiento_requerido` niega `rostro_enrolado`."""
     account = add_account(face_enrolled=face_enrolled)
     repository.names[account.user_id] = "Ana Torres"
 
