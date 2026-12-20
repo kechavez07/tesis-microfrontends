@@ -148,4 +148,6 @@ def confirm_totp(
             repository.reset_totp_failures(user_id)
             return TotpResult(assertion=assertion)
 
-    return reject_code(repository, user_id=user_id, session_id=session_id, record=record)
+    return reject_code(
+        repository, user_id=user_id, session_id=session_id, ip=ip, correlation_id=correlation_id
+    )

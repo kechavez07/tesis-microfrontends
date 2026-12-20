@@ -289,6 +289,27 @@ def test_aut_022_un_codigo_incorrecto_no_activa_y_cuenta_como_fallo(
     assert repository.session(session_id)["state"] == "PENDIENTE_CONFIG_TOTP"
 
 
+def test_aut_022_el_fallo_registra_contador_e_intento_en_una_sola_llamada(
+    pending, configure, confirm, repository, monkeypatch
+):
+    """[AUT-022] [AUT-011] La confirmación comparte el camino de fallo unificado (#204)."""
+    account, session_id = pending()
+    secret = _provision(configure, account, session_id)
+
+    def separate(*_, **__):
+        raise AssertionError("el intento de un fallo no se escribe en una transacción aparte")
+
+    monkeypatch.setattr(repository, "record_attempt", separate)
+
+    response = confirm(account, session_id, totp_code(secret, offset=5))
+
+    assert (response.status_code, response.json()) == (401, GENERIC_401)
+    assert repository.session_failures[session_id] == 1
+    assert [(a["factor"], a["result"]) for a in repository.attempts] == [
+        ("TOTP", "FALLO_CREDENCIAL")
+    ]
+
+
 def test_aut_022_el_quinto_fallo_termina_la_presesion(pending, configure, confirm, repository):
     """[AUT-022] [AUT-011] Al quinto fallo `presesion_terminada = true`; antes, `false`."""
     account, session_id = pending()

@@ -206,6 +206,48 @@ def test_aut_012_cinco_fallos_acumulados_en_la_cuenta_la_bloquean_15_minutos(
     )
 
 
+def _no_separate_attempt(*_, **__):
+    raise AssertionError("el intento de un fallo no se escribe en una transacción aparte")
+
+
+def test_aut_011_el_fallo_registra_contador_e_intento_en_una_sola_llamada(
+    enroll, verify, repository, monkeypatch
+):
+    """[AUT-011] Contador de presesión e `intento_autenticacion` se confirman juntos (#204)."""
+    account, session_id = enroll()
+    monkeypatch.setattr(repository, "record_attempt", _no_separate_attempt)
+    request_id = uuid.uuid4()
+
+    response = verify(account, session_id, _wrong(), request_id=request_id)
+
+    assert (response.status_code, response.json()) == (401, UNIFORM_401)
+    assert repository.session_failures[session_id] == 1
+    assert repository.attempts == [
+        {
+            "user_id": account.user_id,
+            "factor": "TOTP",
+            "result": "FALLO_CREDENCIAL",
+            "ip": IP,
+            "correlation_id": request_id,
+        }
+    ]
+
+
+def test_aut_012_el_fallo_que_bloquea_registra_bloqueado_en_la_misma_llamada(
+    enroll, verify, repository, monkeypatch
+):
+    """[AUT-012] El quinto fallo acumulado fija el bloqueo y el intento `BLOQUEADO` a la vez."""
+    account, session_id = enroll()
+    repository.totp_failures[account.user_id] = 4
+    monkeypatch.setattr(repository, "record_attempt", _no_separate_attempt)
+
+    response = verify(account, session_id, _wrong())
+
+    assert response.json() == {**UNIFORM_401, "presesion_terminada": True}
+    assert repository.locks[account.user_id] > datetime.now(UTC)
+    assert [(a["factor"], a["result"]) for a in repository.attempts] == [("TOTP", "BLOQUEADO")]
+
+
 def test_aut_012_durante_el_bloqueo_un_totp_valido_se_rechaza(enroll, verify, repository):
     """[AUT-012] Presesión previa, código válido y cuenta bloqueada: 401, sin sesión ni paso."""
     account, session_id = enroll(locked_until=datetime.now(UTC) + timedelta(minutes=10))

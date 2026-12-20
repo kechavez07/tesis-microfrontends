@@ -308,11 +308,23 @@ def test_aut_022_el_quinto_fallo_revoca_la_presesion_de_configuracion(
 
     for _ in range(4):
         failure = repo.register_totp_failure(
-            user_id, session_id, session_limit=5, account_limit=50, lock_for=timedelta(minutes=15)
+            user_id,
+            session_id,
+            session_limit=5,
+            account_limit=50,
+            lock_for=timedelta(minutes=15),
+            ip="203.0.113.7",
+            correlation_id=uuid.uuid4(),
         )
         assert session_row(session_id).estado == "PENDIENTE_CONFIG_TOTP"
     last = repo.register_totp_failure(
-        user_id, session_id, session_limit=5, account_limit=50, lock_for=timedelta(minutes=15)
+        user_id,
+        session_id,
+        session_limit=5,
+        account_limit=50,
+        lock_for=timedelta(minutes=15),
+        ip="203.0.113.7",
+        correlation_id=uuid.uuid4(),
     )
 
     assert (failure.session_failures, last.session_failures) == (4, 5)
