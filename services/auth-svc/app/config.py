@@ -10,6 +10,8 @@ from sqlalchemy.engine import URL
 
 from app.passwords import MAX_CONCURRENCY, default_concurrency
 
+DEFAULT_BIO_SVC_URL = "http://bio-svc:8000"  # `contracts/openapi/auth-bio.yaml`, red net-bio
+
 
 class ConfigError(Exception):
     pass
@@ -42,6 +44,17 @@ class Settings(DatabaseSettings):
     smtp_password: str = field(repr=False)
     assertion_signing_key: ec.EllipticCurvePrivateKey = field(repr=False)
     argon2_concurrency: int
+    bio_svc_url: str = DEFAULT_BIO_SVC_URL
+
+
+def _bio_svc_url(values: Mapping[str, str]) -> str:
+    """Opcional; si está definida debe ser una URL http o https."""
+    url = values.get("BIO_SVC_URL")
+    if url is None:
+        return DEFAULT_BIO_SVC_URL
+    if not url.startswith(("http://", "https://")):
+        raise ConfigError("BIO_SVC_URL debe ser una URL http o https")
+    return url
 
 
 def _concurrency(env: Mapping[str, str], name: str) -> int:
@@ -113,4 +126,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         smtp_password=load_secret(env, "SMTP_PASSWORD_FILE"),
         assertion_signing_key=_signing_key(env, "AUTH_ASSERTION_SIGNING_KEY_FILE"),
         argon2_concurrency=_concurrency(env, "ARGON2_CONCURRENCIA"),
+        bio_svc_url=_bio_svc_url(env),
     )
