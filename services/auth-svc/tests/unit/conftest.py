@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from support import EMAIL, KID, NOW, PASSWORD, FakeRepository, ec_key, internal_token
+from support import EMAIL, KID, NOW, PASSWORD, FakeBio, FakeRepository, ec_key, internal_token
 
 
 @pytest.fixture
@@ -27,7 +27,12 @@ def assertion_key():
 
 
 @pytest.fixture
-def client(repository, signing_key, verifier, assertion_key):
+def bio():
+    return FakeBio()
+
+
+@pytest.fixture
+def client(repository, signing_key, verifier, assertion_key, bio):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
@@ -39,6 +44,7 @@ def client(repository, signing_key, verifier, assertion_key):
             key_resolver=public_keys.get,
             verifier=verifier,
             assertion_key=assertion_key,
+            bio_client=bio,
             clock=lambda: NOW,
         )
     )
@@ -55,6 +61,7 @@ def add_account(repository, verifier):
             "active": True,
             "face_enrolled": True,
             "biometrics_disabled": False,
+            "consent_active": True,
         }
         values.update(fields)
         account = Account(**values)

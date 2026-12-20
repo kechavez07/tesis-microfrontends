@@ -1,5 +1,5 @@
 import { createPublicKey, randomUUID, type KeyObject } from 'node:crypto';
-import { calculateJwkThumbprint, SignJWT } from 'jose';
+import { calculateJwkThumbprint, jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import type { Role } from '../session/session.repository';
 
 export type Audience = 'auth-svc' | 'bio-svc' | 'admin-svc' | 'academico-svc' | 'biblioteca-svc';
@@ -21,6 +21,10 @@ export interface TokenClaims {
   amr?: string[];
   /** Hash of the session identifier; mandatory for `aud=admin-svc` (ADR-0020). */
   sid?: string;
+  /** Actor of a token exchange (ADR-0020). */
+  act?: { sub: string };
+  /** Epoch seconds: `exp` never goes past it (an exchanged token cannot outlive its origin). */
+  notAfter?: number;
 }
 
 const TTL_SECONDS = 300;
@@ -69,6 +73,25 @@ export class InternalTokenIssuer {
     return this.published;
   }
 
+  /**
+   * Validates a token this issuer signed, as a consumer would (contract, steps 1-6).
+   * Rejects with anything that is not a valid token for `aud`.
+   */
+  async verify(token: string, aud: Audience): Promise<JWTPayload> {
+    const { payload } = await jwtVerify(token, createPublicKey(this.key), {
+      algorithms: ['ES256'],
+      typ: 'at+jwt',
+      issuer: ISSUER,
+      audience: aud,
+      clockTolerance: 30,
+      currentDate: new Date(this.now()),
+    });
+    if (payload.iat === undefined || (payload.exp as number) - payload.iat > TTL_SECONDS) {
+      throw new Error('token lifetime above 300 s');
+    }
+    return payload;
+  }
+
   /** Refuses, signing nothing, any state/audience pair the table does not list. */
   async issue(state: IssuerState, aud: Audience, claims: TokenClaims): Promise<string> {
     if (!Object.hasOwn(ALLOWED, state) || !ALLOWED[state].includes(aud)) {
@@ -79,6 +102,7 @@ export class InternalTokenIssuer {
       roles: claims.roles,
       ...(claims.amr && { amr: claims.amr }),
       ...(claims.sid && { sid: claims.sid }),
+      ...(claims.act && { act: claims.act }),
     };
     return new SignJWT(payload)
       .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: (await this.published).kid })
@@ -86,7 +110,7 @@ export class InternalTokenIssuer {
       .setSubject(claims.sub)
       .setAudience(aud)
       .setIssuedAt(iat)
-      .setExpirationTime(iat + TTL_SECONDS)
+      .setExpirationTime(Math.min(iat + TTL_SECONDS, claims.notAfter ?? Infinity))
       .setJti(randomUUID())
       .sign(this.key);
   }

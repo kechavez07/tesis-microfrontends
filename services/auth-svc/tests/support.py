@@ -12,6 +12,7 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from app.profile import Profile
 from app.second_factor import TotpCompletion
 
 KID = "kid-prueba"
@@ -78,6 +79,8 @@ class FakeRepository:
         self.totp_failures = {}  # user_id -> fallos de TOTP acumulados en la cuenta
         self.session_failures = {}  # session_id -> fallos de TOTP de la presesión
         self.user_roles = {}  # user_id -> roles
+        self.names = {}  # user_id -> nombre completo
+        self.consents = []  # consentimiento_biometrico: dicts con user_id, version, ...
 
     def find_account(self, email):
         account = self.accounts.get(email.lower())
@@ -88,6 +91,12 @@ class FakeRepository:
             failed_passwords=self.failures.get(account.user_id, account.failed_passwords),
             locked_until=self.locks.get(account.user_id, account.locked_until),
         )
+
+    def find_profile(self, user_id):
+        account = self.find_account_by_id(user_id)
+        if account is None:
+            return None
+        return Profile(self.names[user_id], account.face_enrolled, account.consent_active)
 
     def register_password_failure(self, user_id, *, limit, lock_for):
         """En la base real es una sola sentencia; devuelve `bloqueada_hasta` si hay bloqueo."""
@@ -117,6 +126,25 @@ class FakeRepository:
         )
         return session_id
 
+    def complete_password_change(self, user_id, session_id, *, old_hash, new_hash, next_state):
+        """En la base real, una sola transacción: compara el hash, cambia y revoca las demás."""
+        email, account = next((e, a) for e, a in self.accounts.items() if a.user_id == user_id)
+        session = self.session(session_id)
+        if account.password_hash != old_hash or session["state"] != "PENDIENTE_CAMBIO_PASSWORD":
+            return False
+        self.accounts[email] = replace(account, password_hash=new_hash, must_change_password=False)
+        self.failures[user_id] = 0
+        session["state"] = next_state
+        for other in self.sessions:
+            if (
+                other is not session
+                and other["user_id"] == user_id
+                and other["state"] not in ("EXPIRADA", "REVOCADA")
+            ):
+                other["state"] = "REVOCADA"
+                other["reason"] = "CAMBIO_PASSWORD"
+        return True
+
     # --- TOTP: lo que el servicio necesita del repositorio (los secretos llegan ya descifrados) ---
 
     def session(self, session_id):
@@ -132,13 +160,92 @@ class FakeRepository:
         account = next((a for a in self.accounts.values() if a.user_id == user_id), None)
         if account is None:
             return None
-        return replace(account, locked_until=self.locks.get(user_id, account.locked_until))
+        email = next(e for e, a in self.accounts.items() if a.user_id == user_id)
+        return replace(
+            account,
+            email=email,
+            failed_passwords=self.failures.get(user_id, account.failed_passwords),
+            locked_until=self.locks.get(user_id, account.locked_until),
+        )
 
     def roles(self, user_id):
         return self.user_roles.get(user_id, [])
 
     def get_totp(self, user_id):
         return self.totp.get(user_id)
+
+    def _update_account(self, user_id, **fields):
+        email, account = next((e, a) for e, a in self.accounts.items() if a.user_id == user_id)
+        self.accounts[email] = replace(account, **fields)
+
+    def grant_consent(self, user_id, *, version, ip, evidence_hash, granted_at):
+        """Sin duplicar: con consentimiento vigente de esa versión no inserta otra fila."""
+        if any(
+            c["user_id"] == user_id and c["version"] == version and c["revoked_at"] is None
+            for c in self.consents
+        ):
+            return
+        self.consents.append(
+            {
+                "user_id": user_id,
+                "version": version,
+                "ip": ip,
+                "granted_at": granted_at,
+                "evidence_hash": evidence_hash,
+                "revoked_at": None,
+                "deleted_at": None,
+            }
+        )
+        self._update_account(user_id, consent_active=True)
+
+    def revoke_consent(self, user_id, *, correlation_id):
+        """En la base real, una sola transacción."""
+        now = datetime.now(UTC)
+        rows = [c for c in self.consents if c["user_id"] == user_id]
+        for row in rows:
+            if row["revoked_at"] is None:
+                row["revoked_at"] = now
+        self._update_account(user_id, face_enrolled=False, consent_active=False)
+        for other in self.sessions:
+            if other["user_id"] == user_id and other["state"] not in ("EXPIRADA", "REVOCADA"):
+                other["state"], other["reason"] = "REVOCADA", "REVOCACION_CONSENTIMIENTO"
+        self.audit.append((correlation_id, "REVOCACION_CONSENTIMIENTO", f"usuario/{user_id}", "OK"))
+        return SimpleNamespace(
+            revoked_at=max((c["revoked_at"] for c in rows), default=now),
+            deletion_pending=any(c["deleted_at"] is None for c in rows) if rows else True,
+        )
+
+    def mark_template_deleted(self, user_id, *, revoked_at, correlation_id):
+        for row in self.consents:
+            if row["user_id"] == user_id and row["deleted_at"] is None:
+                row["deleted_at"] = datetime.now(UTC)
+        self.audit.append((correlation_id, "SUPRESION_PLANTILLA", f"usuario/{user_id}", "OK"))
+
+    def replace_provisional_totp(self, user_id, secret):
+        """Solo sustituye un secreto sin activar; en la base real, una sola sentencia."""
+        current = self.totp.get(user_id)
+        if current is not None and current.active:
+            return False
+        self.totp[user_id] = SimpleNamespace(secret=secret, active=False, last_step=None)
+        return True
+
+    def activate_totp(self, session_id, *, user_id, step, ip, correlation_id):
+        """En la base real, una sola transacción: activa, consume el paso y mueve la sesión."""
+        session = self.session(session_id)
+        if session["state"] != "PENDIENTE_CONFIG_TOTP":
+            return TotpCompletion.SESSION_CLOSED
+        factor = self.totp.get(user_id)
+        locked = self.locks.get(user_id)
+        if factor is None or factor.active or (locked is not None and locked > datetime.now(UTC)):
+            return TotpCompletion.STEP_REJECTED
+        factor.active, factor.last_step = True, step
+        session["state"], session["amr"] = "PENDIENTE_ENROLAMIENTO", ["pwd", "otp"]
+        email, account = next((e, a) for e, a in self.accounts.items() if a.user_id == user_id)
+        self.accounts[email] = replace(account, totp_active=True)
+        self.record_attempt(
+            user_id=user_id, factor="TOTP", result="OK", ip=ip, correlation_id=correlation_id
+        )
+        return TotpCompletion.COMPLETED
 
     def _consume_totp_step(self, user_id, step):
         """Comparar y cambiar: un paso solo se acepta si es posterior al último usado."""
@@ -206,3 +313,20 @@ class FakeRepository:
     def ping(self):
         if not self.alive:
             raise ConnectionError("db.interna:5432 sin respuesta")
+
+
+class FakeBio:
+    """`bio-svc` en la prueba: registra las llamadas de supresión."""
+
+    def __init__(self):
+        self.calls = []
+        self.ok = True
+        self.error = None
+
+    def delete_templates(self, user_id, *, before, token, correlation_id):
+        self.calls.append(
+            {"user_id": user_id, "before": before, "token": token, "correlation_id": correlation_id}
+        )
+        if self.error is not None:
+            raise self.error
+        return self.ok

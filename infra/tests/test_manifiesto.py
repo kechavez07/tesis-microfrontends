@@ -16,7 +16,7 @@ import uuid
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 # Module name -> path of the build output inside the `build` stage.
-MODULOS = {"academico": "app/dist", "biblioteca": "repo/apps/mf-biblioteca/dist"}
+MODULOS = {"academico": "repo/apps/mf-academico/dist", "biblioteca": "repo/apps/mf-biblioteca/dist"}
 HTML = "/usr/share/nginx/html"
 
 
@@ -28,8 +28,8 @@ def construir(nombre, etiqueta, salida_falsa=None):
     """Builds the runtime image; `salida_falsa` replaces the whole `build` stage."""
     # --load: CI selects a buildx builder that would otherwise keep the image out of the daemon.
     args = ["build", "--load", "--target", "runtime", "-t", etiqueta]
-    if nombre == "biblioteca":
-        args += ["--build-context", "packages=packages"]
+    # Both modules take shared packages through the named context `packages` (issues #171, #241).
+    args += ["--build-context", "packages=packages"]
     if salida_falsa:
         args += ["--build-context", f"build={salida_falsa}"]
     return docker(*args, f"apps/mf-{nombre}", check=False)

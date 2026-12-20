@@ -4,6 +4,5 @@ lint:             ; vendor/bin/pint --test
 test-unit:        ; vendor/bin/phpunit --testsuite=Unit
 migrate:          ; php artisan migrate --force
 test-integration: ; vendor/bin/phpunit --testsuite=Integration
-# sin pruebas de contrato hasta #97
-test-contract:    ; @true
+test-contract:    ; vendor/bin/phpunit --testsuite=Contract
 ci: lint test-unit migrate test-integration test-contract

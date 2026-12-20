@@ -105,6 +105,17 @@ export class SessionService {
     return record && record.expiraAbsoluta > this.now() ? record : null;
   }
 
+  /** A live session by the hash a token carries in `sid` (no inactivity renewal). */
+  async findByHash(sidHash: string): Promise<SessionRecord | null> {
+    const record = await this.repository.find(sidHash);
+    return record && record.expiraAbsoluta > this.now() ? record : null;
+  }
+
+  /** Deletes every session of a user (admin-svc revocation, TOK-021). Idempotent. */
+  revokeUser(usuarioId: string): Promise<void> {
+    return this.repository.revokeUser(usuarioId);
+  }
+
   /** Reads a live session and renews its inactivity window, capped by the absolute limit. */
   async touch(sid: string): Promise<LiveSession | null> {
     const record = await this.peek(sid);
