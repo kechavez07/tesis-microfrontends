@@ -240,11 +240,12 @@ class SqlRepository(UserAdminQueries):
         return TotpState(secret, row.activado_en is not None, row.ultimo_paso_usado)
 
     def register_totp_failure(
-        self, user_id, session_id, *, session_limit, account_limit, lock_for
+        self, user_id, session_id, *, session_limit, account_limit, lock_for, ip, correlation_id
     ) -> TotpFailure:
         # Una sentencia con dos contadores (presesión y cuenta). Al llegar al límite la
         # presesión pasa a REVOCADA y la cuenta se bloquea con el contador a 0, como con la
-        # contraseña; el bloqueo vigente no se extiende.
+        # contraseña; el bloqueo vigente no se extiende. El intento se inserta en la misma
+        # transacción (#204): un fallo que no deja traza tampoco cuenta.
         statement = text(
             """
             WITH s AS (
@@ -305,6 +306,15 @@ class SqlRepository(UserAdminQueries):
         }
         with OrmSession(self._engine) as db, db.begin():
             row = db.execute(statement, params).one()
+            db.add(
+                AuthAttempt(
+                    usuario_id=user_id,
+                    factor="TOTP",
+                    resultado="BLOQUEADO" if row.locked_until is not None else "FALLO_CREDENCIAL",
+                    ip=ip,
+                    correlation_id=correlation_id,
+                )
+            )
         return TotpFailure(row.session_failures or 0, row.locked_until)
 
     def reset_totp_failures(self, user_id: uuid.UUID) -> None:

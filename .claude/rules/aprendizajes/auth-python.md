@@ -15,3 +15,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-15 · #233 · `rowcount` de un `INSERT … ON CONFLICT` hecho con una entidad ORM no es fiable: usa `.returning(...)` y comprueba si devolvió fila.
 - 2026-12-15 · #233 · Dobles de `FakeRepository`: `find_account_by_id` y `find_account` deben aplicar los mismos contadores (`failures`, `locks`), o las pruebas de bloqueo pasan en falso.
 
+- 2026-12-20 · #204 · Sin Docker: `pip install --user uv`, `uv venv --python 3.12` y `pgserver` dan Postgres embebido para `make test-integration`; le falta `citext` (falla ADM-004 y AUT-001 por mayúsculas), así que el CI en imagen sigue siendo la referencia.

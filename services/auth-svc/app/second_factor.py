@@ -1,7 +1,6 @@
 """Segundo factor TOTP (diagrama 3): decide en el servidor; MediaPipe no interviene (R7)."""
 
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
@@ -69,8 +68,12 @@ class TotpRepository(Protocol):
         session_limit: int,
         account_limit: int,
         lock_for: timedelta,
+        ip: str,
+        correlation_id: uuid.UUID,
     ) -> TotpFailure:
-        """Suma un fallo a la presesión y a la cuenta; bloquea y reinicia al llegar al límite."""
+        """En una transacción: suma un fallo a la presesión y a la cuenta (bloquea y reinicia al
+        llegar al límite) y registra el intento `TOTP` (`BLOQUEADO` si la cuenta queda bloqueada,
+        si no `FALLO_CREDENCIAL`). Si el intento no se puede registrar, el fallo no cuenta."""
         ...
 
     def reset_totp_failures(self, user_id: uuid.UUID) -> None: ...
@@ -181,7 +184,9 @@ def verify_totp(
                 )
             return TotpResult(assertion=assertion)
 
-    return reject_code(repository, user_id=user_id, session_id=session_id, record=record)
+    return reject_code(
+        repository, user_id=user_id, session_id=session_id, ip=ip, correlation_id=correlation_id
+    )
 
 
 def reject_code(
@@ -189,16 +194,21 @@ def reject_code(
     *,
     user_id: uuid.UUID,
     session_id: uuid.UUID,
-    record: Callable[[str], None],
+    ip: str,
+    correlation_id: uuid.UUID,
 ) -> TotpResult:
-    """Un código que no vale: cuenta para la presesión y para la cuenta (AUT-011, AUT-012)."""
+    """Un código que no vale: cuenta para la presesión y para la cuenta (AUT-011, AUT-012).
+
+    Contadores e intento se confirman juntos en el repositorio (#204).
+    """
     failure = repository.register_totp_failure(
         user_id,
         session_id,
         session_limit=TOTP_SESSION_LIMIT,
         account_limit=TOTP_ACCOUNT_LIMIT,
         lock_for=ACCOUNT_LOCK,
+        ip=ip,
+        correlation_id=correlation_id,
     )
     locked = failure.locked_until is not None
-    record("BLOQUEADO" if locked else "FALLO_CREDENCIAL")
     return TotpResult(session_terminated=locked or failure.session_failures >= TOTP_SESSION_LIMIT)

@@ -258,8 +258,10 @@ class FakeRepository:
         factor.last_step = step
         return True
 
-    def register_totp_failure(self, user_id, session_id, *, session_limit, account_limit, lock_for):
-        """En la base real, una sola sentencia por contador. Devuelve el estado tras el fallo."""
+    def register_totp_failure(
+        self, user_id, session_id, *, session_limit, account_limit, lock_for, ip, correlation_id
+    ):
+        """En la base real, contadores e intento en una transacción. Devuelve el estado."""
         self.session_failures[session_id] = self.session_failures.get(session_id, 0) + 1
         self.totp_failures[user_id] = self.totp_failures.get(user_id, 0) + 1
         if self.session_failures[session_id] >= session_limit:
@@ -270,9 +272,16 @@ class FakeRepository:
             self.locks[user_id] = now + lock_for
             self.totp_failures[user_id] = 0  # igual que con la contraseña
         locked = self.locks.get(user_id)
+        locked_until = locked if locked is not None and locked > now else None
+        self._append_attempt(
+            user_id=user_id,
+            factor="TOTP",
+            result="BLOQUEADO" if locked_until is not None else "FALLO_CREDENCIAL",
+            ip=ip,
+            correlation_id=correlation_id,
+        )
         return SimpleNamespace(
-            session_failures=self.session_failures[session_id],
-            locked_until=locked if locked is not None and locked > now else None,
+            session_failures=self.session_failures[session_id], locked_until=locked_until
         )
 
     def reset_totp_failures(self, user_id):
@@ -297,6 +306,11 @@ class FakeRepository:
         return TotpCompletion.COMPLETED if completed else TotpCompletion.SESSION_CLOSED
 
     def record_attempt(self, *, user_id, factor, result, ip, correlation_id):
+        self._append_attempt(
+            user_id=user_id, factor=factor, result=result, ip=ip, correlation_id=correlation_id
+        )
+
+    def _append_attempt(self, *, user_id, factor, result, ip, correlation_id):
         self.attempts.append(
             {
                 "user_id": user_id,

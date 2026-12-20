@@ -83,9 +83,15 @@ def _complete(repository, user_id, session_id, step):
     )
 
 
-def _fail(repository, user_id, session_id):
+def _fail(repository, user_id, session_id, *, ip=IP, correlation_id=None):
     return repository.register_totp_failure(
-        user_id, session_id, session_limit=LIMIT, account_limit=LIMIT, lock_for=LOCK
+        user_id,
+        session_id,
+        session_limit=LIMIT,
+        account_limit=LIMIT,
+        lock_for=LOCK,
+        ip=ip,
+        correlation_id=correlation_id or uuid.uuid4(),
     )
 
 
@@ -240,6 +246,53 @@ def test_aut_012_cinco_fallos_en_presesiones_distintas_bloquean_y_reinician_el_c
     assert abs((locked_until - datetime.now(UTC)) - LOCK) < timedelta(seconds=10)
     row = _row(engine, "SELECT fallos_totp FROM estado_bloqueo WHERE usuario_id = :u", u=user_id)
     assert row.fallos_totp == 0
+
+
+def _attempts(engine, user_id):
+    with engine.connect() as connection:
+        return connection.execute(
+            text(
+                "SELECT factor::text AS factor, resultado::text AS resultado, host(ip) AS ip, "
+                "correlation_id FROM intento_autenticacion WHERE usuario_id = :u ORDER BY id"
+            ),
+            {"u": user_id},
+        ).all()
+
+
+def test_aut_011_cada_fallo_deja_su_intento_en_la_misma_transaccion(
+    engine, totp_repository, make_user, make_session
+):
+    """[AUT-011] [AUT-012] #204: contadores e intento juntos; el quinto fallo es `BLOQUEADO`."""
+    user_id, _ = make_user()
+    correlation_ids = [uuid.uuid4() for _ in range(LIMIT)]
+
+    for correlation_id in correlation_ids:
+        _fail(totp_repository, user_id, make_session(user_id), correlation_id=correlation_id)
+
+    rows = _attempts(engine, user_id)
+    assert [(r.factor, r.resultado, r.ip) for r in rows] == [("TOTP", "FALLO_CREDENCIAL", IP)] * (
+        LIMIT - 1
+    ) + [("TOTP", "BLOQUEADO", IP)]
+    assert [r.correlation_id for r in rows] == correlation_ids
+
+
+def test_aut_011_si_no_se_puede_registrar_el_intento_no_cuenta_el_fallo(
+    engine, totp_repository, make_user, make_session
+):
+    """[AUT-011] [AUT-012] #204: un fallo sin traza no cuenta, ni en la presesión ni la cuenta."""
+    user_id, _ = make_user()
+    session_id = make_session(user_id)
+
+    with pytest.raises(DBAPIError):
+        _fail(totp_repository, user_id, session_id, ip="no-es-una-ip")
+
+    session = _row(engine, "SELECT fallos_totp FROM sesion WHERE id = :id", id=session_id)
+    account = _row(
+        engine, "SELECT count(*) AS n FROM estado_bloqueo WHERE usuario_id = :u", u=user_id
+    )
+    assert session.fallos_totp == 0
+    assert account.n == 0
+    assert _attempts(engine, user_id) == []
 
 
 def test_aut_012_vencido_el_bloqueo_hay_cinco_intentos_nuevos(
