@@ -52,3 +52,6 @@ compose.log
 metricas/.sesion-activa.json
 metricas/.ultima-actividad
 metricas/salidas/
+metricas/.sesion-claude.json
+metricas/.sesion-extra.json
+metricas/.github-cache.json
