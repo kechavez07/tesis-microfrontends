@@ -18,6 +18,10 @@ const PRESESSION_PATHS = new Set([
   '/bff/auth/face/verify',
 ]);
 
+// Called by admin-svc on net-app with a bearer token, never by a browser: no cookie, no Origin.
+// The route authenticates the token itself and fails closed. Exact paths, never prefixes.
+const INTERNAL_PATHS = new Set(['/internal/token/intercambio', '/internal/sesiones/revocacion']);
+
 // R6: facial captures are the only multipart requests.
 const MULTIPART_PATHS = new Set(FACE_CAPTURE_PATHS);
 
@@ -63,7 +67,8 @@ export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
       next();
       return;
     }
-    if (req.get('origin') !== appOrigin) {
+    const internal = req.method === 'POST' && INTERNAL_PATHS.has(req.path);
+    if (!internal && req.get('origin') !== appOrigin) {
       reject(req, res, 'origin_rejected');
       return;
     }
@@ -72,7 +77,7 @@ export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
       reject(req, res, 'content_type_rejected');
       return;
     }
-    if (req.method === 'POST' && PRESESSION_PATHS.has(req.path)) {
+    if (internal || (req.method === 'POST' && PRESESSION_PATHS.has(req.path))) {
       next();
       return;
     }

@@ -4,7 +4,7 @@ import type { Redis } from 'ioredis';
 import { createRedis } from '../../src/redis';
 import { RedisSessionRepository } from '../../src/session/redis-session.repository';
 import { SessionService } from '../../src/session/session.service';
-import { identity, presession, USER_ID } from '../support/identities';
+import { identity, OTHER_USER_ID, presession, USER_ID } from '../support/identities';
 import { redisSettings } from '../support/redis-settings';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -90,5 +90,25 @@ describe('sessions in a real Redis', () => {
     await service.touch(sid);
 
     expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeGreaterThan(890);
+  });
+
+  async function activateFor(usuarioId: string): Promise<string> {
+    const presid = await service.createPresession({ ...presession, usuarioRef: usuarioId });
+    return (await service.activate(presid, { ...identity, usuarioId })) as string;
+  }
+
+  it('[TOK-021] revokeUser deletes each sess:* of user_sessions:{id} and then the index, only theirs', async () => {
+    const other = await activateFor(OTHER_USER_ID);
+    const first = await activateFor(USER_ID);
+    const second = await activateFor(USER_ID);
+    const repository = new RedisSessionRepository(redis);
+
+    await repository.revokeUser(USER_ID);
+    await repository.revokeUser(USER_ID);
+
+    expect((await redis.keys('*')).sort()).toEqual(
+      [`sess:${sha256(other)}`, `user_sessions:${OTHER_USER_ID}`].sort(),
+    );
+    expect(await redis.exists(`sess:${sha256(first)}`, `sess:${sha256(second)}`)).toBe(0);
   });
 });

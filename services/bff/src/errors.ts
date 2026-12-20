@@ -6,6 +6,7 @@ const CODES: Record<number, string> = {
   403: 'prohibido',
   404: 'no_encontrado',
   413: 'carga_demasiado_grande',
+  503: 'servicio_no_disponible',
 };
 
 /** body-parser errors are not `HttpException`s; `expose` marks the ones the client caused. */
@@ -23,7 +24,7 @@ export class GenericExceptionFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     const status =
       exception instanceof HttpException ? exception.getStatus() : (parserStatus(exception) ?? 500);
-    const error = status >= 500 ? 'error_interno' : (CODES[status] ?? 'solicitud_invalida');
+    const error = CODES[status] ?? (status >= 500 ? 'error_interno' : 'solicitud_invalida');
     response.status(status).json({ error });
   }
 }
