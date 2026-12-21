@@ -221,6 +221,27 @@ class FakeRepository:
                 row["deleted_at"] = datetime.now(UTC)
         self.audit.append((correlation_id, "SUPRESION_PLANTILLA", f"usuario/{user_id}", "OK"))
 
+    def pending_deletions(self):
+        return list(
+            dict.fromkeys(
+                c["user_id"]
+                for c in self.consents
+                if c["revoked_at"] is not None and c["deleted_at"] is None
+            )
+        )
+
+    def complete_pending_deletion(self, user_id, attempt, *, correlation_id):
+        """En la base real, filas bloqueadas y una sola transacción."""
+        revoked = [
+            c["revoked_at"]
+            for c in self.consents
+            if c["user_id"] == user_id and c["revoked_at"] is not None and c["deleted_at"] is None
+        ]
+        if revoked and attempt(max(revoked)):
+            self.mark_template_deleted(
+                user_id, revoked_at=max(revoked), correlation_id=correlation_id
+            )
+
     def replace_provisional_totp(self, user_id, secret):
         """Solo sustituye un secreto sin activar; en la base real, una sola sentencia."""
         current = self.totp.get(user_id)

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, m
 
 from app import conditions, internal_token, user_admin
 from app.bio_client import HttpBioClient
-from app.config import load_settings
+from app.config import DEFAULT_SUPPRESSION_RETRY_S, load_settings
 from app.consent import (
     BioClient,
     ConsentRepository,
@@ -36,6 +36,7 @@ from app.passwords import PasswordVerifier, VerifierSaturated
 from app.profile import ProfileRepository
 from app.repository import build_repository
 from app.second_factor import verify_totp
+from app.suppression_retry import PendingDeletionRepository, periodic, retry_pending_deletions
 from app.totp_cipher import TotpCipher
 from app.totp_setup import TotpSetupRepository, configure_totp, confirm_totp
 
@@ -47,6 +48,7 @@ class AppRepository(
     TotpSetupRepository,
     PasswordChangeRepository,
     ConsentRepository,
+    PendingDeletionRepository,
     ProfileRepository,
     user_admin.UserAdminRepository,
     Protocol,
@@ -144,10 +146,22 @@ def create_app(
     verifier: PasswordVerifier | None = None,
     assertion_key: ec.EllipticCurvePrivateKey | None = None,
     bio_client: BioClient | None = None,
+    suppression_key: ec.EllipticCurvePrivateKey | None = None,
+    suppression_retry_s: float = DEFAULT_SUPPRESSION_RETRY_S,
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     verifier = verifier or PasswordVerifier()
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if bio_client is None or suppression_key is None:
+            yield
+            return
+        task = partial(retry_pending_deletions, repository, bio_client, suppression_key)
+        with periodic(task, interval_s=suppression_retry_s):  # BIO-027
+            yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False, lifespan=lifespan)
 
     @app.middleware("http")
     async def correlate(request: Request, call_next):
@@ -430,4 +444,6 @@ def build_app() -> FastAPI:
         verifier=PasswordVerifier(concurrency=settings.argon2_concurrency),
         assertion_key=settings.assertion_signing_key,
         bio_client=HttpBioClient(settings.bio_svc_url),
+        suppression_key=settings.suppression_signing_key,
+        suppression_retry_s=settings.suppression_retry_s,
     )

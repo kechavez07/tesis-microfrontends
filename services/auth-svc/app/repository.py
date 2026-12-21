@@ -562,16 +562,50 @@ class SqlRepository(UserAdminQueries):
 
     def mark_template_deleted(self, user_id, *, revoked_at: datetime, correlation_id) -> None:
         with OrmSession(self._engine) as db, db.begin():
-            db.execute(
-                update(BiometricConsent)
-                .where(
-                    BiometricConsent.usuario_id == user_id,
-                    BiometricConsent.revocado_en <= revoked_at,
-                    BiometricConsent.suprimida_en.is_(None),
-                )
-                .values(suprimida_en=func.now())
+            self._mark_deleted(db, user_id, revoked_at, correlation_id)
+
+    def _mark_deleted(self, db, user_id, revoked_at: datetime, correlation_id) -> None:
+        marked = db.scalars(
+            update(BiometricConsent)
+            .where(
+                BiometricConsent.usuario_id == user_id,
+                BiometricConsent.revocado_en <= revoked_at,
+                BiometricConsent.suprimida_en.is_(None),
             )
+            .values(suprimida_en=func.now())
+            .returning(BiometricConsent.id)
+        ).all()
+        # La ruta de revocación y la tarea pueden confirmar la misma supresión: solo audita
+        # quien marca. Sin ninguna fila de consentimiento no hay marca, pero sí auditoría.
+        if marked or not db.scalar(
+            select(
+                select(BiometricConsent.id).where(BiometricConsent.usuario_id == user_id).exists()
+            )
+        ):
             db.add(self._audit(correlation_id, user_id, "SUPRESION_PLANTILLA"))
+
+    def pending_deletions(self) -> list[uuid.UUID]:
+        with OrmSession(self._engine) as db:
+            return list(
+                db.scalars(
+                    select(BiometricConsent.usuario_id).where(*self._pending_deletion()).distinct()
+                )
+            )
+
+    def complete_pending_deletion(self, user_id, attempt, *, correlation_id) -> None:
+        with OrmSession(self._engine) as db, db.begin():
+            # Las filas quedan bloqueadas mientras dura la llamada a `bio-svc` (plazo corto).
+            revoked = db.scalars(
+                select(BiometricConsent.revocado_en)
+                .where(BiometricConsent.usuario_id == user_id, *self._pending_deletion())
+                .with_for_update(skip_locked=True)
+            ).all()
+            if revoked and attempt(max(revoked)):
+                self._mark_deleted(db, user_id, max(revoked), correlation_id)
+
+    @staticmethod
+    def _pending_deletion():
+        return (BiometricConsent.revocado_en.is_not(None), BiometricConsent.suprimida_en.is_(None))
 
     @staticmethod
     def _audit(correlation_id, user_id, action: str) -> Audit:
