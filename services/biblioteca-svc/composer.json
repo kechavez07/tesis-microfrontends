@@ -7,7 +7,7 @@
         "php": "~8.3.0",
         "ext-pdo_pgsql": "*",
         "firebase/php-jwt": "7.3.0",
-        "laravel/framework": "13.46.0",
+        "laravel/framework": "13.48.0",
         "nuwave/lighthouse": "6.77.1"
     },
     "require-dev": {
