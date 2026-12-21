@@ -85,42 +85,42 @@
   "segments": [
     {
       "from": 146,
-      "to": 674,
+      "to": 694,
       "label": "[nonce válido] · análisis en bio-svc"
     },
     {
-      "from": 682,
-      "to": 855,
+      "from": 702,
+      "to": 875,
       "label": "alt [PAD fallido o gesto no coincide]"
     },
     {
-      "from": 863,
-      "to": 944,
+      "from": 883,
+      "to": 964,
       "label": "alt [rostro no coincide]"
     },
     {
-      "from": 952,
-      "to": 1033,
+      "from": 972,
+      "to": 1053,
       "label": "alt [5 fallos consecutivos]"
     },
     {
-      "from": 1041,
-      "to": 1168,
+      "from": 1061,
+      "to": 1188,
       "label": "alt [50 fallos acumulados]"
     },
     {
-      "from": 1176,
-      "to": 1588,
+      "from": 1196,
+      "to": 1608,
       "label": "[éxito: PAD, reto y match correctos] · sesión"
     },
     {
-      "from": 1596,
-      "to": 1727,
+      "from": 1616,
+      "to": 1747,
       "label": "★ Paso 26 · primera credencial con acceso a datos"
     },
     {
-      "from": 1735,
-      "to": 1965,
+      "from": 1755,
+      "to": 1985,
       "label": "Arranque del shell"
     }
   ],
@@ -154,7 +154,7 @@
       "id": "m04",
       "from": "bio-svc",
       "to": "auth-svc",
-      "y": 631,
+      "y": 651,
       "label": "22 · {pad_ok, reto_ok, match, puntaje}",
       "variant": "return",
       "note": "nunca el embedding ni imágenes"
@@ -163,7 +163,7 @@
       "id": "m05",
       "from": "auth-svc",
       "to": "auth-db",
-      "y": 708,
+      "y": 728,
       "label": "alt · intento FALLO_PAD",
       "variant": "dashed"
     },
@@ -171,7 +171,7 @@
       "id": "m06",
       "from": "auth-svc",
       "to": "bff",
-      "y": 738,
+      "y": 758,
       "label": "alt · «verificación no superada»",
       "variant": "dashed",
       "note": "respuesta genérica; no se revela qué control falló"
@@ -180,7 +180,7 @@
       "id": "m07",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 807,
+      "y": 827,
       "label": "alt · «verificación no superada»",
       "variant": "dashed"
     },
@@ -188,7 +188,7 @@
       "id": "m08",
       "from": "edge-proxy",
       "to": "mf-sso",
-      "y": 837,
+      "y": 857,
       "label": "alt · «verificación no superada»",
       "variant": "dashed"
     },
@@ -196,7 +196,7 @@
       "id": "m09",
       "from": "auth-svc",
       "to": "auth-db",
-      "y": 889,
+      "y": 909,
       "label": "alt · intento FALLO_MATCH",
       "variant": "dashed",
       "note": "incrementa fallos_consecutivos y fallos_acumulados"
@@ -205,7 +205,7 @@
       "id": "m10",
       "from": "auth-svc",
       "to": "auth-db",
-      "y": 978,
+      "y": 998,
       "label": "alt · bloqueado_hasta = ahora + 30 s",
       "variant": "dashed",
       "note": "nueva solicitud de reto rechazada hasta entonces (paso 12, 03b)"
@@ -214,7 +214,7 @@
       "id": "m11",
       "from": "auth-svc",
       "to": "auth-db",
-      "y": 1067,
+      "y": 1087,
       "label": "alt · biometria_deshabilitada = true",
       "variant": "dashed",
       "note": "notificación SMTP (SMTP no es participante de la sección 3); el siguiente login exige TOTP y reenrolamiento asistido por administrador"
@@ -223,7 +223,7 @@
       "id": "m12",
       "from": "auth-svc",
       "to": "auth-db",
-      "y": 1202,
+      "y": 1222,
       "label": "23 · registrar intento FACE",
       "note": "reinicia contadores consecutivos; registra auditoría"
     },
@@ -231,7 +231,7 @@
       "id": "m13",
       "from": "auth-svc",
       "to": "bff",
-      "y": 1271,
+      "y": 1291,
       "label": "24 · aserción JWT ES256",
       "variant": "security",
       "note": "typ=auth-assertion+jwt, aud=bff, vida ≤ 60 s, jti de un solo uso, amr = pwd + (face | otp)"
@@ -240,7 +240,7 @@
       "id": "m13b",
       "from": "bff",
       "to": "session-store",
-      "y": 1375,
+      "y": 1395,
       "label": "24 · SET jti:<jti> 1 NX EX <exp − ahora>",
       "note": "el bff verifica la aserción con auth_assertion_public_key y consume el jti antes de crear la sesión"
     },
@@ -248,7 +248,7 @@
       "id": "m14",
       "from": "bff",
       "to": "session-store",
-      "y": 1490,
+      "y": 1510,
       "label": "25 · eliminar presesión, crear sesión",
       "note": "identificador regenerado (prevención de fijación de sesión), estado=ACTIVA, roles, csrf_secret, TTL inactividad 15 min, absoluto 8 h"
     },
@@ -256,7 +256,7 @@
       "id": "m15",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1631,
+      "y": 1651,
       "label": "26 · Set-Cookie: __Host-sid",
       "variant": "emphasis"
     },
@@ -264,7 +264,7 @@
       "id": "m16",
       "from": "edge-proxy",
       "to": "mf-sso",
-      "y": 1661,
+      "y": 1681,
       "label": "26 · Set-Cookie: __Host-sid",
       "variant": "emphasis",
       "note": "HttpOnly, Secure, SameSite=Strict, Path=/ · Set-Cookie: __Host-presid=; Max-Age=0"
@@ -273,7 +273,7 @@
       "id": "m17",
       "from": "mf-sso",
       "to": "edge-proxy",
-      "y": 1761,
+      "y": 1781,
       "label": "27 · GET /bff/session",
       "note": "emitido por el shell"
     },
@@ -281,14 +281,14 @@
       "id": "m18",
       "from": "edge-proxy",
       "to": "bff",
-      "y": 1816,
+      "y": 1836,
       "label": "27 · reenvía + X-Request-Id"
     },
     {
       "id": "m19",
       "from": "bff",
       "to": "edge-proxy",
-      "y": 1846,
+      "y": 1866,
       "label": "27 · {perfil, roles, csrfToken}",
       "variant": "return"
     },
@@ -296,7 +296,7 @@
       "id": "m20",
       "from": "edge-proxy",
       "to": "mf-sso",
-      "y": 1876,
+      "y": 1896,
       "label": "27 · {perfil, roles, csrfToken}",
       "variant": "return",
       "note": "guardado solo en memoria · 28 · shell (interno): carga los MFE permitidos por rol y publica session:started por BroadcastChannel"

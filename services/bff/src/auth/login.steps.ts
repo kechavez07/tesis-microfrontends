@@ -110,17 +110,17 @@ export async function completeLogin(
   if (profile.usuarioId !== verified.sub) {
     throw failed(login.writeLog, res, 'profile_mismatch');
   }
-  if (estado === 'ACTIVA' && profile.enrolamientoRequerido) {
-    // Login by password and TOTP or face that finds the user unenrolled (AUT-023) is not
-    // routed to PENDIENTE_ENROLAMIENTO yet: an ACTIVA session would be wrong, so it fails closed.
-    throw failed(login.writeLog, res, 'enrolment_not_supported');
+  // A matched face implies an enrolled one: that profile is inconsistent, so it fails closed.
+  if (profile.enrolamientoRequerido && verified.amr.includes('face')) {
+    throw failed(login.writeLog, res, 'enrolment_mismatch');
   }
   const sid = await sessions.activate(presid, {
     usuarioId: verified.sub,
     nombre: profile.nombre,
     roles: verified.roles,
     amr: verified.amr,
-    estado,
+    // Password and TOTP without an enrolled face or a current consent may only enrol (AUT-023).
+    estado: profile.enrolamientoRequerido ? 'PENDIENTE_ENROLAMIENTO' : estado,
   });
   if (!sid) {
     deny(res);
