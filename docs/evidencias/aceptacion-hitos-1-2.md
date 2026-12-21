@@ -17,7 +17,7 @@ Las pruebas nuevas cubren código ya fusionado: nacieron en verde, sin fase RED.
 
 Límites de lo comprobado:
 
-- AUT-007: `amr` no llega al navegador; se comprueba que el `bff` no responde 401 ni 403 al pedir el reto de enrolamiento. La sesión resultante es `PENDIENTE_ENROLAMIENTO`, no `ACTIVA`.
+- AUT-007: `amr` no llega al navegador; al pedir el reto de enrolamiento el `bff` no responde 403, sino 502 (causa 2) o, cuando exista la ruta, 201. La sesión resultante es `PENDIENTE_ENROLAMIENTO`, no `ACTIVA`.
 - AUT-021: la pertenencia de `sid_hash` a `user_sessions:{U}` es estado de Redis; no se observa desde el navegador.
 - BIO-013: `mf-sso` todavía no tiene código de cámara, así que la parte «no solicita la cámara» no puede fallar hoy.
 

@@ -194,11 +194,12 @@ test.describe('primer ingreso', () => {
     expect(totp.status()).toBe(204);
     expect(setCookies(totp).map(parseCookie).map((c) => c.name)).toContain('__Host-sid');
     // `amr` is not exposed to the browser. The enrolment challenge is the observable proof: the bff
-    // answers 403 to a session without `pwd` and `otp`. What auth-svc answers behind it is BIO-019.
+    // answers 403 to a session without `pwd` and `otp`. Past that gate: 502 while auth-svc has no
+    // /face/* routes, 201 once it does.
     const enrol = await relogin.post('/bff/auth/face/enroll/challenge', {
       headers: { 'x-csrf-token': await csrfOf(relogin) },
       data: {},
     });
-    expect([401, 403]).not.toContain(enrol.status());
+    expect([201, 502]).toContain(enrol.status());
   });
 });
