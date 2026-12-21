@@ -131,6 +131,16 @@ class TestPasoDelManifiesto(unittest.TestCase):
                     self.assertNotEqual(r.returncode, 0)
                     self.assertRegex(r.stderr.decode(), r"expected exactly one \.js")
 
+    def test_fe009_la_compilacion_falla_si_el_js_usa_import_dinamico(self):
+        # What import() loads carries no integrity (contracts/manifiesto.md, R15).
+        casos = {"relativo": 'import("./x.js")', "con espacios": "const m = import (url);"}
+        for nombre in MODULOS:
+            for caso, texto in casos.items():
+                with self.subTest(f"{nombre}: {caso}"):
+                    r, _ = self.construir_con(nombre, {"main.js": texto})
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertRegex(r.stderr.decode(), r"dynamic import\(\) is not allowed")
+
     def test_fe009_el_nombre_publicado_cambia_con_el_contenido(self):
         nombres = []
         for texto in ("console.log(1)", "console.log(2)"):

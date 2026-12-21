@@ -1,6 +1,7 @@
 # ADR-0023: Errores GraphQL de dominio con catálogo cerrado y normalización en el `bff`
 
 - **Estado:** Propuesto
+- **Situación en `develop` (2026-12-21):** aplicado en parte. El catálogo y los tres servicios de dominio ya cumplen el punto 1; el `bff` todavía reenvía la respuesta sin normalizarla (punto 2). Pasa a «Aceptado» al archivar `openspec/changes/errores-graphql-dominio/`, según la tarea 8 de su `tasks.md`.
 - **Fecha:** 2026-12-10
 - **Decisiones afectadas:** D7 (el `bff` como enrutador GraphQL por módulo, ADR-0011) y D12 (logs con `correlation_id`). Aplica R6, R11 y R14. Complementa ADR-0011 §Decisión 6 sin cambiar sus códigos HTTP. D8 no cambia: `/bff/auth/face/*` ya responde con el esquema `Error` de `contracts/openapi/bff-auth.yaml`.
 - **Diagramas afectados:** 4 (propagación de sesión, paso 15 y fragmentos `alt`), 5 (DFD: flujo de vuelta P6 → P3 → P1 y guía STRIDE de P3/P6)

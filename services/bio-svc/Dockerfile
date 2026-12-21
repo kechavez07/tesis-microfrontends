@@ -13,9 +13,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf 
 COPY . .
 CMD ["make", "ci"]
 
-# La etapa "models" (pesos de ArcFace, Silent-Face y MediaPipe verificados contra
-# models/manifest.sha256) llega con #88. Este andamio no lleva pesos y su salud no depende de ellos.
+# Pesos verificados contra models/manifest.sha256: un hash distinto rompe la construcción (R15).
+# El manifiesto aún no fija ningún peso: falta la revisión de licencias (#61).
+FROM deps AS models
+COPY app/models_fetch.py ./
+COPY models/manifest.sha256 ./models/
+RUN python models_fetch.py models/manifest.sha256 /models
+
 FROM deps AS runtime
+COPY --from=models /models ./models
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini .

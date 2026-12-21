@@ -1,6 +1,7 @@
 # ADR-0022: Tres roles; `BIBLIOTECARIO` queda fuera del alcance
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
+- **Situación en `develop` (2026-12-21):** vigente en el alcance, los contratos y las specs. Falta retirar `BIBLIOTECARIO` del código de `auth-svc` y del `bff` (tareas 9 y 10 de `openspec/changes/archive/modulos-de-negocio/tasks.md`).
 - **Fecha:** 2026-12-10
 - **Decisiones afectadas:** D5 (claim `roles` del token interno)
 - **Diagramas afectados:** 1 (contexto: actor «Bibliotecario» y su relación), 6 (`rol.codigo`)

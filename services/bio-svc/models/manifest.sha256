@@ -1,1 +1,3 @@
-# <sha256>  <archivo>  — pesos versionados; el CI falla si no coinciden
+# <sha256>  <path>  <https url>
+# Versioned weights: the image build fails if a downloaded file does not match its hash.
+# No entries until the model licences are reviewed (#61).
