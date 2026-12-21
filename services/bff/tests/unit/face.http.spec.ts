@@ -222,6 +222,22 @@ describe('facial capture relay (/bff/auth/face)', () => {
       expect(cookiesOf(response)).toEqual([]);
     });
 
+    // A matched face implies an enrolled one: a profile saying otherwise is inconsistent.
+    it('[AUT-023] a face login whose profile still requires enrolment fails closed', async () => {
+      await loginSucceeds();
+      authSvc.on('GET /perfil', {
+        status: 200,
+        body: { usuario_id: USER_ID, nombre: 'Persona Ficticia', enrolamiento_requerido: true },
+      });
+      const { cookie } = await pending();
+
+      const response = await send('/bff/auth/face/verify', capture(), { Cookie: cookie });
+
+      expect(response.status).toBe(502);
+      expect(cookiesOf(response)).toEqual([]);
+      expect(repository.sessions.size).toBe(0);
+    });
+
     it.each([
       [401, { error: 'verificacion_no_superada', siguiente_factor: 'TOTP' }],
       [403, { error: 'prohibido' }],
