@@ -12,14 +12,7 @@ import org.springframework.core.env.MapPropertySource;
 public class DatabaseEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
   private static final List<String> VARIABLES =
-      List.of(
-          "DB_HOST",
-          "DB_PORT",
-          "DB_NAME",
-          "DB_USER",
-          "DB_PASSWORD_FILE",
-          "DB_PASSWORD",
-          "ACADEMICO_ALLOW_PLAIN_DB_PASSWORD");
+      List.of("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD_FILE");
 
   @Override
   public void postProcessEnvironment(
