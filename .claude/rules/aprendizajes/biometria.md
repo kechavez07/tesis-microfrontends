@@ -9,3 +9,4 @@ Memoria de este rol: solo la cargan las sesiones que trabajan en su zona. Se ver
 Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 `- AAAA-MM-DD · #issue · aprendizaje`
 
+- 2026-12-21 · #128 · Fuera de la imagen, las pruebas de fotogramas grandes exigen `OPENCV_IO_MAX_IMAGE_PIXELS=2000000` (lo fija el Dockerfile); sin Docker, las de integración corren con el paquete `pgserver` en un venv fuera del repo.

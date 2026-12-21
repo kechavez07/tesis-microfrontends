@@ -108,6 +108,7 @@ def build_app() -> FastAPI:
 
     biometrics = Biometrics(
         public_keys=settings.jwt_public_keys,
+        suppression_keys=settings.suppression_public_keys,
         tau=settings.tau,
         issue=partial(issue_challenge, engine),
         consume=partial(consume_challenge, engine),

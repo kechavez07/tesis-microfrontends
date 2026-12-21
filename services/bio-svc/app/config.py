@@ -46,6 +46,7 @@ class Settings(DatabaseSettings):
     template_key: bytes = field(repr=False)
     jwt_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
     tau: float = field(repr=False)
+    suppression_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -127,4 +128,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         template_key=_template_key(env, "TEMPLATE_KEY_FILE"),
         jwt_public_keys=_public_keys(env, "JWT_PUBLIC_KEY_FILE"),
         tau=_tau(env, "BIO_UMBRAL_TAU"),
+        suppression_public_keys=_public_keys(env, "SUPRESION_PUBLIC_KEY_FILE"),
     )
