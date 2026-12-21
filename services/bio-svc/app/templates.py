@@ -6,7 +6,8 @@ Los `bytes` intermedios que devuelven NumPy y el cifrador son inmutables: solo s
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import numpy as np
@@ -16,6 +17,8 @@ from app.crypto import EncryptedTemplate, TemplateCipher
 from app.logs import log
 
 MODEL = "ArcFace"
+# Más que la tolerancia de reloj del token: un `jti` purgado antes de tiempo se podría repetir.
+JTI_RETENTION = timedelta(minutes=5)
 
 # Dos altas simultáneas del mismo usuario se ponen en fila: la segunda revoca a la primera.
 _LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(:clave, 0))")
@@ -45,6 +48,22 @@ _ACTIVE = text(
 _DELETE = text(
     "DELETE FROM plantilla_biometrica WHERE usuario_ref = :usuario_ref AND creada_en < :antes"
 )
+_PURGE_JTI = text("DELETE FROM jti_supresion WHERE expira_en < :vencidos")
+# Con el mismo `jti` en curso, la segunda inserción espera a la primera y no devuelve fila.
+_SPEND_JTI = text(
+    """
+    INSERT INTO jti_supresion (jti, expira_en) VALUES (:jti, :expira_en)
+    ON CONFLICT (jti) DO NOTHING RETURNING jti
+    """
+)
+
+
+@dataclass(frozen=True)
+class SingleUse:
+    """El `jti` de un token de supresión y su `exp` (ADR-0019)."""
+
+    jti: uuid.UUID
+    expires_at: datetime
 
 
 class Embedder(Protocol):
@@ -126,6 +145,22 @@ class TemplateVault:
         finally:
             embedding.fill(0)
 
-    def delete(self, usuario_ref: uuid.UUID, *, created_before: datetime) -> None:
+    def delete(
+        self,
+        usuario_ref: uuid.UUID,
+        *,
+        created_before: datetime,
+        single_use: SingleUse | None = None,
+    ) -> bool:
+        """`False`, sin borrar nada, si el `jti` de `single_use` ya se había usado."""
         with self._engine.begin() as connection:
+            if single_use is not None:
+                connection.execute(_PURGE_JTI, {"vencidos": datetime.now(UTC) - JTI_RETENTION})
+                spent = connection.execute(
+                    _SPEND_JTI,
+                    {"jti": single_use.jti, "expira_en": single_use.expires_at},
+                )
+                if spent.one_or_none() is None:
+                    return False
             connection.execute(_DELETE, {"usuario_ref": usuario_ref, "antes": created_before})
+        return True

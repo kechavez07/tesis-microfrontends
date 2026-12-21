@@ -5,12 +5,15 @@ import uuid
 from functools import partial
 
 from api_support import (
+    CUTOFF,
     SIGNING_KEY,
+    SUPPRESSION_KEY,
     Controls,
     FakeVault,
     bearer,
     capture_form,
     jpeg_parts,
+    suppression_token,
 )
 from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
@@ -32,6 +35,11 @@ def test_r7_without_models_production_gives_no_decision(
         env[name] = os.environ[name]
     (tmp_path / "jwt_public_key_file").write_bytes(
         SIGNING_KEY.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    )
+    (tmp_path / "supresion_public_key_file").write_bytes(
+        SUPPRESSION_KEY.public_key().public_bytes(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         )
     )
@@ -63,6 +71,16 @@ def test_r7_without_models_production_gives_no_decision(
     )
     assert deleted.status_code == 204
 
+    # The retry of `auth-svc`, with its own key, through the real wiring (TOK-018).
+    retry = {"Authorization": f"Bearer {suppression_token(user)}"}
+    statuses = [
+        client.delete(
+            f"/plantillas/{user}", params={"creadas_antes": CUTOFF}, headers=retry
+        ).status_code
+        for _ in range(2)
+    ]
+    assert statuses == [204, 401]
+
 
 def test_bio_002_a_challenge_works_once_end_to_end(engine):  # noqa: F811
     """[BIO-001] [BIO-002]"""
@@ -72,6 +90,7 @@ def test_bio_002_a_challenge_works_once_end_to_end(engine):  # noqa: F811
 
     biometrics = Biometrics(
         public_keys=(SIGNING_KEY.public_key(),),
+        suppression_keys=(SUPPRESSION_KEY.public_key(),),
         tau=0.5,
         issue=partial(issue_challenge, engine),
         consume=partial(consume_challenge, engine),

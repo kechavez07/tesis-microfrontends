@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from typing import Literal, Protocol
 
@@ -28,11 +28,15 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from app.challenges import Challenge
 from app.logs import log
 from app.pipeline import CaptureControls, check_capture, is_match
+from app.templates import SingleUse
 
 ISSUER = "https://bff.internal"
 AUDIENCE = "bio-svc"
 MAX_TOKEN_SECONDS = 300
 CLOCK_LEEWAY_SECONDS = 30
+SUPPRESSION_TYPE = "supresion+jwt"  # ADR-0019: solo vale en `DELETE /plantillas/{usuario_ref}`.
+SUPPRESSION_ISSUER = "auth-svc"
+MAX_SUPPRESSION_SECONDS = 60
 ENROLMENT_FACTORS = {"pwd", "otp"}
 MAX_JSON_BYTES = 4_096
 MAX_UPLOAD_BYTES = 8_000_000  # El mismo tope que `edge-proxy`.
@@ -54,12 +58,19 @@ class Vault(Protocol):
 
     def enroll(self, usuario_ref: uuid.UUID, frames: Sequence[np.ndarray]) -> None: ...
 
-    def delete(self, usuario_ref: uuid.UUID, *, created_before: datetime) -> None: ...
+    def delete(
+        self,
+        usuario_ref: uuid.UUID,
+        *,
+        created_before: datetime,
+        single_use: SingleUse | None = None,
+    ) -> bool: ...
 
 
 @dataclass(frozen=True)
 class Biometrics:
     public_keys: Sequence[ec.EllipticCurvePublicKey] = field(repr=False)
+    suppression_keys: Sequence[ec.EllipticCurvePublicKey] = field(repr=False)
     tau: float = field(repr=False)
     issue: Callable[..., Challenge]
     consume: Callable[..., tuple[str, ...] | None]
@@ -102,38 +113,72 @@ def _unauthorized() -> Rejected:
     return Rejected(401, "no_autorizado")
 
 
-def _decode_token(token: str, key: ec.EllipticCurvePublicKey) -> dict:
-    return jwt.decode(
-        token,
-        key,
-        algorithms=["ES256"],
-        audience=AUDIENCE,
-        issuer=ISSUER,
-        leeway=CLOCK_LEEWAY_SECONDS,
-        options={
-            "require": ["iss", "sub", "aud", "iat", "exp", "jti", "roles"],
-            "strict_aud": True,
-        },
-    )
-
-
-def _claims(request: Request, public_keys: Sequence[ec.EllipticCurvePublicKey]) -> dict:
-    """Claims de un token interno válido (contracts/token-interno). Fallo cerrado."""
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+def _token_type(token: str) -> object:
     try:
-        if scheme.lower() != "bearer" or jwt.get_unverified_header(token).get("typ") != "at+jwt":
-            raise _unauthorized()
-        for key in public_keys:
+        return jwt.get_unverified_header(token).get("typ")
+    except jwt.PyJWTError:
+        return None
+
+
+def _verified(
+    token: str,
+    keys: Sequence[ec.EllipticCurvePublicKey],
+    *,
+    issuer: str,
+    required: Sequence[str],
+    max_seconds: int,
+) -> dict:
+    """Firma ES256, `iss`, `aud`, vigencia y claims obligatorios. Fallo cerrado."""
+    try:
+        for key in keys:
             try:
-                claims = _decode_token(token, key)
+                claims = jwt.decode(
+                    token,
+                    key,
+                    algorithms=["ES256"],
+                    audience=AUDIENCE,
+                    issuer=issuer,
+                    leeway=CLOCK_LEEWAY_SECONDS,
+                    options={
+                        "require": ["iss", "sub", "aud", "iat", "exp", "jti", *required],
+                        "strict_aud": True,
+                    },
+                )
             except jwt.InvalidSignatureError:
                 continue
-            if claims["exp"] - claims["iat"] > MAX_TOKEN_SECONDS:
+            if claims["exp"] - claims["iat"] > max_seconds:
                 break
             return claims
     except jwt.PyJWTError:
         pass
     raise _unauthorized()
+
+
+def _bearer(request: Request) -> str:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
+        raise _unauthorized()
+    return token
+
+
+def _claims(request: Request, public_keys: Sequence[ec.EllipticCurvePublicKey]) -> dict:
+    """Claims de un token interno válido (contracts/token-interno)."""
+    token = _bearer(request)
+    if _token_type(token) != "at+jwt":
+        raise _unauthorized()
+    return _verified(
+        token, public_keys, issuer=ISSUER, required=["roles"], max_seconds=MAX_TOKEN_SECONDS
+    )
+
+
+def _suppression_claims(token: str, keys: Sequence[ec.EllipticCurvePublicKey]) -> dict:
+    return _verified(
+        token,
+        keys,
+        issuer=SUPPRESSION_ISSUER,
+        required=["creadas_antes"],
+        max_seconds=MAX_SUPPRESSION_SECONDS,
+    )
 
 
 def _require_owner(claims: dict, usuario_ref: uuid.UUID) -> None:
@@ -316,6 +361,18 @@ def _cutoff(raw: str | None) -> datetime:
     return moment
 
 
+def _single_use(claims: dict, before: datetime) -> SingleUse:
+    """El token solo vale para el corte que firmó `auth-svc`, comparado como instante."""
+    try:
+        signed = datetime.fromisoformat(claims["creadas_antes"])
+        jti = uuid.UUID(claims["jti"])
+    except (TypeError, ValueError, AttributeError):
+        raise _unauthorized() from None
+    if signed != before:  # Una fecha sin zona nunca es igual a una con zona.
+        raise _unauthorized()
+    return SingleUse(jti, datetime.fromtimestamp(claims["exp"], UTC))
+
+
 def router(biometrics: Biometrics) -> APIRouter:
     api = APIRouter()
 
@@ -375,7 +432,12 @@ def router(biometrics: Biometrics) -> APIRouter:
     @api.delete("/plantillas/{usuario_ref}")
     async def delete_templates(usuario_ref: str, request: Request):
         try:
-            claims = _claims(request, biometrics.public_keys)
+            token = _bearer(request)
+            suppression = _token_type(token) == SUPPRESSION_TYPE
+            if suppression:
+                claims = _suppression_claims(token, biometrics.suppression_keys)
+            else:
+                claims = _claims(request, biometrics.public_keys)
             if claims["sub"] != usuario_ref:
                 raise _unauthorized()
             try:
@@ -383,11 +445,16 @@ def router(biometrics: Biometrics) -> APIRouter:
             except ValueError:
                 raise _unauthorized() from None
             before = _cutoff(request.query_params.get("creadas_antes"))
+            single_use = _single_use(claims, before) if suppression else None
+            deleted = await anyio.to_thread.run_sync(
+                partial(
+                    biometrics.vault.delete, owner, created_before=before, single_use=single_use
+                )
+            )
+            if not deleted:  # `jti` repetido.
+                raise _unauthorized()
         except Rejected as rejected:
             return reject(request, rejected)
-        await anyio.to_thread.run_sync(
-            partial(biometrics.vault.delete, owner, created_before=before)
-        )
         log("plantilla_suprimida", correlation_id=request.state.correlation_id)
         return Response(status_code=204)
 
