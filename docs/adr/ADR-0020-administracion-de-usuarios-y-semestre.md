@@ -1,6 +1,7 @@
 # ADR-0020: Administración de usuarios entre `auth-svc`, `admin-svc` y `academico-svc`
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
+- **Situación en `develop` (2026-12-21):** implementado. El `bff` expone `/internal/token/intercambio` y `/internal/sesiones/revocacion`, `admin-svc` los consume y `auth-svc` ofrece `/admin/usuarios*`; el cambio `modulos-de-negocio` está archivado.
 - **Fecha:** 2026-12-10
 - **Decisiones afectadas:** D5 (tokens internos por servicio: se añade el intercambio `admin-svc` → `auth-svc` en el `bff`), D7 (sin consultas entre módulos), D12 (base de datos por servicio y referencias por UUID lógico)
 - **Diagramas afectados:** 2 (contenedores: `admin-svc` → `bff` interno), 4 (propagación: intercambio de token), 5 (DFD: flujos P6 → P3 → P4), 6 (modelo de datos: `academico-db` y `biblioteca-db`), 8 (ciclo de sesión: revocación por acción del administrador)
