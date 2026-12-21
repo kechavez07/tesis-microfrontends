@@ -10,6 +10,8 @@ import numpy as np
 from cryptography.hazmat.primitives.asymmetric import ec
 
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
+SUPPRESSION_KEY = ec.generate_private_key(ec.SECP256R1())
+CUTOFF = "2026-12-13T10:00:00+00:00"
 
 
 def token(sub, *, key=SIGNING_KEY, algorithm="ES256", typ="at+jwt", **changes):
@@ -28,6 +30,25 @@ def token(sub, *, key=SIGNING_KEY, algorithm="ES256", typ="at+jwt", **changes):
 
 def bearer(sub, **changes):
     return {"Authorization": f"Bearer {token(sub, **changes)}"}
+
+
+def suppression_token(
+    sub, *, key=SUPPRESSION_KEY, algorithm="ES256", typ="supresion+jwt", drop=(), **changes
+):
+    """The token `auth-svc` signs to retry a pending deletion (ADR-0019)."""
+    now = int(time.time())
+    claims = {
+        "iss": "auth-svc",
+        "sub": str(sub),
+        "aud": "bio-svc",
+        "creadas_antes": CUTOFF,
+        "iat": now,
+        "exp": now + 60,
+        "jti": str(uuid.uuid4()),
+    } | changes
+    for name in drop:
+        del claims[name]
+    return jwt.encode(claims, key, algorithm=algorithm, headers={"typ": typ})
 
 
 def noise_image(extension=".jpg", size=(64, 64), seed=68):
@@ -67,6 +88,7 @@ class FakeVault:
         self.calls = 0
         self.enrolled = []
         self.deleted = []
+        self.used = set()
 
     def distance(self, usuario_ref, frames, *, correlation_id):
         self.calls += 1
@@ -75,8 +97,13 @@ class FakeVault:
     def enroll(self, usuario_ref, frames):
         self.enrolled.append(usuario_ref)
 
-    def delete(self, usuario_ref, *, created_before):
+    def delete(self, usuario_ref, *, created_before, single_use=None):
+        if single_use is not None:
+            if single_use.jti in self.used:
+                return False
+            self.used.add(single_use.jti)
         self.deleted.append((usuario_ref, created_before))
+        return True
 
 
 class PixelEmbedder:

@@ -33,6 +33,7 @@ def test_r12_complete_configuration_keeps_secrets_out_of_repr(env):
     assert settings.db_password == "fictitious-password"
     assert len(settings.template_key) == 32
     assert len(settings.jwt_public_keys) == 1
+    assert len(settings.suppression_public_keys) == 1
     assert settings.tau == 0.5
     assert "fictitious-password" not in repr(settings)
     assert repr(settings.template_key) not in repr(settings)
@@ -192,3 +193,19 @@ def test_r12_startup_exits_non_zero_and_names_the_variable(env, name):
     assert result.returncode != 0
     assert name in result.stderr
     assert "fictitious-password" not in result.stderr
+
+
+def test_tok_018_the_suppression_key_must_be_a_public_key(tmp_path):
+    """[TOK-018] R12: the signing key of `auth-svc` never belongs in `bio-svc`."""
+    env = make_env(tmp_path)
+    path = tmp_path / "signing.pem"
+    path.write_bytes(
+        ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    env["SUPRESION_PUBLIC_KEY_FILE"] = str(path)
+
+    _rejects(env, "SUPRESION_PUBLIC_KEY_FILE")

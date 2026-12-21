@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from api_support import (
     SIGNING_KEY,
+    SUPPRESSION_KEY,
     Controls,
     FakeVault,
     MemoryChallenges,
@@ -37,6 +38,7 @@ class Service:
         self.vault = vault or FakeVault()
         biometrics = Biometrics(
             public_keys=(SIGNING_KEY.public_key(),),
+            suppression_keys=(SUPPRESSION_KEY.public_key(),),
             tau=0.5,
             issue=self.challenges.issue,
             consume=self.challenges.consume,
