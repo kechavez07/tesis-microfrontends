@@ -34,7 +34,12 @@ const scripts = files.filter((file) => file.endsWith('.js'));
 if (scripts.length !== 1) {
   throw new Error(`expected exactly one .js in ${dist}, found: ${scripts.join(', ') || 'none'}`);
 }
-const digest = createHash('sha384').update(readFileSync(join(dist, scripts[0]))).digest();
+const code = readFileSync(join(dist, scripts[0]));
+// What import() loads carries no integrity (R15).
+if (/\bimport\s*\(/.test(code.toString())) {
+  throw new Error(`dynamic import() is not allowed in ${scripts[0]}`);
+}
+const digest = createHash('sha384').update(code).digest();
 const elemento = `mf-${nombre}`;
 const file = `${elemento}.${digest.toString('hex').slice(0, 16)}.js`;
 renameSync(join(dist, scripts[0]), join(dist, file));
