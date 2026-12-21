@@ -15,3 +15,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 
 - 2026-12-10 · #130 · El contexto Docker de cada app es su carpeta (`.github/unidades.json`): importar de `packages/*` rompe la imagen hasta que `infra` amplíe el contexto.
 - 2026-12-13 · #180 · El `bff` exige `Content-Type: application/json` en toda petición que cambia estado, también sin cuerpo; sin ella responde 403 (los mocks de `fetch` no lo detectan).
+- 2026-12-21 · #102 · En `mf-admin`, sin CSP propia (`proxy.ts` con nonce) la CSP por defecto de `edge-proxy` bloquea los scripts inline de Next; y para salir de `basePath` (`/`, `/sso`) se navega con el navegador, no con `next/navigation`.
