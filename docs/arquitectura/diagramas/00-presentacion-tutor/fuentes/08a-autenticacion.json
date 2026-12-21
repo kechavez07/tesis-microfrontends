@@ -61,10 +61,17 @@
       "tag": "estado de sesión"
     },
     {
+      "id": "pendiente-enrolamiento",
+      "type": "waiting",
+      "label": "PENDIENTE_ENROLAMIENTO",
+      "sublabel": "__Host-sid · sess:* (máx. 15 min)",
+      "tag": "estado de sesión"
+    },
+    {
       "id": "cuenta-bloqueada",
       "type": "failure",
       "label": "CUENTA_BLOQUEADA",
-      "sublabel": "Ninguno; requiere Administrador",
+      "sublabel": "15 min por fallos o suspensión",
       "tag": "estado de cuenta"
     }
   ],
@@ -91,34 +98,47 @@
       "id": "t04",
       "from": "pendiente-rostro",
       "to": "activa",
-      "label": "T4 · Rostro verificado (nonce + PAD + gesto + match)",
+      "label": "T4 · Rostro verificado",
       "variant": "emphasis"
     },
     {
       "id": "t05",
       "from": "pendiente-totp",
       "to": "activa",
-      "label": "T5 · TOTP válido y no reutilizado",
+      "label": "T5 · TOTP válido, con rostro registrado",
       "variant": "emphasis"
     },
     {
       "id": "t09",
       "from": "pendiente-rostro",
       "to": "pendiente-totp",
-      "label": "T9 · Usuario elige alternativa"
+      "label": "T9 · Elige TOTP"
+    },
+    {
+      "id": "t17",
+      "from": "pendiente-totp",
+      "to": "pendiente-enrolamiento",
+      "label": "T17 · TOTP válido, sin rostro"
+    },
+    {
+      "id": "t18",
+      "from": "pendiente-enrolamiento",
+      "to": "activa",
+      "label": "T18 · Rostro registrado",
+      "variant": "emphasis"
     },
     {
       "id": "t15a",
       "from": "anonimo",
       "to": "cuenta-bloqueada",
-      "label": "T15 · Administrador suspende o umbral de fallos_password",
+      "label": "T15 · Suspensión o 5 fallos",
       "variant": "security"
     },
     {
       "id": "t15b",
       "from": "pendiente-rostro",
       "to": "cuenta-bloqueada",
-      "label": "T15 · Administrador suspende o umbral de fallos_password",
+      "label": "T15 · Suspensión o 5 fallos",
       "variant": "security"
     }
   ],
@@ -128,8 +148,9 @@
       "title": "Estados de sesión",
       "items": [
         "ANÓNIMO — Credencial: ninguna · Acceso: rutas públicas: /sso, activos estáticos · Almacén: —",
-        "PENDIENTE_ROSTRO — Credencial: __Host-presid · Acceso: solo /bff/auth/face/challenge y /bff/auth/face/verify · Almacén: Redis presess:* (300 s)",
+        "PENDIENTE_ROSTRO — Credencial: __Host-presid · Acceso: solo /bff/auth/face/challenge, /bff/auth/face/verify y /bff/auth/totp · Almacén: Redis presess:* (300 s)",
         "PENDIENTE_TOTP — Credencial: __Host-presid · Acceso: solo /bff/auth/totp · Almacén: Redis presess:* (300 s)",
+        "PENDIENTE_ENROLAMIENTO — Credencial: __Host-sid · Acceso: solo sesión, logout, condiciones y enrolamiento; el resto, 403 (SES-015, SES-016) · Almacén: Redis sess:* (máx. 15 min, SES-017)",
         "ACTIVA — Credencial: __Host-sid · Acceso: /graphql/*, /bff/session, /bff/auth/logout, enrolamiento · Almacén: Redis sess:*"
       ]
     },
@@ -137,21 +158,23 @@
       "dot": "rose",
       "title": "Estados de cuenta",
       "items": [
-        "CUENTA_BLOQUEADA — Credencial: — (estado de cuenta) · Acceso: ninguno; requiere Administrador · Almacén: usuario.estado",
-        "Cualquiera → CUENTA_BLOQUEADA: Administrador suspende o umbral de fallos_password"
+        "CUENTA_BLOQUEADA — Credencial: — (estado de cuenta) · Acceso: ninguno · Almacén: estado_bloqueo.cuenta_bloqueada_hasta (15 min) o usuario.estado (suspensión)",
+        "Cualquiera → CUENTA_BLOQUEADA: Administrador suspende, o 5 fallos de contraseña o de TOTP (15 min; AUT-012, AUT-013)"
       ]
     },
     {
       "dot": "violet",
-      "title": "Guardas / efectos (T1–T5, T9, T15)",
+      "title": "Guardas / efectos (T1–T5, T9, T15, T17, T18)",
       "items": [
         "T1 ANÓNIMO → PENDIENTE_ROSTRO: biometría enrolada y no deshabilitada; crea presid",
         "T2 ANÓNIMO → PENDIENTE_TOTP: sin plantilla, biometría deshabilitada o elección del usuario",
         "T3 ANÓNIMO → ANÓNIMO: incrementa fallos_password; respuesta uniforme",
-        "T4 PENDIENTE_ROSTRO → ACTIVA: regenera identificador; amr=[pwd,face]; elimina presid",
-        "T5 PENDIENTE_TOTP → ACTIVA: regenera identificador; amr=[pwd,otp]",
-        "T9 PENDIENTE_ROSTRO → PENDIENTE_TOTP: mantiene presid",
-        "T15 Cualquiera → CUENTA_BLOQUEADA: revoca sesiones activas"
+        "T4 PENDIENTE_ROSTRO → ACTIVA: nonce + PAD + gesto + match; regenera identificador; amr=[pwd,face]; elimina presid",
+        "T5 PENDIENTE_TOTP → ACTIVA: código no reutilizado; regenera identificador; amr=[pwd,otp]",
+        "T9 PENDIENTE_ROSTRO → PENDIENTE_TOTP: el usuario elige la alternativa; mantiene presid",
+        "T15 Cualquiera → CUENTA_BLOQUEADA: la suspensión revoca las sesiones activas (ADM-006)",
+        "T17 PENDIENTE_TOTP → PENDIENTE_ENROLAMIENTO: sin plantilla activa o sin consentimiento vigente (AUT-023); amr=[pwd,otp]",
+        "T18 PENDIENTE_ENROLAMIENTO → ACTIVA: condiciones aceptadas y rostro registrado; regenera identificador y CSRF (SES-018); un enrolamiento fallido no cambia el estado (SES-019)"
       ]
     },
     {
@@ -159,7 +182,16 @@
       "title": "Qué debe verse",
       "items": [
         "No existe transición de ANÓNIMO a ACTIVA con un solo factor",
-        "Los estados pendientes tienen acceso restringido a sus endpoints"
+        "Los estados pendientes tienen acceso restringido a sus endpoints",
+        "TOTP no evita el registro del rostro (ADR-0016)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Primer ingreso (no dibujado)",
+      "items": [
+        "Con contraseña temporal: PENDIENTE_CAMBIO_PASSWORD → PENDIENTE_CONFIG_TOTP → PENDIENTE_ENROLAMIENTO (AUT-015 a AUT-022)",
+        "Los dos primeros usan __Host-presid (300 s) y solo alcanzan sus propios endpoints (AUT-019)"
       ]
     },
     {

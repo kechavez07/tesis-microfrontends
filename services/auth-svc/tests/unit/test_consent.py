@@ -514,3 +514,31 @@ def test_aut_023_el_totp_no_activa_la_sesion_sin_consentimiento_vigente(
 
     assert response.status_code == 200
     assert repository.session(session_id)["state"] == state
+
+
+def test_bio_025_el_siguiente_ingreso_vuelve_a_exigir_condiciones_y_rostro(
+    client, signing_key, consented, revoke, consent, repository, conditions
+):
+    """[BIO-025] [AUT-023] ADR-0016: tras revocar, el ingreso acaba en `PENDIENTE_ENROLAMIENTO`."""
+    from types import SimpleNamespace
+
+    from support import TOTP_SECRET, totp_code
+
+    account, sessions = consented
+    repository.totp[account.user_id] = SimpleNamespace(
+        secret=TOTP_SECRET, active=True, last_step=None
+    )
+    revoke(account, sessions["active"])
+    session_id = repository.create_session(account.user_id, "PENDIENTE_TOTP", IP)
+
+    client.post(
+        "/totp",
+        json={"sesion_ref": str(session_id), "codigo": totp_code(), "ip": IP},
+        headers={
+            "Authorization": f"Bearer {internal_token(signing_key, sub=str(account.user_id))}"
+        },
+    )
+
+    assert repository.session(session_id)["state"] == "PENDIENTE_ENROLAMIENTO"
+    assert consent(account, session_id, conditions.version).status_code == 204
+    assert [row["revoked_at"] is None for row in repository.consents] == [False, True]

@@ -329,20 +329,37 @@ describe('login, TOTP and logout over HTTP', () => {
       expect(repository.sessions.size).toBe(0);
     });
 
-    it('fails closed when enrolment is required: PENDIENTE_ENROLAMIENTO is not supported yet', async () => {
-      const { cookie } = await withPresession();
-      await grant();
-      authSvc.on('GET /perfil', {
-        status: 200,
-        body: { ...profile, enrolamiento_requerido: true },
-      });
+    it.each(['TOTP', 'FACE'] as const)(
+      '[AUT-023] without an enrolled face, TOTP from a %s presession opens PENDIENTE_ENROLAMIENTO',
+      async (factor) => {
+        const { presid, cookie } = await withPresession(factor);
+        await grant();
+        authSvc.on('GET /perfil', {
+          status: 200,
+          body: { ...profile, enrolamiento_requerido: true },
+        });
 
-      const response = await post('/bff/auth/totp', code, { Cookie: cookie });
+        const response = await post('/bff/auth/totp', code, { Cookie: cookie });
 
-      expect(response.status).toBe(502);
-      expect(cookiesOf(response)).toEqual([]);
-      expect(repository.sessions.size).toBe(0);
-    });
+        expect(response.status).toBe(204);
+        expect(response.text).toBe('');
+        const cookies = cookiesOf(response);
+        const sid = valueOf(cookies, '__Host-sid') ?? '';
+        expect(cookies).toContain(`__Host-sid=${sid}; ${COOKIE_ATTRS}`);
+        expect(cookies).toContain(`__Host-presid=; ${COOKIE_ATTRS}; Max-Age=0`);
+        expect(sid).not.toBe(presid);
+        expect(repository.presessions.size).toBe(0);
+        expect(repository.sessions.get(sha256(sid))?.value).toMatchObject({
+          amr: ['pwd', 'otp'],
+          estado: 'PENDIENTE_ENROLAMIENTO',
+          // 15 minutes at most, not the 8 hours of an ACTIVA session (SES-017).
+          expiraAbsoluta: NOW + 900_000,
+        });
+        const session = await http().get('/bff/session').set('Cookie', `__Host-sid=${sid}`);
+        expect(session.status).toBe(200);
+        expect(session.body.estado).toBe('PENDIENTE_ENROLAMIENTO');
+      },
+    );
 
     it('[AUT-007] accepts TOTP from PENDIENTE_ROSTRO (alternative factor)', async () => {
       const { cookie } = await withPresession('FACE');
