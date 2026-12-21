@@ -11,7 +11,7 @@
         "nuwave/lighthouse": "6.77.1"
     },
     "require-dev": {
-        "laravel/pint": "1.32.3",
+        "laravel/pint": "1.33.0",
         "phpunit/phpunit": "12.5.48"
     },
     "autoload": {
