@@ -16,3 +16,5 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-15 · #233 · Dobles de `FakeRepository`: `find_account_by_id` y `find_account` deben aplicar los mismos contadores (`failures`, `locks`), o las pruebas de bloqueo pasan en falso.
 
 - 2026-12-20 · #204 · Sin Docker: `pip install --user uv`, `uv venv --python 3.12` y `pgserver` dan Postgres embebido para `make test-integration`; le falta `citext` (falla ADM-004 y AUT-001 por mayúsculas), así que el CI en imagen sigue siendo la referencia.
+- 2026-12-21 · #103 · `infra/tests` (PLT-006) exige en el compose toda variable leída con `_secret(env, "X")` o `_signing_key(env, "X")`; un secreto ya montado sin variable se lee con ruta por defecto en `/run/secrets/`.
+- 2026-12-21 · #103 · Para migrar en `pgserver`, un sustituto de `citext` en el venv desechable (`citext.control` y `CREATE DOMAIN citext AS text`) basta; solo fallan ADM-004 y AUT-001.
