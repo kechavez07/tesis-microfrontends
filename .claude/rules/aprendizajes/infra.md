@@ -32,3 +32,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-10 · #171 · Una app que usa `packages/*` los recibe por un contexto con nombre (`build_contexts` en `unidades.json`, `additional_contexts` en Compose): su `.dockerignore` sigue aplicando; cada paquete nuevo necesita su `COPY --from=packages` en el `Dockerfile`.
 - 2026-12-13 · #129 · `nginx-unprivileged` trae su `index.html` y `50x.html`: una imagen solo de activos debe vaciar `/usr/share/nginx/html` antes del `COPY`.
 - 2026-12-13 · #188 · El job `aceptacion` solo corre en PR a `main`: un cambio en él se comprueba antes reproduciendo sus pasos con `docker compose -p <aislado>` sobre los compose base y ci.
+- 2026-12-21 · #106 · Un objetivo de Makefile que orquesta Compose se prueba sin Docker con un `docker` falso en `PATH` que registra los argumentos; un bucle `for` de migraciones necesita `|| exit 1` o solo cuenta la última.
