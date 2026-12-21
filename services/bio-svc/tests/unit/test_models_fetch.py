@@ -97,7 +97,7 @@ def test_r15_the_command_exits_with_an_error_on_a_hash_mismatch(tmp_path, monkey
     assert "v1.bin" in capsys.readouterr().err
 
 
-def test_r15_the_versioned_manifest_is_well_formed(tmp_path):
+def test_r15_the_versioned_manifest_is_well_formed():
     fetched = models_fetch.read_manifest(SERVICE / "models" / "manifest.sha256")
 
     assert all(re.fullmatch(r"[0-9a-f]{64}", entry.sha256) for entry in fetched)
