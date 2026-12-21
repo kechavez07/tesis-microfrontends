@@ -1,0 +1,16 @@
+{
+  "usuarios": [
+    {
+      "email": "estudiante.primero.a@universidad.test",
+      "rol": "ESTUDIANTE",
+      "passwordFile": "/ruta/fuera/del/repo/password",
+      "totpSecretFile": "/ruta/fuera/del/repo/estudiante.totp",
+      "rostro": {
+        "blink": ["/ruta/fuera/del/repo/estudiante/blink-1.jpg"],
+        "smile": ["/ruta/fuera/del/repo/estudiante/smile-1.jpg"],
+        "turn_left": ["/ruta/fuera/del/repo/estudiante/left-1.jpg"],
+        "turn_right": ["/ruta/fuera/del/repo/estudiante/right-1.jpg"]
+      }
+    }
+  ]
+}
