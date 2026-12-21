@@ -18,11 +18,12 @@ def _stages() -> dict[str, str]:
     return stages
 
 
-def test_r15_scaffold_has_no_models_stage():
+def test_r15_runtime_takes_the_weights_from_the_verified_models_stage():
     stages = _stages()
 
-    assert "models" not in stages
-    assert "--from=models" not in stages["runtime"]
+    assert "models_fetch.py models/manifest.sha256 /models" in stages["models"]
+    # BuildKit skips unused stages: without this COPY a bad hash would not fail the build.
+    assert "COPY --from=models /models ./models" in stages["runtime"]
 
 
 def test_r13_runtime_copies_the_app_and_its_migrations():
