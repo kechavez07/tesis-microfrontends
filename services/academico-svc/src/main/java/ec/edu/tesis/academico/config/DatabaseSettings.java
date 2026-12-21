@@ -19,13 +19,6 @@ public record DatabaseSettings(String jdbcUrl, String user, String password) {
   }
 
   private static String readPassword(Map<String, String> env) {
-    // Only the Dockerfile test stage sets this flag: CI passes the password in clear text there.
-    boolean plainAllowed = "true".equals(env.get("ACADEMICO_ALLOW_PLAIN_DB_PASSWORD"));
-    String plain = env.get("DB_PASSWORD");
-    if (plainAllowed && isBlank(env.get("DB_PASSWORD_FILE")) && !isBlank(plain)) {
-      return plain;
-    }
-
     String file = require(env, "DB_PASSWORD_FILE");
     String content;
     try {

@@ -20,7 +20,7 @@ Verificación igual al CI: `docker build --target test -t t . && docker run --rm
 Ciclo TDD rápido (local): `./mvnw spring-boot:run` y luego `./mvnw test`.
 
 ## Configuración de base de datos
-Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
+Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña **solo** de `DB_PASSWORD_FILE`. Mientras el CI entregue `DB_PASSWORD`, `make` la pasa a un fichero temporal. Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.
 
 ## Tests obligatorios
 Los nueve casos de `contracts/token-interno/contrato.md` · un estudiante no accede a calificaciones de otro.
