@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Rol } from '@tesis/shell-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../../src/App';
@@ -8,11 +8,16 @@ import { createSessionStore, type SessionStore } from '../../src/session';
 
 const stores: SessionStore[] = [];
 
-function setup({ path = '/', roles = ['ESTUDIANTE'] as Rol[], statuses = [200] } = {}) {
+function setup({
+  path = '/',
+  roles = ['ESTUDIANTE'] as Rol[],
+  statuses = [200],
+  postStatus = 204,
+} = {}) {
   window.history.replaceState({}, '', path);
   installHistoryBridge(window);
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-    if (input !== '/bff/session') return new Response(null, { status: 204 });
+    if (input !== '/bff/session') return new Response(null, { status: postStatus });
     const status = statuses.length > 1 ? statuses.shift() : statuses[0];
     return Response.json(
       {
@@ -186,5 +191,84 @@ describe('App del shell', () => {
 
     expect(fetch.mock.calls.map(([url]) => url)).toContain('/bff/auth/logout');
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/sso'));
+  });
+});
+
+const REVOCATION = '/bff/auth/consentimiento/revocacion';
+const click = async (role: 'button' | 'link', name: string) =>
+  fireEvent.click(await screen.findByRole(role, { name }));
+
+describe('Mi cuenta', () => {
+  it.each(['ESTUDIANTE', 'DOCENTE', 'ADMIN'] as Rol[])(
+    '[BIO-018] %s llega a «Mi cuenta» desde la cabecera',
+    async (rol) => {
+      setup({ roles: [rol] });
+
+      await click('link', 'Mi cuenta');
+
+      expect(await screen.findByRole('heading', { name: 'Mi cuenta' })).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/mi-cuenta');
+    },
+  );
+
+  it('[BIO-018] pide confirmación y no revoca hasta confirmar', async () => {
+    const { fetch } = setup({ path: '/mi-cuenta' });
+
+    await click('button', 'Revocar consentimiento');
+
+    expect(screen.getByRole('group', { name: '¿Revocar el consentimiento?' })).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalledWith(REVOCATION, expect.anything());
+  });
+
+  it('[BIO-018] cancelar cierra la confirmación sin llamar al bff', async () => {
+    const { fetch } = setup({ path: '/mi-cuenta' });
+
+    await click('button', 'Revocar consentimiento');
+    await click('button', 'Cancelar');
+
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revocar consentimiento' })).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalledWith(REVOCATION, expect.anything());
+  });
+
+  it('[BIO-018] tras revocar avisa que el siguiente ingreso pide un nuevo registro', async () => {
+    const { navigate } = setup({ path: '/mi-cuenta' });
+
+    await click('button', 'Revocar consentimiento');
+    await click('button', 'Confirmar revocación');
+
+    expect(await screen.findByRole('link', { name: 'Ir a iniciar sesión' })).toHaveAttribute(
+      'href',
+      '/sso',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'En su siguiente ingreso se le pedirá un nuevo registro facial.',
+    );
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('[BIO-018] una revocación en curso no se puede enviar dos veces', async () => {
+    const { fetch } = setup({ path: '/mi-cuenta' });
+
+    await click('button', 'Revocar consentimiento');
+    const confirm = screen.getByRole('button', { name: 'Confirmar revocación' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    await screen.findByRole('link', { name: 'Ir a iniciar sesión' });
+    expect(fetch.mock.calls.filter(([url]) => url === REVOCATION)).toHaveLength(1);
+  });
+
+  it('[BIO-018] si el bff no puede revocar, muestra un error genérico y permite repetir', async () => {
+    setup({ path: '/mi-cuenta', postStatus: 503 });
+
+    await click('button', 'Revocar consentimiento');
+    await click('button', 'Confirmar revocación');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo revocar el consentimiento. Inténtelo de nuevo.',
+    );
+    expect(screen.getByRole('button', { name: 'Confirmar revocación' })).toBeEnabled();
   });
 });
