@@ -3,14 +3,10 @@ import { test, expect } from '../support/fixtures';
 // Pruebas de aceptación de la capacidad "sesion".
 // Fuente: openspec/specs/sesion/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
+// [SES-001] lives in primer-ingreso.spec.ts (one shared first login).
+// [SES-015] lives in primer-ingreso.spec.ts (one shared first login).
 
 test.describe('sesion', () => {
-  test.fixme('[SES-001] Atributos de la cookie de sesión', async ({ page, request }) => {
-    // WHEN se completa el segundo factor
-    // THEN `Set-Cookie: __Host-sid` tiene `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/` y no tiene `Domain`
-    expect(true).toBe(false); // reemplazar por la verificación real
-  });
-
   test.fixme('[SES-002] Ningún token en almacenamiento del navegador', async ({ page, request }) => {
     // GIVEN una sesión activa navegando por los cuatro MFE
     // THEN `localStorage`, `sessionStorage`, IndexedDB y `document.cookie` no contienen ningún JWT ni el identificador de sesión
@@ -48,14 +44,6 @@ test.describe('sesion', () => {
     // WHEN envía `POST /bff/auth/logout`
     // THEN recibe 204 con `Set-Cookie: __Host-sid=; Max-Age=0` y los atributos `HttpOnly; Secure; SameSite=Strict; Path=/`
     // AND una petición posterior a `GET /bff/session` o `POST /graphql/<módulo>` con la cookie anterior recibe 401
-    expect(true).toBe(false); // reemplazar por la verificación real
-  });
-
-  test.fixme('[SES-015] GraphQL responde 403 en PENDIENTE_ENROLAMIENTO', async ({ page, request }) => {
-    // GIVEN una sesión en `PENDIENTE_ENROLAMIENTO` con `__Host-sid` y `X-CSRF-Token` válidos
-    // WHEN envía `POST /graphql/admin`, `POST /graphql/academico` y `POST /graphql/biblioteca` con una operación válida
-    // THEN las tres responden 403 con `{error: "prohibido"}`, no 401
-    // AND después, `GET /bff/session` con la misma cookie responde 200 con `estado: "PENDIENTE_ENROLAMIENTO"`
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 });
