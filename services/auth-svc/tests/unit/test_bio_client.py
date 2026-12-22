@@ -1,6 +1,7 @@
 """Cliente de `bio-svc`: `DELETE /plantillas/{usuario_ref}?creadas_antes=…` (BIO-025, BIO-026)."""
 
 import json
+import socket
 import threading
 import time
 import uuid
@@ -217,3 +218,18 @@ def test_bio_001_el_cliente_pide_el_reto_y_solo_reenvia_sus_campos(bio_post_serv
         "sesion_ref": str(session_id),
         "proposito": "LOGIN",
     }
+
+
+def test_bio_006_una_respuesta_http_rota_no_es_una_decision():
+    """[BIO-006] Una línea de estado inválida es una avería, no un error interno."""
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def answer_garbage():
+        connection, _ = listener.accept()
+        with connection:
+            connection.recv(65536)
+            connection.sendall(b"esto no es HTTP\\r\\n\\r\\n")
+
+    threading.Thread(target=answer_garbage, daemon=True).start()
+    with listener, pytest.raises(BioUnavailable):
+        _call(f"http://127.0.0.1:{listener.getsockname()[1]}")

@@ -4,6 +4,7 @@ Reenvía el token interno `aud=bio-svc` sin leerlo ni registrarlo. Los fotograma
 memoria (R8). Ningún error lleva datos de la respuesta.
 """
 
+import http.client
 import json
 import secrets
 import urllib.error
@@ -168,7 +169,7 @@ class HttpBioClient:
             if status == 413:
                 raise CaptureTooLarge
             document = json.loads(raw)
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             raise BioUnavailable from None
         if not isinstance(document, dict):
             raise BioUnavailable
