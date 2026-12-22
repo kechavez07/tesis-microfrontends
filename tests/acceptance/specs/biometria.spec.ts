@@ -3,7 +3,10 @@ import { test, expect } from '../support/fixtures';
 // Pruebas de aceptación de la capacidad "biometria".
 // Fuente: openspec/specs/biometria/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
+// [BIO-012] lives in primer-ingreso.spec.ts (one shared first login).
 // [BIO-013] lives in primer-ingreso.spec.ts (one shared first login).
+// BLOCKED (#90): BIO-018 and BIO-019 need an ACTIVA session, so an enrolled face. bio-svc has no
+// models and services/bio-svc/tests/fakes has no test comparator.
 
 test.describe('biometria', () => {
   test.fixme('[BIO-001] Reto emitido solo con sesión pendiente', async ({ page, request }) => {
@@ -24,15 +27,6 @@ test.describe('biometria', () => {
   test.fixme('[BIO-008] Las imágenes no viajan por GraphQL', async ({ page, request }) => {
     // WHEN se intenta enviar una imagen como variable de una operación en `/graphql/*`
     // THEN el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún servicio
-    expect(true).toBe(false); // reemplazar por la verificación real
-  });
-
-  // BLOCKED (#72): auth-svc has no /face/* routes, so the AND clause (the request reaches bio-svc)
-  // cannot be observed. The bff half alone would not cover the scenario.
-  test.fixme('[BIO-012] Enrolamiento sin autenticación se rechaza', async ({ page, request }) => {
-    // WHEN se llama a `/bff/auth/face/enroll` sin cookie, con solo `__Host-presid`, o con una sesión cuyo `amr` no incluye `pwd` y `otp`
-    // THEN responde 401 (sin sesión o con presesión) o 403 (sesión con otro `amr`) y no se crea plantilla
-    // AND con `amr = ["pwd","otp"]`, consentimiento vigente y un reto vigente, la petición llega a `bio-svc`
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 

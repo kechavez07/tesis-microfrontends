@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, APIResponse, Browser, Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
 import { totpCode } from '../support/totp';
@@ -181,6 +181,54 @@ test.describe('primer ingreso', () => {
     }
   });
 
+  /** A flat grey JPEG drawn by the browser: it decodes, and there is no face in it (R8). */
+  async function syntheticFrame(browser: Browser) {
+    const page = await browser.newPage();
+    const base64 = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'gray';
+      context.fillRect(0, 0, 64, 64);
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    });
+    await page.close();
+    return { name: 'frame.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') };
+  }
+
+  // It accepts the conditions, so it must run after BIO-013.
+  // Not observable here: the 403 for a session without `otp` needs a face login, which no user can
+  // do yet (services/auth-svc/tests/unit/test_consent.py), and `bio-db` is out of the browser's reach.
+  test('[BIO-012] Enrolamiento sin autenticación se rechaza', async ({ browser }) => {
+    const frames = await syntheticFrame(browser);
+    const capture = { challenge_id: randomUUID(), nonce: randomBytes(32).toString('base64url'), frames };
+
+    const anonymous = await openContext();
+    expect((await anonymous.post('/bff/auth/face/enroll', { multipart: capture })).status()).toBe(401);
+    const login = await anonymous.post('/bff/auth/password', {
+      data: { email: SEED_EMAIL.firstLogin, password: newPassword },
+    });
+    expect(setCookies(login).map(parseCookie).map((c) => c.name)).toEqual(['__Host-presid']);
+    expect((await anonymous.post('/bff/auth/face/enroll', { multipart: capture })).status()).toBe(401);
+    await anonymous.dispose();
+
+    const headers = { 'x-csrf-token': await csrfOf(user) };
+    const { version } = await (await user.get('/bff/auth/condiciones')).json();
+    const accepted = await user.post('/bff/auth/condiciones/aceptacion', { headers, data: { version } });
+    expect(accepted.status()).toBe(204);
+    const challenge = await user.post('/bff/auth/face/enroll/challenge', { headers, data: {} });
+    expect(challenge.status()).toBe(201);
+    const { challenge_id, nonce } = await challenge.json();
+
+    const enrol = () =>
+      user.post('/bff/auth/face/enroll', { headers, multipart: { challenge_id, nonce, frames } });
+    // 502 while bio-svc has no models; 422 or 201 once something judges the frame.
+    expect([201, 422, 502]).toContain((await enrol()).status());
+    // Only bio-svc keeps nonces: a 409 on the replay proves the first request reached it.
+    expect((await enrol()).status()).toBe(409);
+    expect((await (await user.get('/bff/session')).json()).estado).toBe('PENDIENTE_ENROLAMIENTO');
+  });
+
   test('[AUT-007] TOTP válido activa la sesión', async () => {
     const login = await relogin.post('/bff/auth/password', {
       data: { email: SEED_EMAIL.firstLogin, password: newPassword },
@@ -193,13 +241,12 @@ test.describe('primer ingreso', () => {
 
     expect(totp.status()).toBe(204);
     expect(setCookies(totp).map(parseCookie).map((c) => c.name)).toContain('__Host-sid');
-    // `amr` is not exposed to the browser. The enrolment challenge is the observable proof: the bff
-    // answers 403 to a session without `pwd` and `otp`. Past that gate: 502 while auth-svc has no
-    // /face/* routes, 201 once it does.
+    // `amr` is not exposed to the browser. The enrolment challenge is the observable proof: 403 to
+    // a session without `pwd` and `otp`. BIO-012 already gave the consent it also requires.
     const enrol = await relogin.post('/bff/auth/face/enroll/challenge', {
       headers: { 'x-csrf-token': await csrfOf(relogin) },
       data: {},
     });
-    expect([201, 502]).toContain(enrol.status());
+    expect(enrol.status()).toBe(201);
   });
 });

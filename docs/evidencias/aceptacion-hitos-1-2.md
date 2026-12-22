@@ -1,5 +1,14 @@
 # Aceptación de los hitos 1 y 2 (issue #72)
 
+## Actualización del 2026-12-21 (issue #90)
+
+Con `auth-svc` ya sirviendo `/face/*` (#301), sobre un stack aislado y base de datos nueva: **16 pasan, 42 siguen en `fixme`, 0 fallan**. El texto que sigue describe la ejecución de #72; la causa 2 ya no aplica.
+
+- Antes del cambio: 14 pasan y falla AUT-007 con 403 en el reto de enrolamiento, porque la cuenta no había aceptado las condiciones (BIO-021). El job `aceptacion` del CI solo corre en `develop → main`, así que nadie lo había visto.
+- AUT-007 ahora exige 201 (antes 201 o 502).
+- BIO-012 queda activa en `primer-ingreso.spec.ts`. Nació en verde. Que la petición llega a `bio-svc` se observa porque el mismo nonce repetido responde 409. No se observan desde el navegador el 403 de una sesión sin `otp` (requiere login facial; lo cubre `test_consent.py`) ni que `bio-db` quede sin plantilla.
+- BIO-018 y BIO-019 siguen bloqueadas por la causa 1.
+
 Ejecución del 2026-12-21 contra el compose base más `docker-compose.ci.yml`, en un proyecto aislado y con base de datos nueva: **15 pasan, 43 siguen en `fixme`, 0 fallan**.
 
 ## Activas
