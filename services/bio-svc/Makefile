@@ -11,5 +11,5 @@ lint:             ; ruff check . && ruff format --check .
 test-unit:        ; pytest tests/unit
 migrate:          ; @$(CON_SECRETO) alembic upgrade head
 test-integration: ; @$(CON_SECRETO) pytest tests/integration
-test-contract:    ; @true # sin pruebas de contrato hasta #68 (retos, verificación y enrolamiento)
+test-contract:    ; pytest tests/contract
 ci: lint test-unit migrate test-integration test-contract
