@@ -28,6 +28,12 @@ export const MODULES: Record<ModuleName, ElementModule> = {
   },
 };
 
+/** A screen of the shell itself, for every role. */
+export const ACCOUNT_ROUTE = {
+  prefijo: '/mi-cuenta',
+  etiqueta: 'Mi cuenta',
+};
+
 /** Its own document (Next.js zone): reached by document navigation only. */
 export const ADMIN_ROUTE = {
   prefijo: '/admin',
