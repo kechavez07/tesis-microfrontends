@@ -20,12 +20,15 @@ type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 const UNAVAILABLE = { ok: false, failure: 'unavailable' } as const;
 
+const cookieFetch: typeof authFetch = (input, init) =>
+  fetch(input, { ...init, credentials: 'include' });
+
 async function request<T>(
   url: string,
   init: RequestInit,
   expected: number,
   read: (response: Response) => Promise<T>,
-  send: typeof authFetch = (input, options) => fetch(input, { ...options, credentials: 'include' }),
+  send: typeof authFetch = cookieFetch,
 ): Promise<Result<T>> {
   try {
     const response = await send(url, init);
@@ -111,3 +114,71 @@ export const logout = () =>
     },
     authFetch,
   );
+
+export type Challenge = { challenge_id: string; nonce: string; instruccion: string };
+
+export type Capture = Pick<Challenge, 'challenge_id' | 'nonce'> & { frames: Blob[] };
+
+export type FaceFailure =
+  | { kind: 'rejected' | 'totp' | 'expired' | 'forbidden' | 'unavailable' }
+  | { kind: 'locked'; retryAfter: number | null };
+
+export type FaceResult<T> = { ok: true; value: T } | { ok: false; failure: FaceFailure };
+
+async function faceFailure(response: Response): Promise<FaceFailure> {
+  const { status } = response;
+  if (status === 401) {
+    const body = (await response.json()) as { error?: string; siguiente_factor?: string };
+    if (body.error === 'no_autenticado') return { kind: 'expired' };
+    // The biometric factor was just disabled (BIO-010).
+    return { kind: body.siguiente_factor === 'TOTP' ? 'totp' : 'rejected' };
+  }
+  if (status === 403) return { kind: 'forbidden' };
+  if (status === 429) {
+    return { kind: 'locked', retryAfter: Number(response.headers.get('Retry-After')) || null };
+  }
+  // One generic outcome for every rejected capture: no control is ever named (R14).
+  if ([400, 409, 413, 422].includes(status)) return { kind: 'rejected' };
+  return { kind: 'unavailable' };
+}
+
+async function faceRequest<T>(
+  send: typeof authFetch,
+  url: string,
+  init: RequestInit,
+  expected: number,
+  read: (response: Response) => Promise<T>,
+): Promise<FaceResult<T>> {
+  try {
+    const response = await send(url, init);
+    if (response.status !== expected) return { ok: false, failure: await faceFailure(response) };
+    return { ok: true, value: await read(response) };
+  } catch (error) {
+    const kind = error instanceof SessionEndedError ? 'expired' : 'unavailable';
+    return { ok: false, failure: { kind } };
+  }
+}
+
+const readChallenge = async (response: Response) => (await response.json()) as Challenge;
+
+/** R6: the only request that carries images. The browser sets the multipart boundary. */
+function multipart({ challenge_id, nonce, frames }: Capture): RequestInit {
+  const body = new FormData();
+  body.append('challenge_id', challenge_id);
+  body.append('nonce', nonce);
+  for (const frame of frames) body.append('frames', frame, 'frame.jpg');
+  return { method: 'POST', body };
+}
+
+/** Login face factor: still a presession, so a 401 is not the end of a session. */
+export const loginChallenge = () =>
+  faceRequest(cookieFetch, '/bff/auth/face/challenge', post(), 201, readChallenge);
+
+export const verifyFace = (capture: Capture) =>
+  faceRequest(cookieFetch, '/bff/auth/face/verify', multipart(capture), 204, nothing);
+
+export const enrollChallenge = () =>
+  faceRequest(authFetch, '/bff/auth/face/enroll/challenge', post(), 201, readChallenge);
+
+export const enrollFace = (capture: Capture) =>
+  faceRequest(authFetch, '/bff/auth/face/enroll', multipart(capture), 201, nothing);
