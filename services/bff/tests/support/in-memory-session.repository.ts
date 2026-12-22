@@ -57,6 +57,21 @@ export class InMemorySessionRepository implements SessionRepository {
     return true;
   }
 
+  async rotate(
+    oldSidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttl: number,
+  ): Promise<boolean> {
+    this.calls += 1;
+    if (!this.live(this.sessions, oldSidHash)) {
+      return false;
+    }
+    this.sessions.delete(oldSidHash);
+    this.sessions.set(sidHash, { value: record, expiresAt: this.now() + ttl * 1000 });
+    return true;
+  }
+
   async find(hash: string): Promise<SessionRecord | null> {
     this.calls += 1;
     return this.live(this.sessions, hash);
