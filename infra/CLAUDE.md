@@ -2,7 +2,7 @@
 
 **Stack:** Caddy (`infra/edge`), Docker Compose v2 (`infra/compose`), GitHub Actions (`.github/`), entorno de demostración (extra) en VPS Ubuntu 24.04 (`infra/vps`).
 **Nota:** la tesis se evalúa en local; el VPS es un extra de demostración (ADR-0014).
-**Subagente:** `infra`. Explicación completa: `docs/arquitectura/repositorio-y-cicd.md`. Runbook: `docs/runbooks/despliegue-y-rollback.md`.
+**Subagente:** `infra`. Explicación completa: `docs/arquitectura/repositorio-y-cicd.md`. Runbook: `docs/runbooks/despliegue-y-rollback.md`. Arranque de la demo en local: `infra/arranque-demo.md`.
 
 ## Mapa
 | Ruta | Qué es |

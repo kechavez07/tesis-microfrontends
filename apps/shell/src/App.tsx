@@ -1,8 +1,9 @@
 import type { Sesion } from '@tesis/shell-contract';
 import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import type { ModuleLoader } from './loader';
+import MyAccount from './MyAccount';
 import ModuleOutlet from './ModuleOutlet';
-import { ADMIN_ROUTE, MODULES } from './registry';
+import { ACCOUNT_ROUTE, ADMIN_ROUTE, MODULES } from './registry';
 import type { SessionStore, StartResult } from './session';
 
 export interface AppProps {
@@ -31,6 +32,8 @@ export default function App({ store, loader }: AppProps) {
   const [start, setStart] = useState<StartResult | 'loading'>('loading');
   const [logoutFailed, setLogoutFailed] = useState(false);
 
+  const [revoked, setRevoked] = useState(false);
+
   useEffect(() => {
     void store.start().then(setStart);
   }, [store]);
@@ -48,6 +51,20 @@ export default function App({ store, loader }: AppProps) {
         >
           Reintentar
         </button>
+      </main>
+    );
+  }
+
+  // The revocation closed every session: only the notice and the way to sign in again remain.
+  if (revoked) {
+    return (
+      <main>
+        <h1>Consentimiento revocado</h1>
+        <p role="status">
+          Se cerraron todas sus sesiones. En su siguiente ingreso se le pedirá un nuevo registro
+          facial.
+        </p>
+        <a href="/sso">Ir a iniciar sesión</a>
       </main>
     );
   }
@@ -85,6 +102,12 @@ export default function App({ store, loader }: AppProps) {
             )}
           </ul>
         </nav>
+        <a
+          href={ACCOUNT_ROUTE.prefijo}
+          onClick={(event) => navigateInShell(event, ACCOUNT_ROUTE.prefijo)}
+        >
+          {ACCOUNT_ROUTE.etiqueta}
+        </a>
         <button
           type="button"
           onClick={() => {
@@ -97,7 +120,10 @@ export default function App({ store, loader }: AppProps) {
         {logoutFailed && <p role="alert">No se pudo cerrar la sesión. Inténtelo de nuevo.</p>}
       </header>
       <main>
-        {!current && <h1>Plataforma universitaria</h1>}
+        {path === ACCOUNT_ROUTE.prefijo && (
+          <MyAccount onRevoke={() => store.revokeConsent().then(() => setRevoked(true))} />
+        )}
+        {!current && path !== ACCOUNT_ROUTE.prefijo && <h1>Plataforma universitaria</h1>}
         {current &&
           (allowed(session.roles, current.roles) ? (
             <ModuleOutlet key={current.nombre} module={current} loader={loader} />

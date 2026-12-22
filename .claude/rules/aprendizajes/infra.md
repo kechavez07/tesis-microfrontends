@@ -33,3 +33,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-13 · #129 · `nginx-unprivileged` trae su `index.html` y `50x.html`: una imagen solo de activos debe vaciar `/usr/share/nginx/html` antes del `COPY`.
 - 2026-12-13 · #188 · El job `aceptacion` solo corre en PR a `main`: un cambio en él se comprueba antes reproduciendo sus pasos con `docker compose -p <aislado>` sobre los compose base y ci.
 - 2026-12-21 · #106 · Un objetivo de Makefile que orquesta Compose se prueba sin Docker con un `docker` falso en `PATH` que registra los argumentos; un bucle `for` de migraciones necesita `|| exit 1` o solo cuenta la última.
+- 2026-12-21 · #66 · Sobre el compose base o eval nadie pasa de `PENDIENTE_ENROLAMIENTO`: la imagen `runtime` de `bio-svc` no tiene modelos (#88) y el rostro es obligatorio también para el administrador (ADR-0016).

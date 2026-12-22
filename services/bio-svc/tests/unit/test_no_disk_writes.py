@@ -1,4 +1,6 @@
-"""R8 only. The BIO-007 scenario (verification and enrolment) is covered in full in #68."""
+"""R8 basics. BIO-007 over the endpoints: `test_api.py`, `test_enrolment_api.py` and
+`tests/integration/test_no_disk_writes_db.py`.
+"""
 
 import os
 import uuid

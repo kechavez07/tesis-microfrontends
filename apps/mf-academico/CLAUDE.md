@@ -1,6 +1,6 @@
 # mf-academico — gestión académica
 
-**Stack:** React + Vite + TypeScript + React Router. Apollo Client llega con los datos (#100).
+**Stack:** React + Vite + TypeScript + React Router + Apollo Client.
 **Subagente:** `frontend-react`. **Contratos:** `contracts/shell-api.md`, `contracts/manifiesto.md`, `contracts/graphql/academico.graphql`.
 
 ## Responsabilidad
@@ -17,7 +17,9 @@ Cursos, matrículas y calificaciones para `ESTUDIANTE` y `DOCENTE`.
 ## Reglas locales
 - Todas las operaciones por `/graphql/academico` con el cliente del shell. Nunca llamadas directas a `academico-svc`.
 - La UI oculta acciones por rol, pero la autorización real es de `academico-svc`.
-- Limpiar la caché de Apollo con `session:ended`.
+- Con `session:ended` se descarta el cliente y se crea otro (`clearStore()` es asíncrono).
+- El cliente sale de `@tesis/graphql-client` (`packages/`, con `preserveSymlinks`).
+- `tests/fixtures/academico.graphql` es copia del contrato (la imagen de pruebas no incluye `contracts/`).
 - Prohibido insertar HTML sin sanear (`dangerouslySetInnerHTML`, `innerHTML`…): lo rechaza el lint.
 
 ## Compilación y publicación
