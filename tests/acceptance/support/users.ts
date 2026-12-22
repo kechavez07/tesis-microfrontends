@@ -7,6 +7,7 @@ export const SEED_EMAIL = {
   wrongPassword: 'estudiante.primero.b@universidad.test',
   lockout: 'estudiante.segundo.b@universidad.test',
   temporaryPassword: 'docente.primero@universidad.test',
+  firstLogin: 'docente.segundo@universidad.test',
 } as const;
 
 /** The initial password is a Docker secret: it is read from its file, never written in the repo. */
