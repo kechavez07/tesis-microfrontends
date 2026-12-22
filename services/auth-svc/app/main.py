@@ -18,17 +18,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
-from app import conditions, internal_token, user_admin
+from app import conditions, face_routes, internal_token, user_admin
 from app.bio_client import HttpBioClient
 from app.config import DEFAULT_SUPPRESSION_RETRY_S, load_settings
 from app.consent import (
-    BioClient,
     ConsentRepository,
     Gate,
     grant_consent,
     revoke_consent,
     session_gate,
 )
+from app.face import BioService, FaceRepository, FaceService
 from app.login import Repository, verify_password
 from app.logs import log
 from app.password_change import PasswordChangeRepository, change_password
@@ -50,6 +50,7 @@ class AppRepository(
     ConsentRepository,
     PendingDeletionRepository,
     ProfileRepository,
+    FaceRepository,
     user_admin.UserAdminRepository,
     Protocol,
 ):
@@ -87,7 +88,7 @@ class TotpRequest(ClientRequest):
     codigo: str = Field(pattern=r"^[0-9]{6}$", repr=False)  # nunca en un repr ni en un log
 
 
-class TotpConfigRequest(BaseModel):
+class SessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     sesion_ref: uuid.UUID = Field(strict=False)  # llega como texto
@@ -145,7 +146,7 @@ def create_app(
     key_resolver: internal_token.KeyResolver,
     verifier: PasswordVerifier | None = None,
     assertion_key: ec.EllipticCurvePrivateKey | None = None,
-    bio_client: BioClient | None = None,
+    bio_client: BioService | None = None,
     suppression_key: ec.EllipticCurvePrivateKey | None = None,
     suppression_retry_s: float = DEFAULT_SUPPRESSION_RETRY_S,
     clock: Callable[[], float] = time.time,
@@ -252,6 +253,16 @@ def create_app(
         return subject
 
     app.include_router(user_admin.build_router(repository, verifier, administrator))
+    app.include_router(
+        face_routes.build_router(
+            FaceService(repository, bio_client) if bio_client is not None else None,
+            session_request=SessionRequest,
+            presession_caller=presession_caller,
+            session_amr=session_amr,
+            assertion_key=assertion_key,
+            clock=clock,
+        )
+    )
 
     @app.get("/perfil")
     def read_profile(user_id: Annotated[uuid.UUID, Depends(session_caller)]):
@@ -356,7 +367,7 @@ def create_app(
 
     @app.post("/totp/configuracion")
     def totp_configuration(
-        body: TotpConfigRequest,
+        body: SessionRequest,
         user_id: Annotated[uuid.UUID, Depends(presession_caller)],
     ):
         result = configure_totp(repository, user_id=user_id, session_id=body.sesion_ref)
