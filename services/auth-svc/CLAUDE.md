@@ -1,7 +1,7 @@
 # auth-svc — identidad, factores y bloqueos
 
 **Stack:** Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic + `argon2-cffi` + `pyotp` + PostgreSQL (`auth-db`).
-**Subagente:** `auth-python`. **Contratos:** `contracts/openapi/bff-auth.yaml`, `contracts/openapi/auth-bio.yaml`, `contracts/token-interno/contrato.md` (`aud=auth-svc`).
+**Subagente:** `auth-python`. **Contratos:** `contracts/openapi/auth-svc.yaml`, `contracts/openapi/bff-auth.yaml`, `contracts/openapi/auth-bio.yaml`, `contracts/token-interno/contrato.md` (`aud=auth-svc`).
 **Redes:** `net-app`, `net-bio`, `net-data-auth`, `net-egress` (solo SMTP).
 
 ## Responsabilidad
