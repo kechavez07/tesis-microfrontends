@@ -1,39 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerAcademicElement } from '../../src/element';
-
-type Role = 'ESTUDIANTE' | 'DOCENTE';
-type Session = { usuarioId: string; nombre: string; roles: Role[] };
-type Handler = (
-  event: { type: 'session:ended'; reason: 'expired' } | { type: 'session:started'; roles: Role[] },
-) => void;
-
-// Minimal stand-in for window.__shell (contracts/shell-api.md).
-function fakeShell(initial: Session | null) {
-  let session = initial;
-  const handlers = new Set<Handler>();
-  return {
-    handlers,
-    authFetch: vi.fn(),
-    getSession: () => session,
-    getCsrfToken: () => 'test-csrf',
-    onSessionEvent: (handler: Handler) => {
-      handlers.add(handler);
-      return () => void handlers.delete(handler);
-    },
-    start: (next: Session) => {
-      session = next;
-      handlers.forEach((handler) => handler({ type: 'session:started', roles: next.roles }));
-    },
-    end: () => {
-      session = null;
-      handlers.forEach((handler) => handler({ type: 'session:ended', reason: 'expired' }));
-    },
-  };
-}
+import { fakeShell, type FakeShell, type Session } from './fake-shell';
 
 const student: Session = { usuarioId: 'u-1', nombre: 'Ana Prueba', roles: ['ESTUDIANTE'] };
 const teacher: Session = { usuarioId: 'u-2', nombre: 'Luis Prueba', roles: ['DOCENTE'] };
-const globals = window as unknown as { __shell?: ReturnType<typeof fakeShell> };
+const globals = window as unknown as { __shell?: FakeShell };
 
 async function mount(): Promise<HTMLElement> {
   const element = document.createElement('mf-academico');
@@ -51,7 +22,14 @@ function navigate(url: string): void {
 describe('<mf-academico>', () => {
   beforeAll(() => registerAcademicElement());
 
-  beforeEach(() => history.replaceState(null, '', '/academico'));
+  beforeEach(() => {
+    history.replaceState(null, '', '/academico');
+    // These tests are about composition: the data requests never settle.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+  });
 
   afterEach(() => {
     document.body.replaceChildren();

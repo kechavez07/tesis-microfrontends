@@ -17,3 +17,5 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-13 · #180 · El `bff` exige `Content-Type: application/json` en toda petición que cambia estado, también sin cuerpo; sin ella responde 403 (los mocks de `fetch` no lo detectan).
 - 2026-12-21 · #102 · En `mf-admin`, sin CSP propia (`proxy.ts` con nonce) la CSP por defecto de `edge-proxy` bloquea los scripts inline de Next; y para salir de `basePath` (`/`, `/sso`) se navega con el navegador, no con `next/navigation`.
 - 2026-12-21 · #71 · MediaPipe Tasks Vision acepta SRI sin parches: `<script integrity>` para el cargador, `wasmLoaderPath: ''` y `self.Module.wasmBinary` con los bytes pedidos con `integrity`. En Vitest la URL base es `/`, no el `base` de Vite.
+- 2026-12-21 · #100 · Apollo 4: `clearStore()` borra la caché de forma asíncrona y la sesión siguiente aún la lee; con `session:ended` crea un cliente nuevo.
+- 2026-12-21 · #100 · Un paquete `file:` con `peerDependencies` necesita `preserveSymlinks` (Vite y TypeScript); en un shadowRoot `user.clear()` falla: usa `fireEvent.change`.

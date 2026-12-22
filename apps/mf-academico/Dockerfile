@@ -7,6 +7,8 @@ FROM node:22.23.5-slim AS deps
 WORKDIR /repo/apps/mf-academico
 COPY --from=packages shell-contract/package.json /repo/packages/shell-contract/
 COPY --from=packages shell-contract/src /repo/packages/shell-contract/src
+COPY --from=packages graphql-client/package.json /repo/packages/graphql-client/
+COPY --from=packages graphql-client/src /repo/packages/graphql-client/src
 COPY package*.json ./
 RUN npm ci
 
