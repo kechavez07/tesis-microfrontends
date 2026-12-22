@@ -71,6 +71,15 @@ def test_r8_test_image_receives_the_dockerfile_these_checks_read():
     assert lines.index("!.dockerignore") > lines.index(".dockerignore")
 
 
+def test_bio_006_ci_runs_the_contract_tests():
+    """[BIO-006] The response shape is only guarded if `make ci` checks it against the contract."""
+    makefile = (SERVICE / "Makefile").read_text(encoding="utf-8")
+
+    assert re.search(r"^test-contract:\s*;\s*pytest tests/contract$", makefile, re.M)
+    assert re.search(r"^ci:.*\btest-contract\b", makefile, re.M)
+    assert list((SERVICE / "tests" / "contract").glob("test_*.py"))
+
+
 def test_r13_alembic_migrations_only_go_forward():
     assert (SERVICE / "alembic.ini").is_file()
     env = (SERVICE / "migrations" / "env.py").read_text(encoding="utf-8")

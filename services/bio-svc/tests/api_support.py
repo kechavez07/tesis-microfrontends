@@ -8,6 +8,7 @@ import cv2
 import jwt
 import numpy as np
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
 
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
 SUPPRESSION_KEY = ec.generate_private_key(ec.SECP256R1())
@@ -147,6 +148,51 @@ class MemoryChallenges:
         del self.pending[challenge_id]
         self.consumed.append(challenge_id)
         return stored[0].gestures
+
+
+class Service:
+    """The real application over in-memory doubles."""
+
+    def __init__(self, *, controls=None, vault=None):
+        from app.api import Biometrics
+        from app.main import create_app
+
+        self.challenges = MemoryChallenges()
+        self.controls = controls or Controls()
+        self.vault = vault or FakeVault()
+        biometrics = Biometrics(
+            public_keys=(SIGNING_KEY.public_key(),),
+            suppression_keys=(SUPPRESSION_KEY.public_key(),),
+            tau=0.5,
+            issue=self.challenges.issue,
+            consume=self.challenges.consume,
+            controls=self.controls,
+            vault=self.vault,
+        )
+        self.app = create_app(ping=lambda: None, biometrics=biometrics)
+        self.client = TestClient(self.app)
+        self.user, self.session = uuid.uuid4(), uuid.uuid4()
+
+    def new_challenge(self):
+        response = self.client.post("/retos", json=self.challenge_body(), headers=bearer(self.user))
+        assert response.status_code == 201
+        return response.json()
+
+    def challenge_body(self):
+        return {
+            "usuario_ref": str(self.user),
+            "sesion_ref": str(self.session),
+            "proposito": "LOGIN",
+        }
+
+    def verify(self, challenge=None, *, files=None, headers=None, **form):
+        challenge = challenge or self.new_challenge()
+        return self.client.post(
+            "/verificaciones",
+            data=capture_form(challenge, self.user, self.session) | form,
+            files=files or jpeg_parts(),
+            headers=headers or bearer(self.user),
+        )
 
 
 def capture_form(challenge, usuario_ref, sesion_ref):

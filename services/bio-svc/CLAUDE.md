@@ -24,7 +24,8 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
-Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… t make ci`.
+Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… -v "$PWD/../../contracts:/contracts:ro" t make ci`.
+`make test-contract` lee `contracts/openapi/auth-bio.yaml`; sin `/contracts` montado, falla.
 
 Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt` y luego `pytest tests/unit -x`.
 
