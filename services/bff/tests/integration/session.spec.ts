@@ -157,4 +157,24 @@ describe('sessions in a real Redis', () => {
     expect(await redis.ttl(`user_sessions:${USER_ID}`)).toBeGreaterThanOrEqual(before - 1);
     expect(await redis.scard(`user_sessions:${USER_ID}`)).toBe(2);
   });
+
+  it('[SES-018] enrolment swaps sess:* and its index entry, only once', async () => {
+    const presid = await service.createPresession(presession);
+    const pending = (await service.activate(presid, {
+      ...identity,
+      estado: 'PENDIENTE_ENROLAMIENTO',
+    })) as string;
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => service.completeEnrolment(pending)),
+    );
+
+    const [sid, ...others] = results.filter((result): result is string => result !== null);
+    expect(others).toEqual([]);
+    expect(await redis.keys('sess:*')).toEqual([`sess:${sha256(sid)}`]);
+    expect(await redis.smembers(`user_sessions:${USER_ID}`)).toEqual([sha256(sid)]);
+    expect((await service.peek(sid))?.estado).toBe('ACTIVA');
+    expect(await redis.ttl(`sess:${sha256(sid)}`)).toBeGreaterThan(890);
+    expect(await redis.ttl(`user_sessions:${USER_ID}`)).toBeGreaterThan(8 * 3600 - 10);
+  });
 });

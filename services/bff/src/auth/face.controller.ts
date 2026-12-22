@@ -1,6 +1,12 @@
 import { Controller, ForbiddenException, Inject, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { expiredCookie, PRESESSION_COOKIE, readCookie, SESSION_COOKIE } from '../session/cookies';
+import {
+  expiredCookie,
+  PRESESSION_COOKIE,
+  readCookie,
+  SESSION_COOKIE,
+  sessionCookie,
+} from '../session/cookies';
 import type { SessionRecord } from '../session/session.repository';
 import { SessionService } from '../session/session.service';
 import type { IssuerState, TokenClaims } from '../tokens/internal-token.issuer';
@@ -173,6 +179,17 @@ export class FaceController {
     if (result.status === 'rejected') {
       res.status(result.code).json({ error: REJECTIONS[result.code] });
       return;
+    }
+    // SES-018: the first face turns the pending session into an active one.
+    if (record.estado === 'PENDIENTE_ENROLAMIENTO') {
+      const sid = readCookie(req.get('cookie'), SESSION_COOKIE) as string;
+      const newSid = await this.sessions.completeEnrolment(sid);
+      if (!newSid) {
+        res.set('Set-Cookie', expiredCookie(SESSION_COOKIE));
+        res.status(401).json({ error: 'no_autenticado' });
+        return;
+      }
+      res.set('Set-Cookie', sessionCookie(newSid));
     }
     res.status(201).set('Cache-Control', 'no-store').json({ resultado: 'ENROLADO' });
   }

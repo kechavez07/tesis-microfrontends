@@ -493,6 +493,74 @@ describe('facial capture relay (/bff/auth/face)', () => {
     });
   });
 
+  describe('POST /bff/auth/face/enroll from PENDIENTE_ENROLAMIENTO', () => {
+    const enrolling = async () => {
+      const { presid } = await pending('TOTP');
+      const estado = 'PENDIENTE_ENROLAMIENTO' as const;
+      const sid = (await service.activate(presid, { ...identity, estado })) ?? '';
+      const csrf = (await service.peek(sid))?.csrfSecret ?? '';
+      return { sid, csrf, headers: { Cookie: `__Host-sid=${sid}`, 'X-CSRF-Token': csrf } };
+    };
+    const session = (cookie: string) =>
+      request(app.getHttpServer()).get('/bff/session').set('Cookie', cookie);
+
+    it('[SES-018] a successful enrolment activates the session under a new sid and CSRF secret', async () => {
+      authSvc.on('POST /face/enroll', enrolled);
+      const before = await enrolling();
+
+      const response = await send('/bff/auth/face/enroll', capture(), before.headers);
+
+      expect(response.status).toBe(201);
+      const [cookie] = cookiesOf(response);
+      expect(cookie).toMatch(/^__Host-sid=[\w-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/$/);
+      const newCookie = cookie.split(';')[0];
+      expect(newCookie).not.toBe(before.headers.Cookie);
+      expect((await session(before.headers.Cookie)).status).toBe(401);
+      const after = await session(newCookie);
+      expect(after.body).toMatchObject({ estado: 'ACTIVA' });
+      expect(after.body.csrfToken).not.toBe(before.csrf);
+      expect(after.body.expiraAbsolutaEn).toBe(new Date(NOW + 8 * 3600 * 1000).toISOString());
+    });
+
+    it.each([409, 422])('[SES-019] a %s leaves the session pending', async (status) => {
+      authSvc.on('POST /face/enroll', { status, body: {} });
+      const before = await enrolling();
+
+      const response = await send('/bff/auth/face/enroll', capture(), before.headers);
+
+      expect(response.status).toBe(status);
+      expect(cookiesOf(response)).toEqual([]);
+      expect((await session(before.headers.Cookie)).body).toMatchObject({
+        estado: 'PENDIENTE_ENROLAMIENTO',
+      });
+    });
+
+    it('[SES-018] a session revoked while enrolling is not brought back', async () => {
+      authSvc.on('POST /face/enroll', enrolled);
+      const before = await enrolling();
+      jest.spyOn(repository, 'rotate').mockImplementationOnce(async () => {
+        await repository.revokeUser(USER_ID);
+        return false;
+      });
+
+      const response = await send('/bff/auth/face/enroll', capture(), before.headers);
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'no_autenticado' });
+      expect(cookiesOf(response).join()).toContain('__Host-sid=; ');
+      expect(repository.sessions.size).toBe(0);
+    });
+
+    it('[SES-018] re-enrolling from an active session keeps its sid', async () => {
+      authSvc.on('POST /face/enroll', enrolled);
+
+      const response = await send('/bff/auth/face/enroll', capture(), await active());
+
+      expect(response.status).toBe(201);
+      expect(cookiesOf(response)).toEqual([]);
+    });
+  });
+
   describe('R8, R11: memory only, nothing sensitive in logs', () => {
     afterEach(() => jest.restoreAllMocks());
 
