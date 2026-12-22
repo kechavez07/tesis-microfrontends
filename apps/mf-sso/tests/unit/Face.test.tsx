@@ -165,6 +165,22 @@ describe('login con rostro', () => {
     expect(calls.some(({ route }) => route.includes('/graphql'))).toBe(false);
   });
 
+  it('[BIO-004] si no puede leer la sesión tras verificar permite reintentar la lectura', async () => {
+    const down = error(502, 'error_interno');
+    const { sent, navigate } = await reachFaceStep({
+      [CHALLENGE]: [challenge],
+      [VERIFY]: [noContent],
+      'GET /bff/session': [error(401, 'x'), error(401, 'x'), down, session('ACTIVA')],
+    });
+    await capture();
+
+    fireEvent.click(await screen.findByRole('button', { name: /reintentar/i }));
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
+    // Only the session is read again: the face was already verified.
+    expect(sent(VERIFY)).toHaveLength(1);
+  });
+
   it('[BIO-004] pide el reto al comenzar y muestra la instrucción del servidor', async () => {
     const { sent } = await reachFaceStep({ [CHALLENGE]: [challenge], [VERIFY]: [noContent] });
     const start = await screen.findByRole('button', { name: /comenzar/i });

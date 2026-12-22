@@ -53,6 +53,8 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
   const [step, setStep] = useState<Step>('password');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The factor passed but /bff/session could not be read: offer to read it again.
+  const [sessionUnread, setSessionUnread] = useState(false);
   // Provisional TOTP secret: memory only, dropped as soon as the step is left.
   const [otpauthUri, setOtpauthUri] = useState<string | null>(null);
   const hasSession = step === 'conditions' || step === 'registration';
@@ -60,6 +62,7 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
   const show = (next: Step) => {
     setError(null);
     setOtpauthUri(null);
+    setSessionUnread(false);
     setStep(next);
   };
 
@@ -144,7 +147,9 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
 
   /** A 204 or 201 does not say whether the session is usable; only /bff/session does. */
   async function enterSession() {
+    setError(null);
     const session = await readSessionState();
+    setSessionUnread(!session.ok);
     if (session.ok && session.value === 'ACTIVA') {
       navigate('/');
     } else if (session.ok && session.value === 'PENDIENTE_ENROLAMIENTO') {
@@ -168,6 +173,12 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
     <main>
       <h1>{TITLES[step]}</h1>
       {error && <p role="alert">{error}</p>}
+
+      {sessionUnread && (
+        <button type="button" onClick={enterSession}>
+          Reintentar
+        </button>
+      )}
 
       {step === 'password' && <PasswordForm busy={busy} onSubmit={submitPassword} />}
 
