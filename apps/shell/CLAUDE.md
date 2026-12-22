@@ -26,6 +26,7 @@
 | `loader.ts` | Manifiesto, validación, `integrity`, plazo de 10 s (un intento por documento) |
 | `registry.ts` | Módulos, prefijos y roles |
 | `App.tsx`, `ModuleOutlet.tsx` | Menú por rol y montaje con elemento nuevo |
+| `MyAccount.tsx` | «Mi cuenta» (`/mi-cuenta`): revoca el consentimiento biométrico con confirmación |
 
 El cliente GraphQL de los módulos React está en `packages/graphql-client`; recibe el módulo y `window.__shell` (sus pruebas, en `apps/mf-academico`).
 

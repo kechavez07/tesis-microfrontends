@@ -229,6 +229,58 @@ describe('sesión del shell', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('[SES-009] logout declara application/json, que el bff exige sin cuerpo', async () => {
+    const { store, fetch } = setup();
+    await store.start();
+
+    await store.logout();
+
+    expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get('Content-Type')).toBe(
+      'application/json',
+    );
+  });
+
+  it('[BIO-018] revocar el consentimiento llama al bff, publica revoked y no navega', async () => {
+    const tab = otherTab();
+    const { store, fetch, navigate } = setup();
+    await store.start();
+
+    await store.revokeConsent();
+
+    const [url, init] = fetch.mock.lastCall ?? [];
+    expect(url).toBe('/bff/auth/consentimiento/revocacion');
+    expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('include');
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe(CSRF);
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(store.getSession()).toBeNull();
+    expect(store.getCsrfToken()).toBeNull();
+    // The screen shows the notice first; the user leaves for /sso from there.
+    expect(navigate).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(tab.received).toContainEqual({ type: 'session:ended', reason: 'revoked' }),
+    );
+  });
+
+  it.each([403, 503])('[BIO-018] un %s no revoca nada y conserva la sesión', async (status) => {
+    const { store, navigate } = setup({ status });
+    await store.start();
+
+    await expect(store.revokeConsent()).rejects.toThrow();
+
+    expect(store.getSession()).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('[BIO-018] un 401 al revocar es fin de sesión, no una revocación', async () => {
+    const { store, navigate } = setup({ status: 401 });
+    await store.start();
+
+    await expect(store.revokeConsent()).rejects.toThrow(SessionEndedError);
+
+    expect(navigate).toHaveBeenCalledWith('/sso');
+  });
+
   // mf-biblioteca publishes on its own channel object, so this also covers its 401.
   it.each(['logout', 'expired', 'revoked'] as const)(
     '[SES-009] un session:ended (%s) recibido por el canal limpia el estado y va a /sso',

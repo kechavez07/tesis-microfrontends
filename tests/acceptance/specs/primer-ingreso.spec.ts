@@ -172,13 +172,17 @@ test.describe('primer ingreso', () => {
     await expect(page.getByRole('button', { name: 'Aceptar' })).toBeVisible();
     await expect(page.getByRole('button')).toHaveText(['Aceptar', 'Cerrar sesión']);
     expect(cameraRequests).toBe(0);
-    await context.close();
 
     expect((await (await user.get('/bff/session')).json()).estado).toBe('PENDIENTE_ENROLAMIENTO');
     const csrf = await csrfOf(user);
     for (const [module, query] of Object.entries(OPERATIONS)) {
       expect((await graphql(user, module, query, csrf)).status(), module).toBe(403);
     }
+
+    // Control: accepting does reach the camera, so the zero above is not a blind spy.
+    await page.getByRole('button', { name: 'Aceptar' }).click();
+    await expect.poll(() => cameraRequests).toBeGreaterThan(0);
+    await context.close();
   });
 
   /** A flat grey JPEG drawn by the browser: it decodes, and there is no face in it (R8). */
