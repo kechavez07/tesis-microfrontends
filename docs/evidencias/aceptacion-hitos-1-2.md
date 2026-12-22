@@ -1,5 +1,13 @@
 # Aceptación de los hitos 1 y 2 (issue #72)
 
+## Actualización del 2026-12-21 tras #71 (issue #90)
+
+`develop` en `82ec562`, con la captura facial de `mf-sso` ya fusionada (#307), stack aislado y base de datos nueva: **16 pasan, 42 siguen en `fixme`, 0 fallan**.
+
+- BIO-013 comprueba ahora que al pulsar «Aceptar» sí se pide la cámara. Así el «no la solicita» anterior puede fallar; queda sin efecto el límite anotado abajo para BIO-013.
+- FE-007 ya no está bloqueada por falta de MediaPipe en `mf-sso`. Sigue en `fixme`: es de composición y queda fuera de #90.
+- BIO-018 y BIO-019 siguen bloqueadas por la causa 1.
+
 ## Actualización del 2026-12-21 (issue #90)
 
 Con `auth-svc` ya sirviendo `/face/*` (#301), sobre un stack aislado y base de datos nueva: **16 pasan, 42 siguen en `fixme`, 0 fallan**. El texto que sigue describe la ejecución de #72; la causa 2 ya no aplica.

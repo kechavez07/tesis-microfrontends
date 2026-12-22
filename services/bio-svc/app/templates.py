@@ -72,7 +72,7 @@ class Embedder(Protocol):
     def embed(self, frame: np.ndarray) -> np.ndarray: ...
 
 
-def _cosine_distance(first: np.ndarray, second: np.ndarray) -> float:
+def cosine_distance(first: np.ndarray, second: np.ndarray) -> float:
     norms = float(np.linalg.norm(first) * np.linalg.norm(second))
     return 1.0 - float(np.dot(first, second)) / norms if norms else float("nan")
 
@@ -141,7 +141,7 @@ class TemplateVault:
         )
         embedding = self._embed(frames)
         try:
-            return _cosine_distance(np.frombuffer(clear, dtype=np.float32), embedding)
+            return cosine_distance(np.frombuffer(clear, dtype=np.float32), embedding)
         finally:
             embedding.fill(0)
 

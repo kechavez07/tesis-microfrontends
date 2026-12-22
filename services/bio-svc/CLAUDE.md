@@ -19,7 +19,8 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Token interno: valida con la clave pública de `JWT_PUBLIC_KEY_FILE` (no alcanza el JWKS del `bff`).
 - Token de supresión (ADR-0019): `typ=supresion+jwt`, clave de `SUPRESION_PUBLIC_KEY_FILE`, solo en `DELETE /plantillas/{usuario_ref}`; el `jti` se gasta en la misma transacción que el borrado (`jti_supresion`).
 - **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y selecciona el comparador con `BIO_COMPARADOR`. `cd.yml` solo publica `runtime`: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
-- Umbral τ configurable, calibrado con LFW en FMR 1/10 000 (ADR-0013).
+- Umbral τ configurable (`BIO_UMBRAL_TAU`), calibrado con LFW en FMR 1/10 000 (ADR-0013). Se acepta si distancia coseno ≤ τ (ADR-0021).
+- Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. No calibra hasta que exista el modelo de embeddings (#88).
 
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
