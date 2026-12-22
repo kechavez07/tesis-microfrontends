@@ -2,16 +2,21 @@ import { useEffect, useState } from 'react';
 import {
   changePassword,
   confirmTotp,
+  enrollChallenge,
+  enrollFace,
+  loginChallenge,
   loginWithPassword,
   logout,
   type NextFactor,
   probeSession,
   readSessionState,
   setupTotp,
+  verifyFace,
   verifyTotp,
 } from './api';
 import ChangePasswordForm from './ChangePasswordForm';
 import ConditionsStep from './ConditionsStep';
+import FaceCapture, { type LeaveReason } from './FaceCapture';
 import PasswordForm from './PasswordForm';
 import { onSessionEnded } from './session';
 import TotpForm from './TotpForm';
@@ -37,6 +42,10 @@ const CHANGE_FAILED = 'No se pudo cambiar la contraseña.';
 const POLICY =
   'La contraseña nueva debe tener entre 12 y 256 caracteres y ser distinta de la actual.';
 const MISMATCH = 'Las contraseñas nuevas no coinciden.';
+const NOT_VERIFIED = 'Verificación no superada.';
+const NOT_ENROLLED = 'No se pudo registrar el rostro.';
+const USE_TOTP = 'Use su código de autenticación para continuar.';
+const SIGN_IN_AGAIN = 'La verificación caducó. Inicie sesión de nuevo.';
 
 const goTo = (url: string) => window.location.assign(url);
 
@@ -129,9 +138,13 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
       setError(verified.failure === 'rejected' ? BAD_CODE : UNAVAILABLE);
       return;
     }
-    // The 204 does not say whether the session is usable; only /bff/session does.
-    const session = await readSessionState();
+    await enterSession();
     setBusy(false);
+  }
+
+  /** A 204 or 201 does not say whether the session is usable; only /bff/session does. */
+  async function enterSession() {
+    const session = await readSessionState();
     if (session.ok && session.value === 'ACTIVA') {
       navigate('/');
     } else if (session.ok && session.value === 'PENDIENTE_ENROLAMIENTO') {
@@ -139,6 +152,16 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
     } else {
       setError(UNAVAILABLE);
     }
+  }
+
+  function leaveLoginFace(reason: LeaveReason) {
+    show(reason === 'expired' ? 'password' : 'totp');
+    setError(reason === 'expired' ? SIGN_IN_AGAIN : USE_TOTP);
+  }
+
+  // An expired session is handled by session:ended.
+  function leaveEnrolment(reason: LeaveReason) {
+    if (reason !== 'expired') setError(UNAVAILABLE);
   }
 
   return (
@@ -150,8 +173,15 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
 
       {step === 'face' && (
         <>
-          <p>La verificación por rostro todavía no está disponible.</p>
-          <button type="button" onClick={() => show('totp')}>
+          <FaceCapture
+            requestChallenge={loginChallenge}
+            send={verifyFace}
+            rejectedMessage={NOT_VERIFIED}
+            onBusyChange={setBusy}
+            onSuccess={enterSession}
+            onLeave={leaveLoginFace}
+          />
+          <button type="button" className="secondary" disabled={busy} onClick={() => show('totp')}>
             Usar código de autenticación
           </button>
         </>
@@ -177,7 +207,17 @@ export default function App({ navigate = goTo }: { navigate?: (url: string) => v
       {step === 'conditions' && <ConditionsStep onAccepted={() => show('registration')} />}
 
       {step === 'registration' && (
-        <p>Aceptó las condiciones. El registro del rostro todavía no está disponible.</p>
+        <>
+          <p>Registro del rostro: mire a la cámara y siga la instrucción.</p>
+          <FaceCapture
+            requestChallenge={enrollChallenge}
+            send={enrollFace}
+            rejectedMessage={NOT_ENROLLED}
+            onBusyChange={setBusy}
+            onSuccess={enterSession}
+            onLeave={leaveEnrolment}
+          />
+        </>
       )}
 
       {hasSession && (

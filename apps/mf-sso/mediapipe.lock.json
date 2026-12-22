@@ -1,0 +1,9 @@
+{
+  "version": "0.10.35",
+  "model": "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+  "files": {
+    "vision_wasm_internal.js": "sha384-Jtpn7naW+NTZaW0bqqphUxsw0EEkI57I7pi1BCbPmyTzQP/310qoQkvs8jx/gIh9",
+    "vision_wasm_internal.wasm": "sha384-DxwX646hT39NZpabveHTlqtRr10DJRNEQdxTe7aAg/UcsenCuu8o9NyMmSF6wHP+",
+    "blaze_face_short_range.tflite": "sha384-DK7LKyczaWlQp0NJO4TTv5wARoWlAWz57/exd62cy3KJJNpayeiX3cT7q3iANQSy"
+  }
+}

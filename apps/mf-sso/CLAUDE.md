@@ -19,7 +19,12 @@ Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
 Verificación igual al CI: `docker build --build-context packages=../../packages --target test -t t . && docker run --rm t make ci`.
 
-Adaptador propio en `src/api.ts` (excepción por ruta de `contracts/shell-api.md`): solo `/bff/auth/*` y `/bff/session`, con `credentials: 'include'`. Tras el TOTP se lee `/bff/session` y solo `ACTIVA` navega a `/`. Las llamadas con sesión usan `authFetch` de `src/session.ts` (CSRF en memoria, 401 → `session:ended`); las de contraseña y TOTP no, porque su 401 es un factor fallido. El primer ingreso (cambio de contraseña, alta de TOTP y condiciones) ya está implementado (#201); pendiente el rostro (#71).
+Adaptador propio en `src/api.ts` (excepción por ruta de `contracts/shell-api.md`): solo `/bff/auth/*` y `/bff/session`, con `credentials: 'include'`. Tras el TOTP se lee `/bff/session` y solo `ACTIVA` navega a `/`. Las llamadas con sesión usan `authFetch` de `src/session.ts` (CSRF en memoria, 401 → `session:ended`); las de contraseña y TOTP no, porque su 401 es un factor fallido. El primer ingreso (cambio de contraseña, alta de TOTP y condiciones) está implementado (#201), y el rostro (login y registro) desde #71.
+
+## Captura facial
+- `src/FaceCapture.tsx` orquesta cámara → reto (se pide al pulsar «Comenzar», caduca en 60 s) → 15 fotogramas (`src/camera.ts`) → `multipart`. Salir del paso antes del envío descarta los fotogramas; durante el envío no se puede salir.
+- `src/faceGuide.ts` usa solo `FaceDetector` para el encuadre; el gesto lo indica la instrucción del reto. Si MediaPipe no carga, la captura sigue.
+- `mediapipe.lock.json` fija versión y SRI del WASM, su cargador y el modelo. `scripts/mediapipe-assets.mjs` (`predev`/`prebuild`) los deja en `public/mediapipe/<versión>/` (fuera de git); el modelo se descarga solo al compilar. Al subir `@mediapipe/tasks-vision`, actualiza versión y hashes.
 
 Ciclo TDD rápido (local): `npm ci && npm run dev` y luego `npm test -- --run`.
 
