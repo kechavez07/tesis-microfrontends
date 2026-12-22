@@ -126,6 +126,26 @@ def test_bio_004_report_is_aggregate_and_its_tau_is_accepted_by_the_service(tmp_
     assert load_settings(env).tau == float(report["tau"])
 
 
+def test_r8_frames_are_overwritten_when_the_embedder_fails(tmp_path):
+    """[BIO-004] The calibration does not keep a frame after a failure."""
+    frames = []
+
+    class Failing(FakeEmbedder):
+        def embed(self, frame):
+            frames.append(frame)
+            if len(frames) == 3:
+                raise RuntimeError("synthetic failure")
+            return super().embed(frame)
+
+    dataset = make_dataset(tmp_path, identities=300, samples=2)
+
+    with pytest.raises(RuntimeError):
+        calibration.main([str(dataset), "--impostor-pairs", "30000"], embedder=Failing())
+
+    assert len(frames) == 3
+    assert not any(frame.any() for frame in frames)
+
+
 def test_bio_004_without_the_models_the_script_fails_closed(tmp_path, capsys):
     code = calibration.main([str(make_dataset(tmp_path))])
 

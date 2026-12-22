@@ -77,15 +77,23 @@ def _images(root: Path) -> tuple[list[Path], np.ndarray]:
 
 def _embed(paths: Sequence[Path], embedder: Embedder) -> np.ndarray:
     matrix = None
-    for index, path in enumerate(paths):
-        frame = _read(path)
-        returned = embedder.embed(frame)
-        if matrix is None:
-            matrix = np.empty((len(paths), returned.size), dtype=np.float32)
-        matrix[index] = returned
-        returned.fill(0)
-        frame.fill(0)
-    return matrix
+    completed = False
+    try:
+        for index, path in enumerate(paths):
+            frame = _read(path)
+            try:
+                returned = embedder.embed(frame)
+            finally:
+                frame.fill(0)
+            if matrix is None:
+                matrix = np.empty((len(paths), returned.size), dtype=np.float32)
+            matrix[index] = returned
+            returned.fill(0)
+        completed = True
+        return matrix
+    finally:
+        if not completed and matrix is not None:
+            matrix.fill(0)
 
 
 def _distances(matrix: np.ndarray, pairs: np.ndarray) -> np.ndarray:
