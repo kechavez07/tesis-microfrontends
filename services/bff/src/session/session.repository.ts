@@ -39,6 +39,16 @@ export interface SessionRepository {
     record: SessionRecord,
     ttlSeconds: number,
   ): Promise<boolean>;
+  /**
+   * Atomically replaces a session with one under a new identifier, in the user's index too.
+   * Returns false, storing nothing, when the old session no longer exists.
+   */
+  rotate(
+    oldSidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttlSeconds: number,
+  ): Promise<boolean>;
   /** Deletes the session and drops it from the user's index. Idempotent. */
   remove(sidHash: string, usuarioId: string): Promise<void>;
   /**
