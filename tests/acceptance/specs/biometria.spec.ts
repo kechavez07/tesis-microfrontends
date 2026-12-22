@@ -30,9 +30,11 @@ test.describe('biometria', () => {
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
-  test.fixme('[BIO-018] Revocar el consentimiento elimina la plantilla', async ({ page, request }) => {
-    // WHEN el usuario revoca su consentimiento
-    // THEN la plantilla se elimina físicamente, el factor pasa a TOTP y queda auditoría
+  test.fixme('[BIO-018] Revocar el consentimiento elimina la plantilla y el siguiente ingreso exige registrarse', async ({ page, request }) => {
+    // GIVEN un usuario con rostro registrado y una sesión `ACTIVA`
+    // WHEN revoca su consentimiento en «Mi cuenta»
+    // THEN la plantilla se elimina físicamente de `bio-db`, queda auditoría y la sesión termina (la siguiente petición recibe 401)
+    // AND en el siguiente ingreso, la contraseña responde `siguiente_factor: TOTP` y, tras un TOTP válido, `GET /bff/session` responde `estado: "PENDIENTE_ENROLAMIENTO"` hasta que acepte las condiciones y registre el rostro
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
