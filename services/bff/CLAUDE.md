@@ -15,7 +15,9 @@
 ## Reglas locales
 - Cookies: `__Host-sid` y `__Host-presid` con `HttpOnly; Secure; SameSite=Strict; Path=/`, sin `Domain`.
 - **Regenerar el identificador** al pasar de pendiente a activa. Guardar en Redis solo el hash del `sid`.
-- Una sesión pendiente nunca da acceso a `/graphql/*` ni a `/bff/session`.
+- Dos «pendientes» distintos, no los confundas:
+  - **Presesión** (`__Host-presid`, factores aún sin completar): nunca da acceso a `/graphql/*` ni a `/bff/session`.
+  - **Sesión `PENDIENTE_ENROLAMIENTO`** (`__Host-sid`, ya con `pwd` + `otp`; máximo 15 min): `GET /bff/session` responde 200 con ese `estado`. Solo alcanza la lista blanca de `contracts/openapi/bff-auth.yaml`; lo demás, `/graphql/*` incluido, responde 403, no 401 (`session/pending-enrolment.gate.ts`, SES-015 a SES-017). Pasa a `ACTIVA` al registrar el rostro, con `sid` y secreto CSRF nuevos (SES-018).
 - Nunca reenviar `Cookie`, `X-CSRF-Token` ni otras cabeceras del navegador a los servicios GraphQL de dominio: siempre un token nuevo con el `aud` del destino.
 - 401 HTTP real cuando la sesión no es válida (no 200 con `UNAUTHENTICATED`).
 - Un token rechazado por un servicio de dominio → 502 genérico y auditoría; nunca reintentar con otra `aud`.

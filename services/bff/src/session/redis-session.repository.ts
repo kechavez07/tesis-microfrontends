@@ -24,6 +24,38 @@ end
 return 1
 `;
 
+// Same guard as PROMOTE: only the caller that deletes the old session stores the new one.
+const ROTATE = `
+if redis.call('DEL', KEYS[1]) == 0 then
+  return 0
+end
+redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+redis.call('SREM', KEYS[3], ARGV[3])
+redis.call('SADD', KEYS[3], ARGV[4])
+if redis.call('TTL', KEYS[3]) < tonumber(ARGV[5]) then
+  redis.call('EXPIRE', KEYS[3], ARGV[5])
+end
+return 1
+`;
+
+// The stored shape of `sess:*`.
+const serialize = (record: SessionRecord): string =>
+  JSON.stringify({
+    usuario_id: record.usuarioId,
+    nombre: record.nombre,
+    roles: record.roles,
+    estado: record.estado,
+    amr: record.amr,
+    sesion_ref: record.sesionRef,
+    csrf_secret: record.csrfSecret,
+    creada_en: record.creadaEn,
+    expira_absoluta: record.expiraAbsoluta,
+  });
+
+// The index lives as long as its newest session can.
+const indexTtlOf = (record: SessionRecord): number =>
+  Math.ceil((record.expiraAbsoluta - record.creadaEn) / 1000);
+
 const REMOVE = `
 redis.call('DEL', KEYS[1])
 redis.call('SREM', KEYS[2], ARGV[1])
@@ -89,29 +121,37 @@ export class RedisSessionRepository implements SessionRepository {
     record: SessionRecord,
     ttl: number,
   ): Promise<boolean> {
-    const stored = {
-      usuario_id: record.usuarioId,
-      nombre: record.nombre,
-      roles: record.roles,
-      estado: record.estado,
-      amr: record.amr,
-      sesion_ref: record.sesionRef,
-      csrf_secret: record.csrfSecret,
-      creada_en: record.creadaEn,
-      expira_absoluta: record.expiraAbsoluta,
-    };
-    // The index lives as long as its newest session can.
-    const indexTtl = Math.ceil((record.expiraAbsoluta - record.creadaEn) / 1000);
     const result = await this.redis.eval(
       PROMOTE,
       3,
       presessionKey(presidHash),
       sessionKey(sidHash),
       userKey(record.usuarioId),
-      JSON.stringify(stored),
+      serialize(record),
       ttl,
       sidHash,
-      indexTtl,
+      indexTtlOf(record),
+    );
+    return result === 1;
+  }
+
+  async rotate(
+    oldSidHash: string,
+    sidHash: string,
+    record: SessionRecord,
+    ttl: number,
+  ): Promise<boolean> {
+    const result = await this.redis.eval(
+      ROTATE,
+      3,
+      sessionKey(oldSidHash),
+      sessionKey(sidHash),
+      userKey(record.usuarioId),
+      serialize(record),
+      ttl,
+      oldSidHash,
+      sidHash,
+      indexTtlOf(record),
     );
     return result === 1;
   }
