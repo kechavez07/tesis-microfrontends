@@ -108,6 +108,33 @@ export class SessionService {
     return promoted ? sid : null;
   }
 
+  /**
+   * Turns a pending session into an active one under a new identifier and CSRF secret
+   * (SES-018). Null when the session is gone, so a revocation is never undone.
+   */
+  async completeEnrolment(sid: string): Promise<string | null> {
+    const pending = await this.peek(sid);
+    if (pending?.estado !== 'PENDIENTE_ENROLAMIENTO') {
+      return null;
+    }
+    const newSid = newSecret();
+    const creadaEn = this.now();
+    const record: SessionRecord = {
+      ...pending,
+      estado: 'ACTIVA',
+      csrfSecret: newSecret(),
+      creadaEn,
+      expiraAbsoluta: creadaEn + ABSOLUTE_TTL_MS,
+    };
+    const rotated = await this.repository.rotate(
+      hashOf(sid),
+      hashOf(newSid),
+      record,
+      IDLE_TTL_SECONDS,
+    );
+    return rotated ? newSid : null;
+  }
+
   /** Reads a live session without renewing its inactivity window. */
   async peek(sid: string): Promise<SessionRecord | null> {
     const record = await this.repository.find(hashOf(sid));
