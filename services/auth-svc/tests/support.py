@@ -1,5 +1,6 @@
 """Dobles y utilidades de prueba. Todas las claves se generan en la propia prueba."""
 
+import contextlib
 import hmac
 import struct
 import time
@@ -81,6 +82,95 @@ class FakeRepository:
         self.user_roles = {}  # user_id -> roles
         self.names = {}  # user_id -> nombre completo
         self.consents = []  # consentimiento_biometrico: dicts con user_id, version, ...
+        self.face_failures = {}  # user_id -> (consecutivos, acumulados)
+        self.face_locks = {}  # user_id -> segundos que quedan de `bloqueado_hasta`
+        self.consent_held = False
+
+    def face_lock_seconds(self, user_id):
+        return self.face_locks.get(user_id)
+
+    def register_face_failure(
+        self,
+        user_id,
+        *,
+        result,
+        score,
+        consecutive_limit,
+        accumulated_limit,
+        lock_for,
+        ip,
+        correlation_id,
+    ):
+        """En la base real, contadores, intento y auditoría en una transacción."""
+        consecutive, total = self.face_failures.get(user_id, (0, 0))
+        consecutive, total = consecutive + 1, total + 1
+        if consecutive >= consecutive_limit:
+            consecutive = 0
+            self.face_locks[user_id] = int(lock_for.total_seconds())
+        self.face_failures[user_id] = (consecutive, total)
+        disabled = total >= accumulated_limit
+        if disabled and not self.find_account_by_id(user_id).biometrics_disabled:
+            self._update_account(user_id, biometrics_disabled=True)
+            self.audit.append(
+                (correlation_id, "BIOMETRIA_DESHABILITADA", f"usuario/{user_id}", "OK")
+            )
+        self._append_attempt(
+            user_id=user_id,
+            factor="FACE",
+            result=result,
+            ip=ip,
+            correlation_id=correlation_id,
+        )
+        self.attempts[-1]["score"] = score
+        return disabled
+
+    def complete_face_success(self, session_id, *, user_id, amr, score, ip, correlation_id):
+        session = self.session(session_id)
+        account = self.find_account_by_id(user_id)
+        if (
+            session["state"] != "PENDIENTE_ROSTRO"
+            or user_id in self.face_locks
+            or account.biometrics_disabled
+            or not account.consent_active
+        ):
+            return False
+        session["state"], session["amr"] = "ACTIVA", amr
+        _, total = self.face_failures.get(user_id, (0, 0))
+        self.face_failures[user_id] = (0, total)
+        self._append_attempt(
+            user_id=user_id, factor="FACE", result="OK", ip=ip, correlation_id=correlation_id
+        )
+        self.attempts[-1]["score"] = score
+        return True
+
+    def pending_deletion_before(self, user_id):
+        revoked = [
+            c["revoked_at"]
+            for c in self.consents
+            if c["user_id"] == user_id and c["revoked_at"] is not None and c["deleted_at"] is None
+        ]
+        return max(revoked, default=None)
+
+    @contextlib.contextmanager
+    def hold_consent(self, user_id):
+        self.consent_held = True
+        try:
+            yield self.find_account_by_id(user_id).consent_active
+        finally:
+            self.consent_held = False
+
+    def complete_enrollment(self, session_id, *, user_id, correlation_id):
+        session = self.session(session_id)
+        account = self.find_account_by_id(user_id)
+        if (
+            session["state"] not in ("PENDIENTE_ENROLAMIENTO", "ACTIVA")
+            or not account.consent_active
+        ):
+            return False
+        session["state"] = "ACTIVA"
+        self._update_account(user_id, face_enrolled=True)
+        self.audit.append((correlation_id, "ENROLAMIENTO_OK", f"usuario/{user_id}", "OK"))
+        return True
 
     def find_account(self, email):
         account = self.accounts.get(email.lower())
@@ -351,12 +441,45 @@ class FakeRepository:
 
 
 class FakeBio:
-    """`bio-svc` en la prueba: registra las llamadas de supresión."""
+    """`bio-svc` en la prueba: registra las llamadas y devuelve lo que la prueba le ponga."""
 
     def __init__(self):
-        self.calls = []
+        self.calls = []  # supresiones
         self.ok = True
         self.error = None
+        self.challenge = {
+            "challenge_id": str(uuid.uuid4()),
+            "nonce": "r" * 32,
+            "instruccion": "Parpadee dos veces",
+            "expira_en": "2026-01-01T00:01:00Z",
+        }
+        self.challenges = []
+        self.verifications = []
+        self.enrollments = []
+        self.decision = None
+        self.rejection = None  # `motivo` del 422 de `/enrolamientos`
+        self.on_enroll = None
+
+    def _fail(self):
+        if self.error is not None:
+            raise self.error
+
+    def create_challenge(self, user_id, session_id, *, purpose, token, correlation_id):
+        self._fail()
+        self.challenges.append((user_id, session_id, purpose, token))
+        return dict(self.challenge)
+
+    def verify(self, capture, *, token, correlation_id):
+        self._fail()
+        self.verifications.append((capture, token))
+        return self.decision
+
+    def enroll(self, capture, *, token, correlation_id):
+        self._fail()
+        self.enrollments.append((capture, token))
+        if self.on_enroll is not None:
+            self.on_enroll()
+        return self.rejection
 
     def delete_templates(self, user_id, *, before, token, correlation_id):
         self.calls.append(

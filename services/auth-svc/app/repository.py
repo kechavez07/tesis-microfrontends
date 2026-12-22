@@ -1,5 +1,7 @@
+import contextlib
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import Engine, create_engine, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -521,14 +523,22 @@ class SqlRepository(UserAdminQueries):
 
     def revoke_consent(self, user_id, *, correlation_id) -> Revocation:
         with OrmSession(self._engine) as db, db.begin():
-            # `now()` es el de la transacción: el `revocado_en` de la fila y el que se
-            # devuelve (para `creadas_antes` en `bio-svc`) son el mismo valor.
+            # Primero el bloqueo: un enrolamiento en curso retiene la fila (`hold_consent`).
+            # `revocado_en` se toma después, con `clock_timestamp()` y no con `now()` (la hora
+            # de inicio de la transacción), para que quede detrás de la plantilla recién creada.
+            db.execute(
+                select(BiometricConsent.id)
+                .where(
+                    BiometricConsent.usuario_id == user_id, BiometricConsent.revocado_en.is_(None)
+                )
+                .with_for_update()
+            )
             db.execute(
                 update(BiometricConsent)
                 .where(
                     BiometricConsent.usuario_id == user_id, BiometricConsent.revocado_en.is_(None)
                 )
-                .values(revocado_en=func.now())
+                .values(revocado_en=func.clock_timestamp())
             )
             revoked_at, pending = db.execute(
                 select(
@@ -583,6 +593,136 @@ class SqlRepository(UserAdminQueries):
             )
         ):
             db.add(self._audit(correlation_id, user_id, "SUPRESION_PLANTILLA"))
+
+    def face_lock_seconds(self, user_id: uuid.UUID) -> int | None:
+        remaining = func.ceil(func.extract("epoch", LockState.bloqueado_hasta - func.now()))
+        query = select(remaining).where(
+            LockState.usuario_id == user_id, LockState.bloqueado_hasta > func.now()
+        )
+        with OrmSession(self._engine) as db:
+            seconds = db.scalar(query)
+        return None if seconds is None else max(1, int(seconds))
+
+    def register_face_failure(
+        self,
+        user_id,
+        *,
+        result: str,
+        score: float | None,
+        consecutive_limit: int,
+        accumulated_limit: int,
+        lock_for,
+        ip,
+        correlation_id,
+    ) -> bool:
+        # La fila queda bloqueada mientras se cuenta: dos fallos simultáneos no se pisan.
+        with OrmSession(self._engine) as db, db.begin():
+            db.execute(
+                pg_insert(LockState)
+                .values(usuario_id=user_id)
+                .on_conflict_do_nothing(index_elements=[LockState.usuario_id])
+            )
+            state = db.execute(
+                select(LockState).where(LockState.usuario_id == user_id).with_for_update()
+            ).scalar_one()
+            state.fallos_rostro_acumulados += 1
+            state.fallos_rostro_consecutivos += 1
+            if state.fallos_rostro_consecutivos >= consecutive_limit:
+                state.fallos_rostro_consecutivos = 0  # como con la contraseña (ADR-0018)
+                state.bloqueado_hasta = func.now() + lock_for
+            disabled = state.fallos_rostro_acumulados >= accumulated_limit
+            if disabled and not state.biometria_deshabilitada:
+                state.biometria_deshabilitada = True
+                db.add(self._audit(correlation_id, user_id, "BIOMETRIA_DESHABILITADA"))
+            db.add(self._face_attempt(user_id, result, score, ip, correlation_id))
+        return disabled
+
+    def complete_face_success(
+        self, session_id, *, user_id, amr: list[str], score: float | None, ip, correlation_id
+    ) -> bool:
+        blocked = (
+            select(LockState.usuario_id)
+            .where(
+                LockState.usuario_id == user_id,
+                (LockState.bloqueado_hasta > func.now())
+                | LockState.biometria_deshabilitada
+                | (LockState.cuenta_bloqueada_hasta > func.now()),
+            )
+            .exists()
+        )
+        with OrmSession(self._engine) as db, db.begin():
+            moved = db.execute(
+                update(Session)
+                .where(
+                    Session.id == session_id,
+                    Session.usuario_id == user_id,
+                    Session.estado == "PENDIENTE_ROSTRO",
+                    _consent_active(Session.usuario_id),
+                    ~blocked,
+                )
+                .values(estado="ACTIVA", amr=amr)
+            )
+            if moved.rowcount != 1:
+                return False
+            db.execute(
+                update(LockState)
+                .where(LockState.usuario_id == user_id)
+                .values(fallos_rostro_consecutivos=0)
+            )
+            db.add(self._face_attempt(user_id, "OK", score, ip, correlation_id))
+        return True
+
+    @staticmethod
+    def _face_attempt(user_id, result, score, ip, correlation_id) -> AuthAttempt:
+        return AuthAttempt(
+            usuario_id=user_id,
+            factor="FACE",
+            resultado=result,
+            puntaje_match=None if score is None else round(Decimal(str(score)), 4),
+            ip=ip,
+            correlation_id=correlation_id,
+        )
+
+    def pending_deletion_before(self, user_id: uuid.UUID) -> datetime | None:
+        query = select(func.max(BiometricConsent.revocado_en)).where(
+            BiometricConsent.usuario_id == user_id, *self._pending_deletion()
+        )
+        with OrmSession(self._engine) as db:
+            return db.scalar(query)
+
+    @contextlib.contextmanager
+    def hold_consent(self, user_id: uuid.UUID):
+        query = (
+            select(BiometricConsent.id)
+            .where(BiometricConsent.usuario_id == user_id, BiometricConsent.revocado_en.is_(None))
+            .with_for_update(read=True)
+        )
+        with OrmSession(self._engine) as db, db.begin():
+            yield db.scalar(query) is not None
+
+    def complete_enrollment(self, session_id, *, user_id, correlation_id) -> bool:
+        with OrmSession(self._engine) as db, db.begin():
+            moved = db.execute(
+                update(Session)
+                .where(
+                    Session.id == session_id,
+                    Session.usuario_id == user_id,
+                    Session.estado.in_(("PENDIENTE_ENROLAMIENTO", "ACTIVA")),
+                    _consent_active(Session.usuario_id),
+                )
+                .values(estado="ACTIVA")
+            )
+            if moved.rowcount != 1:
+                return False
+            db.execute(
+                pg_insert(LockState)
+                .values(usuario_id=user_id, rostro_enrolado=True)
+                .on_conflict_do_update(
+                    index_elements=[LockState.usuario_id], set_={"rostro_enrolado": True}
+                )
+            )
+            db.add(self._audit(correlation_id, user_id, "ENROLAMIENTO_OK"))
+        return True
 
     def pending_deletions(self) -> list[uuid.UUID]:
         with OrmSession(self._engine) as db:
