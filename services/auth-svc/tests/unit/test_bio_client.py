@@ -1,7 +1,6 @@
 """Cliente de `bio-svc`: `DELETE /plantillas/{usuario_ref}?creadas_antes=…` (BIO-025, BIO-026)."""
 
 import json
-import socket
 import threading
 import time
 import uuid
@@ -121,6 +120,9 @@ def bio_post_server():
         def do_POST(self):  # noqa: N802
             body = self.rfile.read(int(self.headers["Content-Length"]))
             seen.append({"path": self.path, "headers": dict(self.headers), "body": body})
+            if "raw" in behaviour:
+                self.wfile.write(behaviour["raw"])
+                return
             payload = json.dumps(behaviour["body"]).encode()
             self.send_response(behaviour["status"])
             self.send_header("Content-Length", str(len(payload)))
@@ -220,16 +222,12 @@ def test_bio_001_el_cliente_pide_el_reto_y_solo_reenvia_sus_campos(bio_post_serv
     }
 
 
-def test_bio_006_una_respuesta_http_rota_no_es_una_decision():
+def test_bio_006_una_respuesta_http_rota_no_es_una_decision(bio_post_server):
     """[BIO-006] Una línea de estado inválida es una avería, no un error interno."""
-    listener = socket.create_server(("127.0.0.1", 0))
+    base_url, seen, behaviour = bio_post_server
+    behaviour["raw"] = b"esto no es HTTP\r\n\r\n"
 
-    def answer_garbage():
-        connection, _ = listener.accept()
-        with connection:
-            connection.recv(65536)
-            connection.sendall(b"esto no es HTTP\\r\\n\\r\\n")
+    with pytest.raises(BioUnavailable):
+        _call(base_url)
 
-    threading.Thread(target=answer_garbage, daemon=True).start()
-    with listener, pytest.raises(BioUnavailable):
-        _call(f"http://127.0.0.1:{listener.getsockname()[1]}")
+    assert len(seen) == 1  # la petición se leyó entera: no es un corte de conexión
