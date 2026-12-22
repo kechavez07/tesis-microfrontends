@@ -5,6 +5,7 @@ import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-ex
 import express from 'express';
 import { AssertionVerifier } from './auth/assertion.verifier';
 import { AuthController } from './auth/auth.controller';
+import { FirstLoginController } from './auth/first-login.controller';
 import { AuthSvcClient } from './auth/auth-svc.client';
 import { FaceController } from './auth/face.controller';
 import { FACE_ENROLL_PATH, FACE_VERIFY_PATH, MAX_CAPTURE_BYTES } from './auth/face-capture';
@@ -22,9 +23,11 @@ import { createOperationValidator } from './graphql/operation.validator';
 import { HealthController, REDIS, type RedisPing } from './health.controller';
 import { requestLogger, type WriteLog } from './logging';
 import { csrfProtection } from './session/csrf.middleware';
+import { pendingEnrolmentGate } from './session/pending-enrolment.gate';
 import { SessionController } from './session/session.controller';
 import type { SessionRepository } from './session/session.repository';
 import { SessionService } from './session/session.service';
+import { INTERNAL_LOG, InternalController } from './tokens/internal.controller';
 import { InternalTokenIssuer } from './tokens/internal-token.issuer';
 import { JwksController } from './tokens/jwks.controller';
 
@@ -54,7 +57,15 @@ class AppModule {
       controllers: [
         HealthController,
         SessionController,
-        ...(login ? [AuthController, FaceController, JwksController] : []),
+        ...(login
+          ? [
+              AuthController,
+              FirstLoginController,
+              FaceController,
+              JwksController,
+              InternalController,
+            ]
+          : []),
         ...(graphql ? [GraphqlController] : []),
         ...extraControllers,
       ],
@@ -65,6 +76,7 @@ class AppModule {
           ? [
               { provide: LOGIN_RUNTIME, useValue: login },
               { provide: InternalTokenIssuer, useValue: login.issuer },
+              { provide: INTERNAL_LOG, useValue: login.writeLog },
             ]
           : []),
         ...(graphql ? [{ provide: GRAPHQL_RUNTIME, useValue: graphql }] : []),
@@ -112,6 +124,8 @@ export async function createApp(
   app.disable('x-powered-by');
   // The logger goes first so that requests rejected by the body parser are logged too.
   app.use(requestLogger(deps.writeLog));
+  // Before the CSRF check, so a pending session never counts as active: fail closed (SES-016).
+  app.use(pendingEnrolmentGate({ appOrigin: deps.appOrigin, sessions, writeLog: deps.writeLog }));
   // Before the body parser: rejected requests are never parsed.
   app.use(csrfProtection({ appOrigin: deps.appOrigin, sessions, writeLog: deps.writeLog }));
   app.useBodyParser('json');

@@ -5,21 +5,29 @@ import { test, expect } from '../support/fixtures';
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
 
 test.describe('plataforma', () => {
-  test.fixme('[PLT-002] HTTP redirige a HTTPS con HSTS', async ({ page, request }) => {
-    // WHEN se accede por `http://`
-    // THEN responde una redirección a `https://` y las respuestas HTTPS incluyen `Strict-Transport-Security`
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[PLT-002] HTTP redirige a HTTPS con HSTS', async ({ request, baseURL }) => {
+    const httpUrl = process.env.HTTP_BASE_URL ?? `http://${new URL(baseURL!).hostname}`;
+    const redirect = await request.get(httpUrl, { maxRedirects: 0 });
+    expect([301, 302, 307, 308]).toContain(redirect.status());
+    expect(redirect.headers()['location']).toMatch(/^https:\/\//);
+
+    const secure = await request.get('/');
+    expect(secure.headers()['strict-transport-security']).toMatch(/max-age=[1-9][0-9]*/);
   });
 
-  test.fixme('[PLT-005] Endpoints internos bloqueados en el borde', async ({ page, request }) => {
-    // WHEN se solicita `/internal/jwks.json` desde fuera
-    // THEN el `edge-proxy` responde 404 o 403
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[PLT-005] Endpoints internos bloqueados en el borde', async ({ request }) => {
+    const response = await request.get('/internal/jwks.json');
+    expect([403, 404]).toContain(response.status());
+    expect(await response.text()).not.toContain('"keys"');
   });
 
-  test.fixme('[PLT-008] Cabeceras de seguridad presentes', async ({ page, request }) => {
-    // THEN las respuestas incluyen CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy` y `frame-ancestors 'none'`
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[PLT-008] Cabeceras de seguridad presentes', async ({ request }) => {
+    for (const route of ['/', '/sso/', '/admin', '/academico', '/biblioteca', '/bff/session']) {
+      const headers = (await request.get(route)).headers();
+      expect(headers['content-security-policy'], route).toContain("frame-ancestors 'none'");
+      expect(headers['x-content-type-options'], route).toBe('nosniff');
+      expect(headers['referrer-policy'], route).toBeTruthy();
+    }
   });
 
   test.fixme('[PLT-009] Introspección y Swagger deshabilitados', async ({ page, request }) => {

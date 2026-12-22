@@ -8,8 +8,6 @@ COPY .mvn .mvn
 RUN ./mvnw -q dependency:go-offline
 
 FROM deps AS test
-# CI passes DB_PASSWORD in clear text to this image only; runtime requires DB_PASSWORD_FILE (R12).
-ENV ACADEMICO_ALLOW_PLAIN_DB_PASSWORD=true
 COPY . .
 CMD ["make", "ci"]
 

@@ -84,8 +84,8 @@ class DatabaseSettingsTest {
   }
 
   @Test
-  @DisplayName("R12: rejects a plain DB_PASSWORD outside the CI test container")
-  void rejectsPlainPasswordByDefault() {
+  @DisplayName("R12: rejects a plain DB_PASSWORD without the secret file")
+  void rejectsPlainPassword() {
     env.remove("DB_PASSWORD_FILE");
     env.put("DB_PASSWORD", "plain-value");
 
@@ -96,13 +96,16 @@ class DatabaseSettingsTest {
   }
 
   @Test
-  @DisplayName("R12: accepts a plain DB_PASSWORD only when the test image allows it")
-  void acceptsPlainPasswordWhenAllowed() {
+  @DisplayName("R12: no flag turns a plain DB_PASSWORD into a valid secret")
+  void ignoresFlagAllowingPlainPassword() {
     env.remove("DB_PASSWORD_FILE");
     env.put("DB_PASSWORD", "plain-value");
     env.put("ACADEMICO_ALLOW_PLAIN_DB_PASSWORD", "true");
 
-    assertThat(DatabaseSettings.load(env).password()).isEqualTo("plain-value");
+    assertThatThrownBy(() -> DatabaseSettings.load(env))
+        .isInstanceOf(ConfigurationException.class)
+        .hasMessageContaining("DB_PASSWORD_FILE")
+        .hasMessageNotContaining("plain-value");
   }
 
   @Test

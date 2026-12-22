@@ -157,5 +157,25 @@ class TestGenerarSecretos(unittest.TestCase):
                 self.assertEqual(archivo.stat().st_mode & 0o777, 0o644, nombre)
 
 
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestVariablesDeDemostracion(unittest.TestCase):
+    def setUp(self):
+        self.s = compose()["services"]
+
+    def test_plt_006_biblioteca_svc_declara_bff_jwks_url(self):  # issue #235 (R4)
+        self.assertEqual(
+            self.s["biblioteca-svc"]["environment"].get("BFF_JWKS_URL"),
+            "http://bff:3000/internal/jwks.json",
+        )
+
+    def test_plt_006_bio_tau_sin_default_en_compose_y_documentado_en_make_up(self):  # issue #240 (ADR-0013)
+        # Fail closed: compose must not invent a tau; the Makefile documents the export before `make up`.
+        self.assertEqual(self.s["bio-svc"]["environment"]["BIO_UMBRAL_TAU"], "${BIO_UMBRAL_TAU:-}")
+        makefile = (RAIZ / "Makefile").read_text()
+        antes_de_up = makefile.split("\nup:")[0]
+        self.assertIn("export BIO_UMBRAL_TAU=", antes_de_up)
+        self.assertNotRegex(makefile, r"BIO_UMBRAL_TAU\s*\?=")
+
+
 if __name__ == "__main__":
     unittest.main()

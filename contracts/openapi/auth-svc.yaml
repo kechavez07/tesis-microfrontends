@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: auth-svc — API interna consumida por el bff
-  version: 0.3.0
+  version: 0.3.1
   summary: Contraseña, primer ingreso, TOTP, rostro, enrolamiento, consentimiento, revocación de sesión, perfil y administración de usuarios.
   description: |
     Contrato interno `bff` → `auth-svc` (red `net-app`; `edge-proxy` no lo expone). Lo implementa
@@ -333,8 +333,10 @@ paths:
               schema: { $ref: '#/components/schemas/RespuestaAsercion' }
         '401':
           description: |
-            Verificación no superada (BIO-005). `siguiente_factor = TOTP` solo cuando este fallo
-            deshabilitó la biometría (BIO-010).
+            Verificación no superada (BIO-005), también cuando `bio-svc` rechaza la captura en los
+            controles 1–4 (una cara, celular, mascarilla o gafas de sol, gesto): cuenta como fallo
+            facial, registra `FALLO_PAD` y `puntaje_match` nulo, y nunca responde 403 (BIO-034).
+            `siguiente_factor = TOTP` solo cuando este fallo deshabilitó la biometría (BIO-010).
           content:
             application/json:
               schema:
@@ -418,7 +420,7 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '409': { $ref: '#/components/responses/RetoInvalido' }
         '422':
-          description: PAD, gesto, calidad o coincidencia con otra cuenta (BIO-014); mismo cuerpo siempre.
+          description: Controles 1–5 o coincidencia con otra cuenta (BIO-014, BIO-036); mismo cuerpo siempre.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

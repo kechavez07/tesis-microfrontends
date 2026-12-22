@@ -1,0 +1,26 @@
+# Evaluation override (issue #106, ADR-0014): the real system, built locally, for the OE4 measurements.
+# Use it with `make up-eval`, never together with docker-compose.dev.yml or docker-compose.ci.yml.
+# Every image is the production `runtime` stage, tagged :eval so a CI image is never reused.
+# It publishes no ports: only edge-proxy does, in the base file (R5, PLT-001).
+name: plataforma-eval   # own containers and volumes, not shared with development
+
+x-b: &b { target: runtime }
+services:
+  edge-proxy:        { image: local/edge-proxy:eval,     build: { context: ../edge }, environment: { SITE_ADDRESS: "localhost", ACME_EMAIL: "eval@example.com" } }
+  static-shell:      { image: local/shell:eval,          build: { <<: *b, context: ../../apps/shell, additional_contexts: { packages: ../../packages } } }
+  static-sso:        { image: local/mf-sso:eval,         build: { <<: *b, context: ../../apps/mf-sso, additional_contexts: { packages: ../../packages } } }
+  static-academico:  { image: local/mf-academico:eval,   build: { <<: *b, context: ../../apps/mf-academico, additional_contexts: { packages: ../../packages } } }
+  static-biblioteca: { image: local/mf-biblioteca:eval,  build: { <<: *b, context: ../../apps/mf-biblioteca, additional_contexts: { packages: ../../packages } } }
+  mf-admin-next:     { image: local/mf-admin:eval,       build: { <<: *b, context: ../../apps/mf-admin } }
+  bff:               { image: local/bff:eval,            build: { <<: *b, context: ../../services/bff } }
+  auth-svc:          { image: local/auth-svc:eval,       build: { <<: *b, context: ../../services/auth-svc } }
+  bio-svc:           { image: local/bio-svc:eval,        build: { <<: *b, context: ../../services/bio-svc } }
+  admin-svc:         { image: local/admin-svc:eval,      build: { <<: *b, context: ../../services/admin-svc } }
+  academico-svc:     { image: local/academico-svc:eval,  build: { <<: *b, context: ../../services/academico-svc } }
+  biblioteca-svc:    { image: local/biblioteca-svc:eval, build: { <<: *b, context: ../../services/biblioteca-svc } }
+  biblioteca-web:    { image: local/biblioteca-web:eval, build: { context: ../../services/biblioteca-svc, dockerfile: Dockerfile.web } }
+  auth-migrate:       { image: local/auth-svc:eval }
+  bio-migrate:        { image: local/bio-svc:eval }
+  admin-migrate:      { image: local/admin-svc:eval }
+  academico-migrate:  { image: local/academico-svc:eval }
+  biblioteca-migrate: { image: local/biblioteca-svc:eval }

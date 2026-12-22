@@ -7,6 +7,8 @@ SECRET_VARS = (
     "SMTP_PASSWORD_FILE",
     "AUTH_ASSERTION_SIGNING_KEY_FILE",
 )
+SUPPRESSION_KEY_VAR = "AUTH_SUPRESION_SIGNING_KEY_FILE"  # opcional: tiene ruta por defecto
+SIGNING_KEY_VARS = ("AUTH_ASSERTION_SIGNING_KEY_FILE", SUPPRESSION_KEY_VAR)
 PLAIN_VARS = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "BFF_JWKS_URL")
 
 
@@ -19,16 +21,58 @@ def env(tmp_path):
         "DB_USER": "auth",
         "BFF_JWKS_URL": "http://bff:3000/internal/jwks.json",
     }
-    for name in SECRET_VARS:
+    for name in (*SECRET_VARS, SUPPRESSION_KEY_VAR):
         path = tmp_path / name.lower()
-        content = (
-            private_pem(ec_key())
-            if name == "AUTH_ASSERTION_SIGNING_KEY_FILE"
-            else b"valor-ficticio\n"
-        )
+        content = private_pem(ec_key()) if name in SIGNING_KEY_VARS else b"valor-ficticio\n"
         path.write_bytes(content)
         values[name] = str(path)
     return values
+
+
+def test_r12_sin_variable_la_clave_de_supresion_se_lee_de_run_secrets(env, monkeypatch):
+    """[BIO-027] [R12] El compose monta el secreto sin variable; si no está, no arranca."""
+    from app import config
+
+    assert config.DEFAULT_SUPPRESSION_KEY_FILE == "/run/secrets/auth_supresion_signing_key"
+    monkeypatch.setattr(config, "DEFAULT_SUPPRESSION_KEY_FILE", env.pop(SUPPRESSION_KEY_VAR))
+    assert config.load_settings(env).suppression_signing_key is not None
+
+    monkeypatch.setattr(config, "DEFAULT_SUPPRESSION_KEY_FILE", "/no/existe")
+    with pytest.raises(config.ConfigError, match=SUPPRESSION_KEY_VAR):
+        config.load_settings(env)
+
+
+@pytest.mark.parametrize("content", [b"", b"no-es-un-pem"], ids=["vacio", "basura"])
+def test_r12_la_clave_de_supresion_debe_ser_valida(env, tmp_path, content):
+    from app.config import ConfigError, load_settings
+
+    path = tmp_path / "otra"
+    path.write_bytes(content)
+    env[SUPPRESSION_KEY_VAR] = str(path)
+
+    with pytest.raises(ConfigError, match=SUPPRESSION_KEY_VAR):
+        load_settings(env)
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, 60), ("1", 1), ("3600", 3600)])
+def test_bio_027_intervalo_de_reintento_configurable(env, value, expected):
+    """[BIO-027] `SUPRESION_REINTENTO_S`, 60 s por defecto."""
+    from app.config import load_settings
+
+    if value is not None:
+        env["SUPRESION_REINTENTO_S"] = value
+
+    assert load_settings(env).suppression_retry_s == expected
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "3601", "1.5", "nunca"])
+def test_bio_027_intervalo_de_reintento_invalido_impide_arrancar(env, value):
+    from app.config import ConfigError, load_settings
+
+    env["SUPRESION_REINTENTO_S"] = value
+
+    with pytest.raises(ConfigError, match="SUPRESION_REINTENTO_S"):
+        load_settings(env)
 
 
 def test_r12_configuracion_completa(env):
@@ -143,3 +187,35 @@ def test_r12_el_arranque_falla_sin_secretos():
 
     assert result.returncode != 0
     assert "DB_HOST" in result.stderr
+
+
+def test_bio_025_la_url_de_bio_svc_es_opcional_y_por_defecto_la_del_contrato(env):
+    """[BIO-025] Sin `BIO_SVC_URL`, `http://bio-svc:8000` (`contracts/openapi/auth-bio.yaml`)."""
+    from app.config import load_settings
+
+    assert load_settings(env).bio_svc_url == "http://bio-svc:8000"
+    assert load_settings({**env, "BIO_SVC_URL": "https://bio:9000"}).bio_svc_url == (
+        "https://bio:9000"
+    )
+
+
+@pytest.mark.parametrize("value", ["", "bio-svc:8000", "ftp://bio-svc", "file:///tmp/x"])
+def test_bio_025_una_url_de_bio_svc_que_no_es_http_no_arranca(env, value):
+    """[BIO-025] Fallo cerrado, nombrando la variable."""
+    from app.config import ConfigError, load_settings
+
+    with pytest.raises(ConfigError, match="BIO_SVC_URL"):
+        load_settings({**env, "BIO_SVC_URL": value})
+
+
+def test_bio_025_el_arranque_entrega_la_url_de_bio_svc_al_cliente(env, monkeypatch):
+    """[BIO-025] `build_app` crea el cliente HTTP con la URL configurada."""
+    from app import main
+
+    captured = {}
+    monkeypatch.setattr(main.os, "environ", {**env, "BIO_SVC_URL": "http://bio:9000"})
+    monkeypatch.setattr(main, "create_app", lambda **kwargs: captured.update(kwargs))
+
+    main.build_app()
+
+    assert captured["bio_client"]._base_url == "http://bio:9000"

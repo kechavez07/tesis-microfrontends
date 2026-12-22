@@ -1,5 +1,10 @@
 import type { Redis } from 'ioredis';
-import type { PresessionRecord, SessionRecord, SessionRepository } from './session.repository';
+import type {
+  NextFactor,
+  PresessionRecord,
+  SessionRecord,
+  SessionRepository,
+} from './session.repository';
 
 const presessionKey = (hash: string): string => `presess:${hash}`;
 const sessionKey = (hash: string): string => `sess:${hash}`;
@@ -12,13 +17,37 @@ if redis.call('DEL', KEYS[1]) == 0 then
 end
 redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
 redis.call('SADD', KEYS[3], ARGV[3])
-redis.call('EXPIRE', KEYS[3], ARGV[4])
+-- The index outlives its longest session: a short pending one never shortens it.
+if redis.call('TTL', KEYS[3]) < tonumber(ARGV[4]) then
+  redis.call('EXPIRE', KEYS[3], ARGV[4])
+end
 return 1
 `;
 
 const REMOVE = `
 redis.call('DEL', KEYS[1])
 redis.call('SREM', KEYS[2], ARGV[1])
+return 1
+`;
+
+// One script: a session added between the read and the delete cannot survive the index.
+const REVOKE_USER = `
+for _, hash in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  redis.call('DEL', 'sess:' .. hash)
+end
+redis.call('DEL', KEYS[1])
+return 1
+`;
+
+// Rewrites the factor in place; KEEPTTL leaves the clock of the presession untouched.
+const UPDATE_FACTOR = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return 0
+end
+local record = cjson.decode(raw)
+record['siguiente_factor'] = ARGV[1]
+redis.call('SET', KEYS[1], cjson.encode(record), 'KEEPTTL')
 return 1
 `;
 
@@ -47,6 +76,11 @@ export class RedisSessionRepository implements SessionRepository {
       siguienteFactor: stored.siguiente_factor,
       creadaEn: stored.creada_en,
     };
+  }
+
+  async updatePresessionFactor(presidHash: string, factor: NextFactor): Promise<boolean> {
+    const result = await this.redis.eval(UPDATE_FACTOR, 1, presessionKey(presidHash), factor);
+    return result === 1;
   }
 
   async promote(
@@ -103,6 +137,10 @@ export class RedisSessionRepository implements SessionRepository {
 
   async remove(sidHash: string, usuarioId: string): Promise<void> {
     await this.redis.eval(REMOVE, 2, sessionKey(sidHash), userKey(usuarioId), sidHash);
+  }
+
+  async revokeUser(usuarioId: string): Promise<void> {
+    await this.redis.eval(REVOKE_USER, 1, userKey(usuarioId));
   }
 
   async removePresession(presidHash: string): Promise<void> {

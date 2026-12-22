@@ -18,6 +18,10 @@ const PRESESSION_PATHS = new Set([
   '/bff/auth/face/verify',
 ]);
 
+// Called by admin-svc on net-app with a bearer token, never by a browser: no cookie, no Origin.
+// The route authenticates the token itself and fails closed. Exact paths, never prefixes.
+const INTERNAL_PATHS = new Set(['/internal/token/intercambio', '/internal/sesiones/revocacion']);
+
 // R6: facial captures are the only multipart requests.
 const MULTIPART_PATHS = new Set(FACE_CAPTURE_PATHS);
 
@@ -25,6 +29,28 @@ export interface CsrfOptions {
   appOrigin: string;
   sessions: SessionService;
   writeLog: WriteLog;
+}
+
+/**
+ * Origin, method and Content-Type: the checks that need no store access. Shared with the
+ * pending-enrolment gate, which must not read the store for a request this rejects.
+ */
+export function failedShapeCheck(
+  req: Request,
+  appOrigin: string,
+): 'origin' | 'content_type' | null {
+  if (SAFE_METHODS.has(req.method)) {
+    return null;
+  }
+  const internal = req.method === 'POST' && INTERNAL_PATHS.has(req.path);
+  if (!internal && req.get('origin') !== appOrigin) {
+    return 'origin';
+  }
+  const expectedType = MULTIPART_PATHS.has(req.path) ? 'multipart/form-data' : 'application/json';
+  if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== expectedType) {
+    return 'content_type';
+  }
+  return null;
 }
 
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
@@ -63,16 +89,13 @@ export function csrfProtection({ appOrigin, sessions, writeLog }: CsrfOptions) {
       next();
       return;
     }
-    if (req.get('origin') !== appOrigin) {
-      reject(req, res, 'origin_rejected');
+    const failed = failedShapeCheck(req, appOrigin);
+    if (failed) {
+      reject(req, res, `${failed}_rejected`);
       return;
     }
-    const expectedType = MULTIPART_PATHS.has(req.path) ? 'multipart/form-data' : 'application/json';
-    if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== expectedType) {
-      reject(req, res, 'content_type_rejected');
-      return;
-    }
-    if (req.method === 'POST' && PRESESSION_PATHS.has(req.path)) {
+    const internal = req.method === 'POST' && INTERNAL_PATHS.has(req.path);
+    if (internal || (req.method === 'POST' && PRESESSION_PATHS.has(req.path))) {
       next();
       return;
     }

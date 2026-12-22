@@ -125,7 +125,7 @@
       "id": "activos",
       "type": "cloud",
       "label": "Activos estáticos",
-      "sublabel": "shell y MFE",
+      "sublabel": "shell, mf-sso y /mf/*",
       "pos": [
         650,
         260
@@ -515,7 +515,7 @@
       "title": "Z0 — Internet / Navegador",
       "items": [
         "No confiable: todo MFE tiene los mismos privilegios que el shell (OWASP)",
-        "shell: carga remotos por ruta y rol, expone authFetch y cliente GraphQL, guarda perfil y token anti-CSRF en memoria (nunca un JWT), publica eventos por BroadcastChannel",
+        "shell: monta <mf-academico> y <mf-biblioteca> (custom elements) por ruta y rol, con manifiesto y SRI desde /mf/<nombre>/ (ADR-0015); expone authFetch y cliente GraphQL, guarda perfil y token anti-CSRF en memoria (nunca un JWT), publica eventos por BroadcastChannel",
         "mf-sso: contraseña/TOTP, consentimiento y captura de fotogramas; MediaPipe Tasks Vision (WASM local, versión fijada, SRI) solo da retroalimentación, no decide",
         "mf-biblioteca usa HttpInterceptor; ningún MFE apunta directamente a un backend"
       ]
@@ -525,7 +525,7 @@
       "title": "Z1 — Borde (DMZ)",
       "items": [
         "Único punto con puertos publicados",
-        "edge-proxy: TLS, HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy: camera=(self), enrutamiento por prefijo, límite de cuerpo; no limita por IP: límite por IP en el bff: pendiente (#36)",
+        "edge-proxy: TLS, HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy: camera=(self), enrutamiento por prefijo, límite de cuerpo; sin límite por IP; se limita por cuenta y por presesión (ADR-0018)",
         "Cookie __Host-presid solo durante el login; __Host-sid después",
         "Condicional (discontinua): mf-admin con SSR reenvía la cookie al bff por red interna"
       ]
@@ -560,10 +560,10 @@
     },
     {
       "dot": "slate",
-      "title": "Decisiones y pendientes",
+      "title": "Decisiones",
       "items": [
         "Decidido: React + Vite (shell), Caddy 2, Redis 7.4, PostgreSQL 16",
-        "Propuesta (spike S2): mecanismo de carga de remotos y Next.js Multi-Zones",
+        "S2 resuelto (ADR-0015): Académico y Biblioteca como custom elements; SSO y Administración (Next.js, Multi-Zones) por ruta",
         "D7 (ADR-0011): sin federación; un endpoint por módulo: /graphql/admin, /graphql/academico, /graphql/biblioteca",
         "El flujo biométrico (multipart) va separado del plano GraphQL"
       ]

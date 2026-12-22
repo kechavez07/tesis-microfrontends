@@ -1,6 +1,5 @@
-// `PENDIENTE_ENROLAMIENTO` is added by the change `primer-ingreso-y-enrolamiento`, together
-// with its route allow list. Until then no code can create such a session.
-export type SessionState = 'ACTIVA';
+/** `PENDIENTE_ENROLAMIENTO` only reaches the routes of `pending-enrolment.gate.ts`. */
+export type SessionState = 'PENDIENTE_ENROLAMIENTO' | 'ACTIVA';
 export type Role = 'ESTUDIANTE' | 'DOCENTE' | 'ADMIN' | 'BIBLIOTECARIO';
 export type NextFactor = 'FACE' | 'TOTP' | 'CAMBIO_PASSWORD' | 'CONFIGURAR_TOTP';
 
@@ -42,6 +41,16 @@ export interface SessionRepository {
   ): Promise<boolean>;
   /** Deletes the session and drops it from the user's index. Idempotent. */
   remove(sidHash: string, usuarioId: string): Promise<void>;
+  /**
+   * Deletes every session listed in `user_sessions:{usuarioId}` and then the index itself.
+   * Idempotent; other users' sessions are untouched. Rejects when the store is unreachable.
+   */
+  revokeUser(usuarioId: string): Promise<void>;
+  /**
+   * Changes the next factor of a live presession without renewing its TTL.
+   * Returns false when the presession no longer exists.
+   */
+  updatePresessionFactor(presidHash: string, factor: NextFactor): Promise<boolean>;
   /** Deletes a presession (its attempts are over). Idempotent. */
   removePresession(presidHash: string): Promise<void>;
   find(sidHash: string): Promise<SessionRecord | null>;

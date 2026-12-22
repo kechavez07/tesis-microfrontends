@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 FROM python:3.12-slim AS deps
 WORKDIR /app
-ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
+# El tope de píxeles impide que un JPEG diminuto se expanda al decodificarlo: 2 MP son 6 MB por
+# fotograma y unos 90 MB por petición de 15. Una captura 1920x1080 (2,07 MP) lo supera.
+ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 OPENCV_IO_MAX_IMAGE_PIXELS=2000000
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install -r requirements.txt
 
@@ -11,9 +13,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf 
 COPY . .
 CMD ["make", "ci"]
 
-# La etapa "models" (pesos de ArcFace, Silent-Face y MediaPipe verificados contra
-# models/manifest.sha256) llega con #88. Este andamio no lleva pesos y su salud no depende de ellos.
+# Pesos verificados contra models/manifest.sha256: un hash distinto rompe la construcción (R15).
+# El manifiesto aún no fija ningún peso: falta la revisión de licencias (#61).
+FROM deps AS models
+COPY app/models_fetch.py ./
+COPY models/manifest.sha256 ./models/
+RUN python models_fetch.py models/manifest.sha256 /models
+
 FROM deps AS runtime
+COPY --from=models /models ./models
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini .

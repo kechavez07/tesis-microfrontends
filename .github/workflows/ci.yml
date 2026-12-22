@@ -143,7 +143,7 @@ jobs:
   # dentro de ella, para que un error de sintaxis falle en el PR y no en el despliegue a main.
   borde:
     needs: changes
-    if: ${{ contains(needs.changes.outputs.cambios, 'edge-proxy') }}
+    if: ${{ contains(needs.changes.outputs.cambios, 'edge-proxy') || contains(needs.changes.outputs.cambios, 'shared-mf-imagen') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -182,6 +182,12 @@ jobs:
           $C config -q
           $C config --format json > /tmp/compose-dev.json
           python3 scripts/ci_compose.py --dev /tmp/compose-dev.json
+      - run: |   # [PLT-001] entorno de evaluación (make up-eval)
+          export REGISTRY=local TAG=eval SECRETS_DIR=/tmp/s
+          C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.eval.yml"
+          $C config -q
+          $C config --format json > /tmp/compose-eval.json
+          python3 scripts/ci_compose.py --verificar /tmp/compose-eval.json
 
   # Solo en PR develop -> main: sistema completo + Playwright
   aceptacion:

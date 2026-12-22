@@ -2,10 +2,11 @@ import { type FormEvent, useState } from 'react';
 
 type Props = {
   busy: boolean;
+  submitLabel?: string;
   onSubmit: (code: string) => void;
 };
 
-export default function TotpForm({ busy, onSubmit }: Props) {
+export default function TotpForm({ busy, submitLabel = 'Verificar', onSubmit }: Props) {
   const [code, setCode] = useState('');
 
   function submit(event: FormEvent) {
@@ -27,7 +28,7 @@ export default function TotpForm({ busy, onSubmit }: Props) {
         onChange={(event) => setCode(event.target.value)}
       />
       <button type="submit" disabled={busy}>
-        Verificar
+        {submitLabel}
       </button>
     </form>
   );

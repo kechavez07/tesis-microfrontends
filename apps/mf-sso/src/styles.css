@@ -62,3 +62,24 @@ button.secondary {
 [role='alert'] {
   color: #a4161a;
 }
+
+.qr {
+  display: block;
+  width: 100%;
+  max-width: 14rem;
+  margin: 0 auto;
+}
+
+.secret {
+  overflow-wrap: anywhere;
+}
+
+.conditions {
+  max-height: 16rem;
+  overflow-y: auto;
+  white-space: pre-line;
+}
+
+button + button.secondary {
+  margin-left: 0.5rem;
+}

@@ -72,7 +72,9 @@ export interface SecondFactorProof {
   presession: PresessionRecord;
   asercion: string;
   /** Set when the route only accepts one second factor. */
-  factor?: 'face';
+  factor?: 'face' | 'otp';
+  /** `PENDIENTE_ENROLAMIENTO` when the first TOTP was just confirmed (AUT-021). */
+  estado?: 'ACTIVA' | 'PENDIENTE_ENROLAMIENTO';
 }
 
 /** Turns the assertion of a passed second factor into a session, or answers without one. */
@@ -80,7 +82,7 @@ export async function completeLogin(
   login: LoginRuntime,
   sessions: SessionService,
   res: Response,
-  { presid, presession, asercion, factor }: SecondFactorProof,
+  { presid, presession, asercion, factor, estado = 'ACTIVA' }: SecondFactorProof,
 ): Promise<void> {
   let verified;
   try {
@@ -96,7 +98,7 @@ export async function completeLogin(
   }
   let profile;
   try {
-    const token = await login.issuer.issue('ACTIVA', 'auth-svc', {
+    const token = await login.issuer.issue(estado, 'auth-svc', {
       sub: verified.sub,
       roles: verified.roles,
       amr: verified.amr,
@@ -108,17 +110,17 @@ export async function completeLogin(
   if (profile.usuarioId !== verified.sub) {
     throw failed(login.writeLog, res, 'profile_mismatch');
   }
-  if (profile.enrolamientoRequerido) {
-    // PENDIENTE_ENROLAMIENTO does not exist yet (change `primer-ingreso-y-enrolamiento`):
-    // an ACTIVA session for an unenrolled user would be wrong, so the login fails closed.
-    throw failed(login.writeLog, res, 'enrolment_not_supported');
+  // A matched face implies an enrolled one: that profile is inconsistent, so it fails closed.
+  if (profile.enrolamientoRequerido && verified.amr.includes('face')) {
+    throw failed(login.writeLog, res, 'enrolment_mismatch');
   }
   const sid = await sessions.activate(presid, {
     usuarioId: verified.sub,
     nombre: profile.nombre,
     roles: verified.roles,
     amr: verified.amr,
-    estado: 'ACTIVA',
+    // Password and TOTP without an enrolled face or a current consent may only enrol (AUT-023).
+    estado: profile.enrolamientoRequerido ? 'PENDIENTE_ENROLAMIENTO' : estado,
   });
   if (!sid) {
     deny(res);

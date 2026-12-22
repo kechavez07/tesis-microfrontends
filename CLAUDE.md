@@ -3,7 +3,7 @@
 Plataforma universitaria con microfrontends heterogéneos y SSO de dos factores (contraseña + rostro, alternativa TOTP). Trabajo de integración curricular.
 
 - Arquitectura (10 diagramas, decisiones D1–D12): `docs/arquitectura/arquitectura_diagramas_tesis.md`. Léela por secciones, no entera.
-- Comportamiento acordado: `openspec/specs/` (67 escenarios con ID). Cambios en curso: `openspec/changes/`.
+- Comportamiento acordado: `openspec/specs/` (170 escenarios con ID). Cambios en curso: `openspec/changes/`.
 - Contratos entre piezas: `contracts/`. Decisiones: `docs/adr/`.
 - Repositorio, CI/CD, entorno de demostración (extra) y bases de datos: `docs/arquitectura/repositorio-y-cicd.md`. La tesis se evalúa en local; el VPS es un extra fuera de la tesis (ADR-0014).
 
@@ -43,6 +43,19 @@ Cada unidad de `apps/*` y `services/*` cumple el mismo contrato: `Makefile` (`li
 
 Ramas: `<tipo>/<área>/<issue>-<slug>` con tipo `feat|fix|test|refactor|docs|chore|spec|ci|perf`, o `hotfix/<área>/<issue>-<slug>` desde `main`.
 Commits y títulos de PR convencionales con alcance obligatorio: `feat(bff): emite token interno por aud` + `Refs #12`. Nunca `--no-verify`: GGA revisa cada commit. Nunca commits en `develop` ni en `main`.
+
+### Convenciones para las métricas (todos los roles)
+
+Los hooks `.claude/hooks/metricas_{sesion,issues,reparto}.py` abren y cierran solos una sesión de `speckit-metricas` por worktree y toman tokens, costo, modelo, rol, fase y horas del registro de Claude Code. Nadie ejecuta `sesion.ps1` a mano. Para que midan bien:
+
+- **Título del PR con el número del issue como ámbito:** `feat(233): …`, `fix(204): …`. Así las líneas de código se asignan a su funcionalidad; si no, todo cuenta como `000-proyecto`. Debe seguir pasando `pr-convenciones`.
+- **Trailer de causa.** Los commits que eliminan o reescriben código de producción llevan en el cuerpo `Causa: requisito`, `Causa: defecto` o `Causa: refactor`.
+- **Todo con commit antes de cerrar la sesión del agente.** Las líneas sin commit no se miden.
+- **Archivos de solo lectura para todos:** `.claude/hooks/metricas_*.py`, `metricas/tarifas-modelos.json`, `metricas/factores-cocomo.csv` y `metricas/sesiones/*.csv`. Nadie los edita a mano.
+
+**Secuencia de fusión (coordinador).** `/exit` del agente → en su worktree: `git add metricas/sesiones && git commit -m "chore(<n>): registra la sesión de métricas" && git push` → `gh pr checks <N> --watch` → `gh pr merge <N> --squash --delete-branch` → `git pull --ff-only` en `develop`.
+
+**Antes de cada toma de datos (desde `develop`).** `python3 .claude/hooks/metricas_issues.py sincronizar`, luego `recolectar.ps1`, y subir `specs/` y `metricas/sesiones/` en un PR `chore(metricas)`.
 
 ## Reglas que no se rompen (R1–R15)
 

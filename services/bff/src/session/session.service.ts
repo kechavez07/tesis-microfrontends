@@ -11,6 +11,8 @@ import type {
 
 const IDLE_TTL_SECONDS = 15 * 60;
 const ABSOLUTE_TTL_MS = 8 * 60 * 60 * 1000;
+// SES-017: a session that has not enrolled a face dies 15 min after creation, activity or not.
+const PENDING_ENROLMENT_TTL_MS = 15 * 60 * 1000;
 
 export interface NewPresession {
   usuarioRef: string;
@@ -57,6 +59,11 @@ export class SessionService {
     return this.repository.findPresession(hashOf(presid));
   }
 
+  /** Moves a presession to its next step without renewing it. False when it is gone. */
+  advancePresession(presid: string, factor: NextFactor): Promise<boolean> {
+    return this.repository.updatePresessionFactor(hashOf(presid), factor);
+  }
+
   deletePresession(presid: string): Promise<void> {
     return this.repository.removePresession(hashOf(presid));
   }
@@ -79,6 +86,8 @@ export class SessionService {
     }
     const sid = newSecret();
     const creadaEn = this.now();
+    const lifetime =
+      identity.estado === 'PENDIENTE_ENROLAMIENTO' ? PENDING_ENROLMENT_TTL_MS : ABSOLUTE_TTL_MS;
     const record: SessionRecord = {
       usuarioId: identity.usuarioId,
       nombre: identity.nombre,
@@ -88,13 +97,13 @@ export class SessionService {
       sesionRef: presession.sesionRef,
       csrfSecret: newSecret(),
       creadaEn,
-      expiraAbsoluta: creadaEn + ABSOLUTE_TTL_MS,
+      expiraAbsoluta: creadaEn + lifetime,
     };
     const promoted = await this.repository.promote(
       presidHash,
       hashOf(sid),
       record,
-      IDLE_TTL_SECONDS,
+      Math.min(IDLE_TTL_SECONDS, lifetime / 1000),
     );
     return promoted ? sid : null;
   }
@@ -103,6 +112,17 @@ export class SessionService {
   async peek(sid: string): Promise<SessionRecord | null> {
     const record = await this.repository.find(hashOf(sid));
     return record && record.expiraAbsoluta > this.now() ? record : null;
+  }
+
+  /** A live session by the hash a token carries in `sid` (no inactivity renewal). */
+  async findByHash(sidHash: string): Promise<SessionRecord | null> {
+    const record = await this.repository.find(sidHash);
+    return record && record.expiraAbsoluta > this.now() ? record : null;
+  }
+
+  /** Deletes every session of a user (admin-svc revocation, TOK-021). Idempotent. */
+  revokeUser(usuarioId: string): Promise<void> {
+    return this.repository.revokeUser(usuarioId);
   }
 
   /** Reads a live session and renews its inactivity window, capped by the absolute limit. */

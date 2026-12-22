@@ -1,4 +1,5 @@
 import type {
+  NextFactor,
   PresessionRecord,
   SessionRecord,
   SessionRepository,
@@ -11,7 +12,7 @@ interface Entry<T> {
 
 /**
  * In-memory test double: expires entries by the injected clock and consumes a presession
- * once. It does not index sessions by user (`user_sessions:*`); that index and real
+ * once. It does not keep the `user_sessions:*` index (`revokeUser` scans); that index and real
  * atomicity are verified only against Redis (tests/integration).
  */
 export class InMemorySessionRepository implements SessionRepository {
@@ -29,6 +30,16 @@ export class InMemorySessionRepository implements SessionRepository {
   async findPresession(hash: string): Promise<PresessionRecord | null> {
     this.calls += 1;
     return this.live(this.presessions, hash);
+  }
+
+  async updatePresessionFactor(hash: string, factor: NextFactor): Promise<boolean> {
+    this.calls += 1;
+    const entry = this.presessions.get(hash);
+    if (!entry || entry.expiresAt <= this.now()) {
+      return false;
+    }
+    entry.value = { ...entry.value, siguienteFactor: factor };
+    return true;
   }
 
   async promote(
@@ -54,6 +65,16 @@ export class InMemorySessionRepository implements SessionRepository {
   async remove(hash: string): Promise<void> {
     this.calls += 1;
     this.sessions.delete(hash);
+  }
+
+  /** Mirrors `user_sessions:{id}`: deletes every session of the user, and only theirs. */
+  async revokeUser(usuarioId: string): Promise<void> {
+    this.calls += 1;
+    for (const [hash, entry] of this.sessions) {
+      if (entry.value.usuarioId === usuarioId) {
+        this.sessions.delete(hash);
+      }
+    }
   }
 
   async removePresession(hash: string): Promise<void> {

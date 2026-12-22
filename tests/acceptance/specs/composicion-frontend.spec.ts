@@ -3,6 +3,7 @@ import { test, expect } from '../support/fixtures';
 // Pruebas de aceptación de la capacidad "composicion-frontend".
 // Fuente: openspec/specs/composicion-frontend/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
+// [FE-008] lives in primer-ingreso.spec.ts (one shared first login).
 
 test.describe('composicion-frontend', () => {
   test.fixme('[FE-001] Todas las rutas comparten origen', async ({ page, request }) => {
@@ -37,23 +38,17 @@ test.describe('composicion-frontend', () => {
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
-  test.fixme('[FE-006] Política de permisos de cámara', async ({ page, request }) => {
-    // THEN las respuestas HTML incluyen `Permissions-Policy: camera=(self)`
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[FE-006] Política de permisos de cámara', async ({ request }) => {
+    for (const route of ['/', '/sso/', '/admin', '/academico', '/biblioteca']) {
+      const response = await request.get(route);
+      expect(response.headers()['content-type'], route).toContain('text/html');
+      expect(response.headers()['permissions-policy'], route).toContain('camera=(self)');
+    }
   });
 
   test.fixme('[FE-007] MediaPipe se sirve localmente con integridad', async ({ page, request }) => {
     // WHEN `mf-sso` carga MediaPipe
     // THEN el WASM y los modelos se sirven desde el mismo origen con versión fijada y sin peticiones a CDN
-    expect(true).toBe(false); // reemplazar por la verificación real
-  });
-
-  test.fixme('[FE-008] El shell lleva a /sso una sesión pendiente de enrolamiento', async ({ page, request }) => {
-    // GIVEN un navegador con una sesión en `PENDIENTE_ENROLAMIENTO`
-    // WHEN abre `/`, `/academico` o `/biblioteca`
-    // THEN termina en `/sso` mostrando el paso de condiciones o de registro del rostro
-    // AND durante el recorrido no se pide ningún `manifest.json` ni script de `/mf/academico/` o `/mf/biblioteca/` ni ningún documento de `/admin` (ADR-0015), y no hay ninguna petición a `/graphql/*`
-    // AND no se publica `session:ended` en `BroadcastChannel('auth')` y la cookie sigue siendo válida (`GET /bff/session` responde 200)
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
@@ -67,11 +62,18 @@ test.describe('composicion-frontend', () => {
     expect(true).toBe(false); // reemplazar por la verificación real
   });
 
-  test.fixme('[FE-012] Una ruta inexistente bajo /mf/ responde 404', async ({ page, request }) => {
-    // WHEN se piden `/mf/academico/no-existe.js`, `/mf/biblioteca/no-existe/manifest.json`, `/mf/otro/manifest.json` y `/mf/otro/x.3f2a1c9b.js`
-    // THEN todas las respuestas son 404
-    // AND ninguna lleva `Content-Type: text/html` ni el contenido del `index.html` del shell o del módulo
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[FE-012] Una ruta inexistente bajo /mf/ responde 404', async ({ request }) => {
+    for (const route of [
+      '/mf/academico/no-existe.js',
+      '/mf/biblioteca/no-existe/manifest.json',
+      '/mf/otro/manifest.json',
+      '/mf/otro/x.3f2a1c9b.js',
+    ]) {
+      const response = await request.get(route);
+      expect(response.status(), route).toBe(404);
+      expect(response.headers()['content-type'] ?? '', route).not.toContain('text/html');
+      expect(await response.text(), route).not.toMatch(/<!doctype html|<html/i);
+    }
   });
 
   test.fixme('[FE-013] Una ruta profunda carga el shell y monta el módulo', async ({ page, request }) => {

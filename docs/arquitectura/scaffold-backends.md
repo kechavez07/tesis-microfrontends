@@ -1,6 +1,6 @@
 # Definición del scaffold de backends (fase 6B)
 
-- **Estado:** listo para que el arquitecto lo suba a `docs/arquitectura/scaffold-backends.md` (issue #60). Decisiones cerradas el 4-dic (§8).
+- **Estado:** vigente en el repositorio desde el 5-dic (issue #60, PR #80) y aplicado: los seis servicios ya tienen su andamio en `develop` (`auth-svc` #132, `bff` #133, `bio-svc` #136, `admin-svc` #174, `academico-svc` #175, `biblioteca-svc` y `biblioteca-web` #183). Decisiones cerradas el 4-dic (§8). El resto del documento describe el repositorio en `8221e84`, antes de esos PR.
 - **Fuente:** `develop` en `8221e84`: `infra/compose/docker-compose.yml`, los `Dockerfile`, `Makefile` y `CLAUDE.md` de cada servicio, y `CLAUDE.md` raíz (R1–R15).
 - **Para qué sirve:** que los 6 agentes entreguen el mismo tipo de andamio y sepan cuándo han terminado. Es el equivalente de la tabla 1.4 de la fase 6A para los frontends.
 

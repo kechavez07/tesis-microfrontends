@@ -7,5 +7,65 @@
     <dt>Roles</dt>
     <dd>{{ user.roles.join(', ') }}</dd>
   </dl>
+
+  <form role="search" (submit)="$event.preventDefault(); search(term.value)">
+    <label>
+      Título o autor
+      <input #term type="search" maxlength="100" />
+    </label>
+    <button type="submit">Buscar</button>
+  </form>
+
+  @if (error(); as message) {
+  <p role="alert">{{ message }}</p>
+  } @if (books(); as list) {
+  <ul aria-label="Libros">
+    @for (book of list; track book.codigo) {
+    <li>
+      <strong>{{ book.titulo }}</strong> — {{ book.autor }}
+      <span>{{ book.disponibles }} de {{ book.ejemplares }} disponibles</span>
+      <button
+        type="button"
+        [attr.aria-label]="'Reservar ' + book.titulo"
+        [disabled]="book.disponibles === 0 || pending()"
+        (click)="reserve(book.codigo)"
+      >
+        Reservar
+      </button>
+    </li>
+    } @empty {
+    <li>No se encontraron libros</li>
+    }
+  </ul>
+  }
+
+  <section aria-label="Mis reservas">
+    <h2>Mis reservas</h2>
+    @if (reservations(); as list) {
+    <ul>
+      @for (reservation of list; track reservation.id) {
+      <li>
+        <strong>{{ reservation.libro.titulo }}</strong>
+        <span>{{ reservation.estado }}</span>
+        <span>Reservada el {{ reservation.creadaEn | date: 'dd/MM/yyyy HH:mm' }}</span>
+        @if (reservation.canceladaEn) {
+        <span>Cancelada el {{ reservation.canceladaEn | date: 'dd/MM/yyyy HH:mm' }}</span>
+        } @if (reservation.estado === 'ACTIVA') {
+        <button
+          type="button"
+          [attr.aria-label]="'Cancelar la reserva de ' + reservation.libro.titulo"
+          [disabled]="pending()"
+          (click)="cancel(reservation.id)"
+        >
+          Cancelar
+        </button>
+        }
+      </li>
+      } @empty {
+      <li>No tienes reservas</li>
+      }
+    </ul>
+    }
+  </section>
   }
 </main>

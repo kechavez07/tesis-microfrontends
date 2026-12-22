@@ -19,7 +19,7 @@ Contratos: `contracts/openapi/bff-interno.yaml` y `contracts/openapi/auth-svc.ya
 - Toda operación exige rol `ADMIN` (`AdminGuard`); si no, `FORBIDDEN`.
 - Los errores GraphQL salen según `contracts/graphql/errores.json` (ADR-0023) y con HTTP 200: el `bff` trata otro estado como servicio caído. Solo los fallos previos a GraphQL usan otro estado (401 por token, 400 por JSON roto).
 - `schemas/` es copia de `contracts/graphql/` (la imagen no ve el repositorio); una prueba la mantiene idéntica.
-- `BFF_URL` y `AUTH_SVC_URL` son obligatorias para la app; la migración no las usa.
+- `BFF_URL` y `AUTH_SVC_URL` son obligatorias para la app; la migración no las usa. `AUTH_SVC_URL` no se quita del compose (#181): el `bff` solo intercambia el token y la llamada a `/admin/usuarios*` es directa (ADR-0020); R6 rige el camino navegador → `/graphql/<módulo>`, no esta llamada interna.
 - Solo accede a `admin-db`, con usuario de BD sin privilegios DDL.
 - Introspección desactivada en producción.
 

@@ -27,6 +27,25 @@ class StartupFailsClosedTest {
   }
 
   @Test
+  @DisplayName("R12: the application does not start with a plain password, whatever the flags say")
+  void doesNotStartWithPlainPassword() {
+    assertThatThrownBy(
+            () ->
+                SpringApplication.run(
+                    AcademicoApplication.class,
+                    "--DB_HOST=127.0.0.1",
+                    "--DB_PORT=1",
+                    "--DB_NAME=academico",
+                    "--DB_USER=academico",
+                    "--DB_PASSWORD_FILE=",
+                    "--DB_PASSWORD=plain-value",
+                    "--ACADEMICO_ALLOW_PLAIN_DB_PASSWORD=true",
+                    "--server.port=0"))
+        .isInstanceOf(ConfigurationException.class)
+        .hasMessageContaining("DB_PASSWORD_FILE");
+  }
+
+  @Test
   @DisplayName("R4: the web application does not start without the JWKS URL")
   void doesNotStartWithoutJwksUrl() {
     assertThatThrownBy(

@@ -8,7 +8,12 @@ from contextlib import contextmanager
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-SECRET_VARS = ("DB_PASSWORD_FILE", "TEMPLATE_KEY_FILE", "JWT_PUBLIC_KEY_FILE")
+SECRET_VARS = (
+    "DB_PASSWORD_FILE",
+    "TEMPLATE_KEY_FILE",
+    "JWT_PUBLIC_KEY_FILE",
+    "SUPRESION_PUBLIC_KEY_FILE",
+)
 PLAIN_VARS = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "BIO_UMBRAL_TAU")
 
 
@@ -29,6 +34,7 @@ def make_env(directory) -> dict[str, str]:
         # Same format as `infra/secrets/generar.sh`: `openssl rand -base64 32`.
         "TEMPLATE_KEY_FILE": base64.b64encode(os.urandom(32)) + b"\n",
         "JWT_PUBLIC_KEY_FILE": public_pem(),
+        "SUPRESION_PUBLIC_KEY_FILE": public_pem(),
     }
     env = {
         "DB_HOST": "localhost",
