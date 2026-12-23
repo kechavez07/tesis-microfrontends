@@ -4,6 +4,10 @@ Cómo se organiza el monorepo `tesis-microfrontends` y cómo viaja un cambio des
 Es coherente con las decisiones D1–D12 de `arquitectura_diagramas_tesis.md` y con la configuración SDD
 (`CLAUDE.md`, `.claude/`, `openspec/`, `contracts/`, `tests/acceptance/`).
 
+> **El VPS es el entorno de demostración (extra), fuera de la tesis** (ADR-0014). La tesis se evalúa en un equipo
+> local con Docker Compose; ningún resultado se mide en el VPS. Los nombres técnicos `production`, `produccion` y
+> `docker-compose.prod.yml` se conservan.
+
 ## 1. Estructura
 
 ```
@@ -123,7 +127,7 @@ aceptacion (solo PR → main) ────────────────�
 | Job | Qué comprueba |
 |---|---|
 | `unidad` | lint + formato, unit, **migraciones desde cero** contra Postgres real (`services:`), integración, contrato (Pact), y build del `runtime` (detecta un Dockerfile roto). Una unidad sin manifiesto (sin scaffold) se omite con aviso |
-| `migraciones-sobre-base` | Aplica las migraciones de `develop`/`main` y **después** las del PR sobre la misma BD. Detecta la migración que funciona desde cero pero rompe producción |
+| `migraciones-sobre-base` | Aplica las migraciones de `develop`/`main` y **después** las del PR sobre la misma BD. Detecta la migración que funciona desde cero pero rompe una base con datos ya migrada |
 | `trazabilidad` | `scripts/trazabilidad.py`: escenario de aceptación sin prueba o ID inexistente = fallo; hacia `main`, todo escenario cubierto |
 | `compose-valido` | `docker compose config` + `scripts/ci_compose.py`: PLT-001 (solo `edge-proxy` publica), PLT-003 (redes internas, cada BD solo con su servicio), PLT-004 (`bio` aislado), PLT-007 (ningún secreto en `environment`) |
 | `aceptacion` | Solo en `develop → main`: `trazabilidad.py --estricto` + sistema completo con `docker-compose.ci.yml` + Playwright |
@@ -147,7 +151,7 @@ frontend importe algo de `packages/`, ese contexto ya no basta: usa workspaces d
 
 ```
 push a main
-  └─ changes (vs. commit anterior de main)
+  └─ changes (vs. etiqueta git `produccion`: último SHA desplegado con éxito)
        └─ build + push SOLO de lo cambiado → ghcr.io/<repo>/<img>:<sha>  (con SBOM y provenance)
             └─ etiquetar: lo NO cambiado se re-etiqueta :main → :<sha> (sin reconstruir)
                  + infra-bundle:<sha> (los compose de ese commit)
@@ -167,8 +171,8 @@ registry en segundos, sin reconstruir. Resultado: **un SHA describe el sistema c
 consiste en volver a ejecutar el SHA anterior.
 
 **Primer despliegue.** Aún no existen etiquetas `:main` ni la etiqueta `produccion`: `cd` construye todo solo.
-Todas las unidades deben tener ya un scaffold mínimo (aunque sea un "hola mundo" con `/health`), porque el
-compose de producción las referencia a todas.
+Condición previa al primer despliegue del entorno de demostración (extra, ADR-0014): todas las unidades tienen al
+menos un scaffold mínimo (aunque sea un "hola mundo" con `/health`), porque su compose las referencia a todas.
 
 **Environment `production`** (Settings → Environments):
 
@@ -197,7 +201,7 @@ automático, `release-please` funciona sobre `main` porque el merge commit conse
 | Directorios | `/opt/plataforma/{releases/<sha>, bin, secrets (700), backups}` · `plataforma.env` · `current.sha` · `previous.sha` |
 | TLS | Caddy con ACME automático (Let's Encrypt). El dominio debe apuntar al VPS |
 
-`deploy.sh` en orden: lock → extraer `infra-bundle:<sha>` → `pull` de todo (si falla, producción sigue intacta)
+`deploy.sh` en orden: lock → extraer `infra-bundle:<sha>` → `pull` de todo (si falla, el entorno de demostración (extra) sigue intacto)
 → respaldo (omite las bases que aún no existen, como en el primer despliegue) → migraciones → `up -d --wait` → healthcheck HTTPS de extremo a extremo → si falla, rollback
 automático → actualizar `current.sha`/`previous.sha` → conservar 5 releases → `prune`.
 
@@ -226,7 +230,7 @@ Así `admin-svc` no puede ni resolver el nombre `auth-db`. `bio-db` vive en `net
 | bff (Redis) | — sin esquema; sesiones efímeras, sin persistencia | — |
 
 Reglas:
-1. **Solo hacia adelante.** No se ejecutan `down` en producción; un error se corrige con otra migración.
+1. **Solo hacia adelante.** No se ejecutan `down` en el entorno de demostración (extra); un error se corrige con otra migración.
 2. **Expand / contract.** Cada migración tiene que funcionar con el código de la versión **anterior**, porque el
    rollback devuelve las imágenes pero no el esquema. Renombrar una columna = añadir la nueva + escribir en ambas
    (release N), migrar lecturas (N+1), borrar la vieja (N+2).
@@ -245,7 +249,7 @@ Copia fuera del VPS con `rclone` (recomendado). **Prueba de restauración** cada
 instancia desechable: un respaldo que nunca se restauró no está probado.
 
 **Biometría y LOPDP.** `bio-db` guarda plantillas ya cifradas con AES-GCM, y el respaldo añade una segunda capa
-con `age`. Cuando un usuario revoca su consentimiento, su plantilla desaparece de producción al momento y de los
+con `age`. Cuando un usuario revoca su consentimiento, su plantilla desaparece del entorno de demostración (extra) al momento y de los
 respaldos en ≤ 14 días. Declara ese plazo en el texto de consentimiento y en la tesis.
 
 ## 7. Pendientes

@@ -88,7 +88,7 @@
       "icon": "start",
       "label": "1–2 · Acceso previo",
       "sublabel": "pwd temporal · luego TOTP",
-      "tag": "ACTIVA · amr pwd+otp"
+      "tag": "amr pwd+otp"
     },
     {
       "id": "d3",
@@ -105,8 +105,8 @@
       "col": 1,
       "type": "external",
       "icon": "stop",
-      "label": "Fin sin biometría",
-      "sublabel": "usa contraseña + TOTP"
+      "label": "No se continúa",
+      "sublabel": "solo cerrar sesión"
     },
     {
       "id": "s3reg",
@@ -349,8 +349,8 @@
       "dot": "rose",
       "title": "Antes de capturar",
       "items": [
-        "Enrolamiento solo desde sesión ACTIVA con amr pwd + otp (BIO-012)",
-        "Consentimiento LOPDP versionado antes de toda captura; No → fin, el usuario sigue con contraseña + TOTP"
+        "Enrolamiento solo desde PENDIENTE_ENROLAMIENTO o ACTIVA con amr pwd + otp (BIO-012)",
+        "Consentimiento LOPDP versionado antes de toda captura; No → no se continúa, solo cerrar sesión (ADR-0016)"
       ]
     },
     {
@@ -376,7 +376,7 @@
       "items": [
         "El usuario lo solicita → auth-svc registra consentimiento_biometrico.revocado_en",
         "bio-svc elimina físicamente la plantilla (supresión, LOPDP)",
-        "El factor pasa a TOTP → auditoría"
+        "Auditoría → el siguiente ingreso exige nuevo registro (BIO-018)"
       ]
     },
     {
