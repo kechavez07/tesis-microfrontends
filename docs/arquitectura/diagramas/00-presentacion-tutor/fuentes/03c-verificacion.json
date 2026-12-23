@@ -132,7 +132,7 @@
       "y": 172,
       "label": "↩ nonce válido y consumido (18)",
       "variant": "return",
-      "note": "19 · bio-svc (interno): control de calidad (un solo rostro, pose, iluminación, resolución) → PAD pasivo Silent-Face por fotograma → verificación del gesto activo a través de la secuencia → selección del mejor fotograma → embedding ArcFace (512-D)"
+      "note": "19 · bio-svc (interno): controles en orden, hasta el primer fallo (ADR-0017): exactamente una cara → sin celular → sin mascarilla ni gafas de sol → gesto del reto a través de la secuencia → PAD pasivo Silent-Face por fotograma → embedding ArcFace (512-D)"
     },
     {
       "id": "m02",
