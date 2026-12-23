@@ -760,7 +760,7 @@
       "dot": "slate",
       "title": "Valores ENUM y ejemplos de columnas",
       "items": [
-        "rol.codigo: ENUM(ESTUDIANTE, DOCENTE, ADMIN, BIBLIOTECARIO).",
+        "rol.codigo: ENUM(ESTUDIANTE, DOCENTE, ADMIN) (ADR-0022).",
         "sesion.estado: ENUM(PENDIENTE_ROSTRO, PENDIENTE_TOTP, ACTIVA, EXPIRADA, REVOCADA).",
         "intento_autenticacion.resultado: ENUM(OK, FALLO_CREDENCIAL, FALLO_MATCH, FALLO_PAD, NONCE_INVALIDO, BLOQUEADO).",
         "permiso.codigo: VARCHAR, p. ej. biblioteca:prestamo:crear.",

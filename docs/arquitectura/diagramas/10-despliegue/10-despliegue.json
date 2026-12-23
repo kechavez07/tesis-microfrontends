@@ -242,7 +242,7 @@
       "sublabel": "PostgreSQL :5432",
       "pos": [
         1020,
-        515
+        560
       ],
       "size": [
         140,
@@ -380,7 +380,6 @@
       "kind": "security-group",
       "label": "net-data-biblioteca · internal: sí",
       "wraps": [
-        "biblioteca-web",
         "biblioteca-svc",
         "biblioteca-db"
       ]
@@ -550,7 +549,7 @@
       "items": [
         "net-edge y net-egress: internal no · el resto: internal sí",
         "net-app: bff, session-store, auth-svc, admin-svc, academico-svc, biblioteca-svc, biblioteca-web y mf-admin-next (solo SSR → bff)",
-        "Una net-data-* por par servicio–BD: auth, admin, academico y biblioteca (esta con biblioteca-web y biblioteca-svc)",
+        "Una net-data-* por par servicio–BD: auth, admin, academico y biblioteca (sin biblioteca-web, que está solo en net-app)",
         "net-bio: auth-svc, bio-svc y bio-db · net-egress: solo auth-svc (SMTP)"
       ]
     },
