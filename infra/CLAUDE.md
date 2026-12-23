@@ -31,11 +31,15 @@
 ## Comandos
 ```bash
 export BIO_UMBRAL_TAU=<τ>       # obligatorio: sin él bio-svc no arranca (no se versiona)
-make secretos && make up        # sistema completo local (build + migraciones + up)
-make down
+make up                         # SOLO depuración: base + ci + dev, BD en 127.0.0.1 (genera secretos, build, migraciones, up)
+make down                       # apaga lo de make up y borra sus datos
+make up-eval                    # sistema de evaluación (ADR-0014): base + eval, imágenes runtime; aquí se mide
+make down-eval                  # apaga la evaluación y conserva los datos
 export REGISTRY=x TAG=x SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=a@b.c
 bash infra/secrets/generar.sh /tmp/s
 docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml config --format json > /tmp/c.json
 python3 scripts/ci_compose.py --verificar /tmp/c.json      # PLT-001, PLT-003, PLT-004, PLT-007
+docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.dev.yml config --format json > /tmp/d.json
+python3 scripts/ci_compose.py --dev /tmp/d.json            # PLT-011: en dev solo las *-db publican, y en 127.0.0.1
 actionlint && shellcheck infra/vps/bin/*.sh                 # si los tienes instalados
 ```
