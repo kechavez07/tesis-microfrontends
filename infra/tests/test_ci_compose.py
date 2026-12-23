@@ -1,7 +1,10 @@
 """Verificaciones de scripts/ci_compose.py --verificar (PLT-001, PLT-004; issue #35). Estática: JSON mínimo en un directorio temporal."""
 import copy
 import json
+import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,6 +83,37 @@ class TestCiComposePlt004(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("[PLT-004]", out)
         self.assertIn("intruso", out)
+
+    def test_plt_001_network_mode_host_falla(self):
+        for nombre in ("auth-svc", "edge-proxy"):
+            with self.subTest(servicio=nombre):
+                code, out = self.verificar(lambda s: s[nombre].update({"network_mode": "host"}))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"[PLT-001] {nombre} usa network_mode: host", out)
+
+
+@unittest.skipUnless(shutil.which("docker"), "docker no disponible")
+class TestCiComposeRealBaseMasCi(unittest.TestCase):
+    def test_plt_001_config_real_base_mas_ci_cumple(self):
+        """[PLT-011] La combinación base + ci sigue cumpliendo [PLT-001]."""
+        compose = RAIZ / "infra" / "compose"
+        # R12: archivos de secretos vacíos y ficticios, sin generar.sh.
+        nombres = set(re.findall(r'\$\{SECRETS_DIR\}/([^"\s}]+)', (compose / "docker-compose.yml").read_text()))
+        self.assertTrue(nombres)
+        with tempfile.TemporaryDirectory() as secretos:
+            for n in nombres:
+                (pathlib.Path(secretos) / n).touch()
+            env = dict(os.environ, SECRETS_DIR=secretos, REGISTRY="local", TAG="ci")
+            r = subprocess.run(
+                ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.ci.yml", "config", "--format", "json"],
+                cwd=compose, env=env, capture_output=True, text=True,
+            )
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        with tempfile.TemporaryDirectory() as d:
+            ruta = pathlib.Path(d) / "compose.json"
+            ruta.write_text(r.stdout)
+            v = subprocess.run([sys.executable, "-B", str(SCRIPT), "--verificar", str(ruta)], capture_output=True, text=True)
+        self.assertEqual(v.returncode, 0, v.stdout + v.stderr)
 
 
 if __name__ == "__main__":

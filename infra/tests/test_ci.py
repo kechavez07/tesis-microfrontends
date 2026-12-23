@@ -78,6 +78,17 @@ class TestCiAceptacion(unittest.TestCase):
         self.assertNotIn(-1, posiciones, f"[ADM-009] falta un paso de {orden}")
         self.assertEqual(posiciones, sorted(posiciones), "[ADM-009] pasos fuera de orden")
 
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiComposeValido(unittest.TestCase):
+    def test_plt_011_verifica_base_mas_ci(self):
+        """[PLT-011] base + ci debe seguir cumpliendo [PLT-001]."""
+        ci = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())
+        pasos = [p.get("run", "") for p in ci["jobs"]["compose-valido"]["steps"]]
+        self.assertTrue(
+            any("docker-compose.ci.yml" in p and "ci_compose.py --verificar" in p for p in pasos),
+            "[PLT-011] ningún paso de compose-valido ejecuta --verificar sobre base + ci",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

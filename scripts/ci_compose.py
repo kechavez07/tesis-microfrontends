@@ -30,6 +30,8 @@ def verificar(path: str) -> int:
 
     # [PLT-001] solo edge-proxy publica puertos
     for name, svc in services.items():
+        if svc.get("network_mode") == "host":  # publishes every port without a `ports` block
+            errores.append(f"[PLT-001] {name} usa network_mode: host")
         if svc.get("ports") and name != "edge-proxy":
             errores.append(f"[PLT-001] {name} publica puertos")
 
@@ -82,11 +84,16 @@ def verificar(path: str) -> int:
 
 
 def verificar_dev(path: str) -> int:
-    services = json.load(open(path)).get("services", {})
+    services = json.load(open(path)).get("services")
     errores = []
+    if not services:  # fail closed: nothing to check is not a pass
+        errores.append("[PLT-011] la configuración no tiene services")
+        services = {}
 
     # [PLT-011] solo edge-proxy y las *-db publican; las *-db solo en 127.0.0.1
     for name, svc in services.items():
+        if svc.get("network_mode") == "host":
+            errores.append(f"[PLT-011] {name} usa network_mode: host")
         ports = svc.get("ports") or []
         if not ports or name == "edge-proxy":
             continue

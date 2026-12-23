@@ -81,6 +81,22 @@ class TestCiComposeDevPlt011(unittest.TestCase):
         self.assertIn("[PLT-011]", out)
         self.assertIn("auth-db", out)
 
+    def test_plt_011_sin_clave_services_o_vacia_falla_cerrado(self):
+        for cfg in ({}, {"services": {}}, {"services": None}):
+            with self.subTest(cfg=cfg), tempfile.TemporaryDirectory() as d:
+                ruta = pathlib.Path(d) / "compose.json"
+                ruta.write_text(json.dumps(cfg))
+                code, out = ejecutar_dev(ruta)
+                self.assertEqual(code, 1, out)
+                self.assertIn("[PLT-011]", out)
+
+    def test_plt_011_network_mode_host_falla_en_cualquier_servicio(self):
+        for nombre in ("auth-svc", "auth-db", "edge-proxy"):
+            with self.subTest(servicio=nombre):
+                code, out = self.dev(lambda s: s[nombre].update({"network_mode": "host"}))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"[PLT-011] {nombre} usa network_mode: host", out)
+
     def test_plt_011_modo_verificar_sigue_rechazando_db_con_puertos(self):
         # PLT-001 intacto: sin --dev, una *-db publicando sigue siendo error.
         with tempfile.TemporaryDirectory() as d:
