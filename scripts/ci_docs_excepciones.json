@@ -1,0 +1,18 @@
+[
+  {"archivo": "CLAUDE.md", "termino": "subgrafo", "motivo": "Nota de «Terminología»: dice qué término se sustituye (ADR-0011)"},
+  {"archivo": "CLAUDE.md", "termino": "supergrafo", "motivo": "Explica la terminología descartada o la regla que la prohíbe (ADR-0011)"},
+  {"archivo": "CLAUDE.md", "termino": "plan B", "motivo": "«Pendientes»: recuerda que no hay plan B sin ADR (ADR-0013)"},
+  {"archivo": "contracts/README.md", "termino": "supergrafo", "motivo": "Explica la terminología descartada o la regla que la prohíbe (ADR-0011)"},
+  {"archivo": "services/bff/CLAUDE.md", "termino": "supergrafo", "motivo": "Explica la terminología descartada o la regla que la prohíbe (ADR-0011)"},
+  {"archivo": "docs/adr/ADR-0011-graphql-sin-supergrafo.md", "termino": "subgrafo", "motivo": "ADR que descarta el término"},
+  {"archivo": "docs/adr/ADR-0011-graphql-sin-supergrafo.md", "termino": "supergrafo", "motivo": "ADR que descarta el supergrafo"},
+  {"archivo": "docs/adr/ADR-0011-graphql-sin-supergrafo.md", "termino": "plan B", "motivo": "ADR que convierte el plan B de D7 en la decisión"},
+  {"archivo": "docs/adr/ADR-0013-sin-plan-b-nube-tau-calibrado.md", "termino": "plan B", "motivo": "ADR que descarta el plan B en la nube"},
+  {"archivo": "docs/adr/ADR-0014-tesis-evaluada-en-local-vps-extra.md", "termino": "producción", "motivo": "ADR que explica por qué el VPS no se llama así"},
+  {"archivo": "README.md", "termino": "producción", "motivo": "Niega que el VPS sea producción (ADR-0014)"},
+  {"archivo": "docs/arquitectura/*", "termino": "supergrafo", "motivo": "Describe la decisión D7: GraphQL sin supergrafo (ADR-0011)"},
+  {"archivo": "openspec/changes/*", "termino": "subgrafo", "motivo": "Propuestas que documentan el cambio de término (ADR-0011)"},
+  {"archivo": "openspec/changes/*", "termino": "supergrafo", "motivo": "Propuestas que documentan la decisión (ADR-0011)"},
+  {"archivo": "openspec/changes/*", "termino": "plan B", "motivo": "Propuestas que documentan lo descartado (ADR-0013)"},
+  {"archivo": "openspec/changes/*", "termino": "producción", "motivo": "Propuestas que documentan la corrección (ADR-0014)"}
+]

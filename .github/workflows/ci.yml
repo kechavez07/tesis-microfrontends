@@ -38,6 +38,15 @@ jobs:
         if: always()
         with: { name: trazabilidad, path: docs/evidencias/trazabilidad.md }
 
+  # Repository-wide checks that run on every PR: documentation (#51) and PR conventions (#77).
+  repositorio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/ci_docs.py
+      - run: python3 -B -m unittest discover -s infra/tests -p 'test_ci_docs.py'
+      - run: python3 -B -m unittest discover -s infra/tests -p 'test_verificar_pr.py'
+
   # Cada unidad se prueba DENTRO de su imagen (target "test"): el runner no necesita
   # Node, Python, Java ni PHP. El mismo comando reproduce el CI en tu equipo.
   unidad:
@@ -232,7 +241,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, trazabilidad, unidad, paquetes, migraciones-sobre-base, borde, compose-valido, aceptacion]
+    needs: [changes, trazabilidad, repositorio, unidad, paquetes, migraciones-sobre-base, borde, compose-valido, aceptacion]
     runs-on: ubuntu-latest
     steps:
       - env: { NEEDS: "${{ toJSON(needs) }}" }

@@ -38,4 +38,6 @@ bash infra/secrets/generar.sh /tmp/s
 docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml config --format json > /tmp/c.json
 python3 scripts/ci_compose.py --verificar /tmp/c.json      # PLT-001, PLT-003, PLT-004, PLT-007
 actionlint && shellcheck infra/vps/bin/*.sh                 # si los tienes instalados
+python3 scripts/ci_docs.py                                  # recuento de escenarios y términos en *.md
+scripts/verificar_pr.sh <rama> <título> <cuerpo.md>         # antes de gh pr create
 ```

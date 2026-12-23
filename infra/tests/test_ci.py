@@ -90,5 +90,22 @@ class TestCiComposeValido(unittest.TestCase):
         )
 
 
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiRepositorio(unittest.TestCase):
+    """Documentation (#51) and PR convention (#77) checks run on every PR."""
+
+    def setUp(self):
+        self.jobs = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())["jobs"]
+
+    def test_job_runs_on_every_pr_and_is_required(self):
+        job = self.jobs.get("repositorio")
+        self.assertIsNotNone(job, "falta el job `repositorio` en ci.yml")
+        self.assertNotIn("if", job)
+        cmds = "\n".join(p.get("run", "") for p in job["steps"])
+        for esperado in ("python3 scripts/ci_docs.py", "test_ci_docs.py", "test_verificar_pr.py"):
+            self.assertIn(esperado, cmds)
+        self.assertIn("repositorio", self.jobs["ci-ok"]["needs"])
+
+
 if __name__ == "__main__":
     unittest.main()
