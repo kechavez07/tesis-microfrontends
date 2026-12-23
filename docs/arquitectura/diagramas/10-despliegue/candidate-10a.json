@@ -255,7 +255,7 @@
       "tag": "postgres",
       "pos": [
         1040,
-        515
+        560
       ],
       "size": [
         130,
@@ -398,7 +398,6 @@
       "kind": "security-group",
       "label": "net-data-biblioteca · internal: sí",
       "wraps": [
-        "biblioteca-web",
         "biblioteca-svc",
         "biblioteca-db"
       ]
@@ -571,7 +570,7 @@
         "net-edge (internal: no): borde; única con salida al host",
         "net-app (internal: sí): plano de aplicación, con biblioteca-web; mf-admin-next solo para SSR → bff",
         "net-bio (internal: sí): enclave biométrico (auth-svc, bio-svc, bio-db)",
-        "Una net-data-* por par servicio–BD (internal: sí): auth, admin, academico y biblioteca (esta con biblioteca-web y biblioteca-svc); bio-db va en net-bio",
+        "Una net-data-* por par servicio–BD (internal: sí): auth, admin, academico y biblioteca (sin biblioteca-web, que está solo en net-app); bio-db va en net-bio",
         "net-egress (internal: no): salida controlada a Internet; solo auth-svc (SMTP)"
       ]
     },
