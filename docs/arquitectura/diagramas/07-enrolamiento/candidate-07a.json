@@ -25,10 +25,10 @@
   "mainPath": ["s1", "s2", "s3", "d3", "s3reg", "s4", "s5", "s5bff", "s5auth", "s6", "d6", "s7", "d7", "next07b"],
   "nodes": [
     { "id": "s1", "lane": "usuario", "col": 0, "type": "external", "icon": "start", "label": "1 · Inicio", "sublabel": "creado por admin o importado", "tag": "pwd temporal · debe_cambiar" },
-    { "id": "s2", "lane": "usuario", "col": 1, "type": "security", "label": "2 · Autenticación previa", "sublabel": "contraseña + configura TOTP", "tag": "ACTIVA · amr pwd+otp" },
+    { "id": "s2", "lane": "usuario", "col": 1, "type": "security", "label": "2 · Autenticación previa", "sublabel": "contraseña + configura TOTP", "tag": "amr pwd+otp" },
     { "id": "s3", "lane": "mf-sso", "col": 1, "type": "frontend", "label": "3 · Consentimiento LOPDP", "sublabel": "texto versionado", "tag": "antes de toda captura" },
     { "id": "d3", "lane": "mf-sso", "col": 2, "type": "security", "icon": "decision", "label": "¿Acepta?", "sublabel": "decisión del usuario" },
-    { "id": "fin3", "lane": "usuario", "col": 2, "type": "external", "icon": "stop", "label": "Fin sin biometría", "sublabel": "usa contraseña + TOTP" },
+    { "id": "fin3", "lane": "usuario", "col": 2, "type": "external", "icon": "stop", "label": "No se continúa", "sublabel": "solo cerrar sesión" },
     { "id": "s3reg", "lane": "auth-svc", "col": 2, "type": "database", "label": "3 · Registra consentimiento", "sublabel": "consentimiento_biometrico", "tag": "versión · IP · hash" },
     { "id": "s4", "lane": "bio-svc", "col": 2, "type": "backend", "label": "4 · Genera reto", "sublabel": "bff → auth-svc → bio-svc", "tag": "nonce · 60 s" },
     { "id": "s5", "lane": "mf-sso", "col": 3, "type": "frontend", "label": "5 · Captura", "sublabel": "N fotogramas siguiendo el gesto" },
@@ -65,7 +65,7 @@
       "dot": "rose",
       "title": "Paso 2 · Enrolamiento imposible sin autenticación previa",
       "items": [
-        "Solo desde una sesión ACTIVA con amr que incluya pwd + otp (BIO-012)",
+        "Solo desde PENDIENTE_ENROLAMIENTO o ACTIVA con amr que incluya pwd + otp (BIO-012)",
         "TOTP queda configurado como factor de respaldo antes de enrolar"
       ]
     },
@@ -75,7 +75,7 @@
       "items": [
         "Finalidad: autenticación · dato tratado: plantilla derivada, no imagen",
         "Base legal: consentimiento explícito · plazo de conservación",
-        "Derecho de revocación y supresión · alternativa no biométrica disponible",
+        "Derecho de revocación y supresión · TOTP solo como respaldo ante fallos (ADR-0016)",
         "Sí → auth-svc registra consentimiento_biometrico con versión, IP y hash de evidencia"
       ]
     },
@@ -93,7 +93,7 @@
       "title": "Reto y PAD",
       "items": [
         "Vida del reto de liveness 60 s (BIO-001)",
-        "Reto de enrolamiento con sesión ACTIVA: pendiente #36 (BIO-019)",
+        "Reto con sesión PENDIENTE_ENROLAMIENTO (BIO-023) o ACTIVA (BIO-019)",
         "PAD medido con APCER/BPCER; detección de vida solo local, Silent-Face + reto activo (ADR-0013)",
         "Flujos de excepción (revocación, reenrolamiento, cambio de modelo): ver 07b"
       ]

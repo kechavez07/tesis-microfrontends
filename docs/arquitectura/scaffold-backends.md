@@ -32,7 +32,7 @@ Datos tomados del compose y de los Dockerfile actuales. Lo que no está fijado l
 | `admin-svc` | Node 22.23.5, NestJS, GraphQL | `src/` | 3000 | `GET /health` | `net-app`, `net-data-admin` | `admin_db_password` | `node dist/migrate.js`, `admin-migrate` | `node-backend` |
 | `academico-svc` | Java 21 (Temurin), Spring Boot con soporte abierto vigente en dic-2026 (no la 3.5, sin soporte desde el 30-06-2026; el agente lo verifica y lo anota en el PR), Spring for GraphQL, Spring Data JPA, Flyway, Maven Wrapper | `src/` | 8080 | `GET /actuator/health` (solo `health` expuesto) | `net-app`, `net-data-academico` | `academico_db_password` | Flyway, `academico-migrate` | `java-academico` |
 | `biblioteca-svc` | PHP 8.3-fpm, Laravel con parches de seguridad vigentes en dic-2026 (no la 11; el agente lo verifica y lo anota en el PR), Lighthouse, Composer 2 | `app/` (Laravel) | 9000 (php-fpm) | ping de php-fpm (`/ping` → `pong`) | `net-app`, `net-data-biblioteca` | `biblioteca_db_password` | `php artisan migrate`, `biblioteca-migrate` | `php-biblioteca` |
-| `biblioteca-web` | nginx (`Dockerfile.web`) delante de php-fpm | `docker/nginx.conf` | 8080 | la de su imagen | solo `net-app` (nginx no habla con PostgreSQL; mínimo privilegio, D6). Si el compose lo tiene también en `net-data-biblioteca`, `infra` lo quita | — | — | `php-biblioteca` (+ `infra` si toca el compose) |
+| `biblioteca-web` | nginx (`Dockerfile.web`) delante de php-fpm | `docker/nginx.conf` | 8080 | la de su imagen | solo `net-app` (nginx no habla con PostgreSQL; mínimo privilegio, D6) | — | — | `php-biblioteca` (+ `infra` si toca el compose) |
 
 Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del módulo (`auth`, `bio`, `admin`, `academico`, `biblioteca`), contraseña desde `DB_PASSWORD_FILE` (R10). `bff` usa Redis 7.4 (`session-store`).
 
@@ -130,7 +130,7 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 | Compose | `auth-svc` y `bio-svc` montan `totp_key`, `smtp_password` y `template_key`, pero no declaran `TOTP_KEY_FILE`, `SMTP_PASSWORD_FILE` ni `TEMPLATE_KEY_FILE` | `infra` (añadir las variables) |
 | Compose | `bio-svc` no declara `BIO_UMBRAL_TAU` | `infra` + usuario (valor) |
 | Compose | `academico-svc` sin `tmpfs` | `infra` |
-| Compose | `biblioteca-web` en `net-data-biblioteca` (si lo está) | `infra` (dejarlo solo en `net-app`) |
+| Compose | `biblioteca-web` en `net-data-biblioteca` | Resuelto por `infra` (#86): está solo en `net-app` |
 | `bio-svc` | El issue #67 mezcla el scaffold con los modelos | Coordinador: dividirlo (scaffold sin modelos el lunes 7; modelos tras #61) |
 | `bio-svc` | `models/manifest.sha256` vacío y `tests/fakes/` inexistente | #67 y #72 |
 | `auth-svc` ↔ `bio-svc` | `depends_on: service_healthy`: el hito 1 necesita el scaffold de `bio-svc` | Calendario (ver §7) |
