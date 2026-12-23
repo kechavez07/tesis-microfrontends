@@ -8,6 +8,7 @@
   {"archivo": "docs/adr/ADR-0011-graphql-sin-supergrafo.md", "termino": "supergrafo", "motivo": "ADR que descarta el supergrafo"},
   {"archivo": "docs/adr/ADR-0011-graphql-sin-supergrafo.md", "termino": "plan B", "motivo": "ADR que convierte el plan B de D7 en la decisión"},
   {"archivo": "docs/adr/ADR-0013-sin-plan-b-nube-tau-calibrado.md", "termino": "plan B", "motivo": "ADR que descarta el plan B en la nube"},
+  {"archivo": "docs/adr/ADR-0017-pipeline-biometrico.md", "termino": "plan B", "motivo": "«Relacionados»: cita ADR-0013, que descarta el plan B en la nube"},
   {"archivo": "docs/adr/ADR-0014-tesis-evaluada-en-local-vps-extra.md", "termino": "producción", "motivo": "ADR que explica por qué el VPS no se llama así"},
   {"archivo": "README.md", "termino": "producción", "motivo": "Niega que el VPS sea producción (ADR-0014)"},
   {"archivo": "docs/arquitectura/*", "termino": "supergrafo", "motivo": "Describe la decisión D7: GraphQL sin supergrafo (ADR-0011)"},
