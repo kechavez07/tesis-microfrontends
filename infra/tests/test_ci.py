@@ -78,6 +78,34 @@ class TestCiAceptacion(unittest.TestCase):
         self.assertNotIn(-1, posiciones, f"[ADM-009] falta un paso de {orden}")
         self.assertEqual(posiciones, sorted(posiciones), "[ADM-009] pasos fuera de orden")
 
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiComposeValido(unittest.TestCase):
+    def test_plt_011_verifica_base_mas_ci(self):
+        """[PLT-011] base + ci debe seguir cumpliendo [PLT-001]."""
+        ci = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())
+        pasos = [p.get("run", "") for p in ci["jobs"]["compose-valido"]["steps"]]
+        self.assertTrue(
+            any("docker-compose.ci.yml" in p and "ci_compose.py --verificar" in p for p in pasos),
+            "[PLT-011] ningún paso de compose-valido ejecuta --verificar sobre base + ci",
+        )
+
+
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiRepositorio(unittest.TestCase):
+    """Documentation (#51) and PR convention (#77) checks run on every PR."""
+
+    def setUp(self):
+        self.jobs = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())["jobs"]
+
+    def test_job_runs_on_every_pr_and_is_required(self):
+        job = self.jobs.get("repositorio")
+        self.assertIsNotNone(job, "falta el job `repositorio` en ci.yml")
+        self.assertNotIn("if", job)
+        cmds = "\n".join(p.get("run", "") for p in job["steps"])
+        for esperado in ("python3 scripts/ci_docs.py", "test_ci_docs.py", "test_verificar_pr.py"):
+            self.assertIn(esperado, cmds)
+        self.assertIn("repositorio", self.jobs["ci-ok"]["needs"])
+
 
 if __name__ == "__main__":
     unittest.main()

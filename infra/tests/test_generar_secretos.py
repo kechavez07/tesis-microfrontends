@@ -22,10 +22,13 @@ class TestGenerarSecretos(unittest.TestCase):
 
     def run_script(self, openssl):
         fake = self.bin / "openssl"
-        fake.write_text(f"#!/usr/bin/env bash\n{openssl}\n")
+        # Drain stdin like real openssl does: otherwise the writer side of
+        # `openssl ... | openssl pkcs8` can get SIGPIPE and fail under pipefail.
+        fake.write_text(f"#!/usr/bin/env bash\ncat >/dev/null\n{openssl}\n")
         fake.chmod(0o755)
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
-        return subprocess.run(["bash", str(SCRIPT), str(self.out)], env=env, capture_output=True, text=True)
+        return subprocess.run(["bash", str(SCRIPT), str(self.out)], env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
 
     def test_r12_failed_openssl_leaves_no_file(self):
         run = self.run_script("echo partial; exit 1")

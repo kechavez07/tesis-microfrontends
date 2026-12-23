@@ -27,7 +27,7 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-01 · #28 · Las versiones de imagen se fijan tras comprobarlas con `docker manifest inspect` y `--version` (R15); `infra/tests/test_versiones.py` las vigila y la de Caddy está duplicada en `infra/edge/Dockerfile` y `scripts/verificar_repo.sh`.
 - 2026-12-01 · #28 · Las escrituras por Bash (`sed -i` masivo, `python3 - <<EOF`) se saltan `ownership.py` y `tdd_gate.py`: edita solo con Edit/Write dentro de tu zona y pide al coordinador lo que quede fuera (ver #29).
 
-- 2026-12-10 · #86 · `compose config` no detecta variables que faltan: `infra/tests/test_variables_[compose.py](http://compose.py)` las extrae de los cargadores de configuración, y conviene arrancar los servicios con `docker compose -p <aislado> up --wait`.
+- 2026-12-10 · #86 · `compose config` no detecta variables que faltan: `infra/tests/test_variables_compose.py` las extrae de los cargadores de configuración, y conviene arrancar los servicios con `docker compose -p <aislado> up --wait`.
 - 2026-12-10 · #55 · En nginx un `return 404` toma el `Content-Type` de la extensión pedida: para un 404 en texto plano hace falta `types {}` junto a `default_type text/plain`.
 - 2026-12-10 · #171 · Una app que usa `packages/*` los recibe por un contexto con nombre (`build_contexts` en `unidades.json`, `additional_contexts` en Compose): su `.dockerignore` sigue aplicando; cada paquete nuevo necesita su `COPY --from=packages` en el `Dockerfile`.
 - 2026-12-13 · #129 · `nginx-unprivileged` trae su `index.html` y `50x.html`: una imagen solo de activos debe vaciar `/usr/share/nginx/html` antes del `COPY`.
@@ -35,3 +35,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-21 · #106 · Un objetivo de Makefile que orquesta Compose se prueba sin Docker con un `docker` falso en `PATH` que registra los argumentos; un bucle `for` de migraciones necesita `|| exit 1` o solo cuenta la última.
 - 2026-12-23 · #29 · `generar.sh` se prueba con un `openssl` falso en `PATH`: se ejercita el script sin crear secretos reales.
 - 2026-12-21 · #66 · Sobre el compose base o eval nadie pasa de `PENDIENTE_ENROLAMIENTO`: la imagen `runtime` de `bio-svc` no tiene modelos (#88) y el rostro es obligatorio también para el administrador (ADR-0016).
+- 2026-12-23 · #77 · En `ci.yml`, `infra/tests` completo solo corre en el job `borde` (condicional): una prueba que deba ejecutarse en cada PR va en el job `repositorio`; y un ID de escenario de ejemplo en una prueba se concatena o `trazabilidad.py` lo cuenta.

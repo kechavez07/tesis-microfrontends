@@ -42,4 +42,6 @@ python3 scripts/ci_compose.py --verificar /tmp/c.json      # PLT-001, PLT-003, P
 docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.dev.yml config --format json > /tmp/d.json
 python3 scripts/ci_compose.py --dev /tmp/d.json            # PLT-011: en dev solo las *-db publican, y en 127.0.0.1
 actionlint && shellcheck infra/vps/bin/*.sh                 # si los tienes instalados
+python3 scripts/ci_docs.py                                  # recuento de escenarios y términos en *.md
+scripts/verificar_pr.sh <rama> <título> <cuerpo.md>         # antes de gh pr create
 ```

@@ -38,6 +38,15 @@ jobs:
         if: always()
         with: { name: trazabilidad, path: docs/evidencias/trazabilidad.md }
 
+  # Repository-wide checks that run on every PR: documentation (#51) and PR conventions (#77).
+  repositorio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/ci_docs.py
+      - run: python3 -B -m unittest discover -s infra/tests -p 'test_ci_docs.py'
+      - run: python3 -B -m unittest discover -s infra/tests -p 'test_verificar_pr.py'
+
   # Cada unidad se prueba DENTRO de su imagen (target "test"): el runner no necesita
   # Node, Python, Java ni PHP. El mismo comando reproduce el CI en tu equipo.
   unidad:
@@ -176,6 +185,12 @@ jobs:
           $C config -q
           $C config --format json > /tmp/compose.json
           python3 scripts/ci_compose.py --verificar /tmp/compose.json
+      - run: |   # [PLT-011] base + ci sigue cumpliendo [PLT-001] (usa los secretos de /tmp/s)
+          export REGISTRY=local TAG=ci SECRETS_DIR=/tmp/s
+          C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.ci.yml"
+          $C config -q
+          $C config --format json > /tmp/compose-ci.json
+          python3 scripts/ci_compose.py --verificar /tmp/compose-ci.json
       - run: |   # [PLT-011] excepción de desarrollo (los secretos de /tmp/s los generó el paso anterior)
           export REGISTRY=ghcr.io/ci/ci TAG=ci SECRETS_DIR=/tmp/s DOMINIO=localhost ACME_EMAIL=ci@example.com
           C="docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.dev.yml"
@@ -226,7 +241,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, trazabilidad, unidad, paquetes, migraciones-sobre-base, borde, compose-valido, aceptacion]
+    needs: [changes, trazabilidad, repositorio, unidad, paquetes, migraciones-sobre-base, borde, compose-valido, aceptacion]
     runs-on: ubuntu-latest
     steps:
       - env: { NEEDS: "${{ toJSON(needs) }}" }
