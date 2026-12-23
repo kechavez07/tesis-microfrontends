@@ -1,3 +1,5 @@
 # <sha256>  <path>  <https url>
 # Versioned weights: the image build fails if a downloaded file does not match its hash.
-# No entries until the model licences are reviewed (#61).
+# Licences reviewed in docs/arquitectura/licencias-modelos.md; app/models_fetch.py only accepts
+# those sources. No entries yet: that document requires `bio-svc` to stay out of any public
+# registry before weights are pinned, and cd.yml still publishes it.
