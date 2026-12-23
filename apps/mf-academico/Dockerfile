@@ -57,7 +57,7 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest));
 EOF
 RUN node /manifest.mjs academico /dist
 
-FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS runtime
 # The base image ships its own index.html and 50x.html.
 USER root
 RUN rm -rf /usr/share/nginx/html/*

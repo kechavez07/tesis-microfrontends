@@ -6,7 +6,12 @@ import unittest
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 # PostgreSQL versiona como mayor.menor desde la 10 (16.16); el resto, mayor.menor.parche.
-PATRON = re.compile(r"(?<![\w/.-])(?:(?:caddy|redis|node):(?!\d+\.\d+\.\d+)|postgres:(?!\d+\.\d+(?!\.\d)))[\w.-]+")
+PATRON = re.compile(
+    r"(?<![\w/.-])(?:(?:caddy|redis|node|python|php|composer|nginxinc/nginx-unprivileged):(?!\d+\.\d+\.\d+)"
+    r"|postgres:(?!\d+\.\d+(?!\.\d))"
+    # Temurin tags carry the build number: 21.0.13_11 or 21.0.13.1_2.
+    r"|eclipse-temurin:(?!\d+\.\d+\.\d+(?:\.\d+)?_\d+-))[\w.-]+"
+)
 
 
 def archivos():

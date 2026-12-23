@@ -8,7 +8,16 @@
 set -euo pipefail
 D="${1:?uso: generar.sh <directorio>}"
 mkdir -p "$D"; chmod 700 "$D"
-gen() { [ -f "$D/$1" ] || { eval "$2" > "$D/$1"; chmod 644 "$D/$1"; echo "creado $1"; }; }
+# Se escribe en un temporal: si openssl falla no queda un archivo vacío o a medias que la
+# siguiente ejecución daría por bueno. Un archivo vacío de antes se regenera.
+gen() {
+  [ -f "$D/$1" ] && [ -s "$D/$1" ] && return 0
+  local tmp="$D/.$1.tmp"
+  if ! eval "$2" > "$tmp" || [ ! -s "$tmp" ]; then
+    rm -f "$tmp"; echo "error: no se pudo crear $1" >&2; exit 1
+  fi
+  chmod 644 "$tmp"; mv -T "$tmp" "$D/$1"; echo "creado $1"
+}
 gen jwt_signing_key.pem "openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt"
 gen jwt_public_key.pem  "openssl pkey -in '$D/jwt_signing_key.pem' -pubout"   # para bio-svc (no alcanza el JWKS)
 gen auth_assertion_signing_key.pem "openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt"   # ADR-0012: auth-svc firma la aserción

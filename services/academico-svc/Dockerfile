@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM eclipse-temurin:21-jdk AS deps
+FROM eclipse-temurin:21.0.13.1_2-jdk AS deps
 WORKDIR /app
 # The Maven wrapper needs unzip to download the .zip whose SHA-256 is pinned.
 RUN apt-get update && apt-get install -y --no-install-recommends make unzip && rm -rf /var/lib/apt/lists/*
@@ -15,7 +15,7 @@ FROM deps AS build
 COPY src src
 RUN ./mvnw -q package -DskipTests
 
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:21.0.13.1_2-jre AS runtime
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 RUN useradd -r -u 10001 svc
