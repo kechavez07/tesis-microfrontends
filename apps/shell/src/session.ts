@@ -9,6 +9,11 @@ export type StartResult = 'active' | 'redirected' | 'failed';
 export interface SessionStore extends ShellApi {
   /** GET /bff/session; publishes session:started or redirects to /sso. */
   start(): Promise<StartResult>;
+  /**
+   * Revokes the biometric consent ("Mi cuenta"). Ends the session with reason "revoked" but leaves
+   * this tab where it is, so the caller can tell the user what happens on the next sign-in.
+   */
+  revokeConsent(): Promise<void>;
   /** Closes the BroadcastChannel. */
   dispose(): void;
 }
@@ -68,7 +73,7 @@ export function createSessionStore({ fetch, navigate }: SessionDeps): SessionSto
     }
   }
 
-  function end(reason: EndReason, publish: boolean) {
+  function end(reason: EndReason, publish: boolean, leave = true) {
     ended += 1;
     const hadSession = session !== null;
     session = null;
@@ -77,7 +82,7 @@ export function createSessionStore({ fetch, navigate }: SessionDeps): SessionSto
     emit(event);
     if (!hadSession) return;
     if (publish) channel.postMessage(event);
-    navigate('/sso');
+    if (leave) navigate('/sso');
   }
 
   channel.onmessage = ({ data }: MessageEvent<unknown>) => {
@@ -132,6 +137,10 @@ export function createSessionStore({ fetch, navigate }: SessionDeps): SessionSto
     return response;
   }
 
+  // The bff rejects a state-changing request without this Content-Type, even with no body.
+  const post = (url: string) =>
+    authFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+
   return {
     authFetch,
     getCsrfToken: () => csrfToken,
@@ -145,13 +154,18 @@ export function createSessionStore({ fetch, navigate }: SessionDeps): SessionSto
     async logout() {
       let response: Response;
       try {
-        response = await authFetch('/bff/auth/logout', { method: 'POST' });
+        response = await post('/bff/auth/logout');
       } catch (error) {
         if (error instanceof SessionEndedError) return;
         throw error;
       }
       if (!response.ok) throw new Error('logout rejected');
       end('logout', true);
+    },
+    async revokeConsent() {
+      const response = await post('/bff/auth/consentimiento/revocacion');
+      if (!response.ok) throw new Error('consent revocation rejected');
+      end('revoked', true, false);
     },
     start() {
       starting ??= load().finally(() => {

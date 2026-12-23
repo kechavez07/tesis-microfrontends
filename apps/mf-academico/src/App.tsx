@@ -1,17 +1,30 @@
+import type { ApolloClient } from '@apollo/client';
+import { ApolloProvider } from '@apollo/client/react';
 import type { Sesion } from '@tesis/shell-contract';
+import StudentView from './StudentView';
+import TeacherView from './TeacherView';
 
-/** Skeleton view (#58): only what getSession() exposes. Courses and grades arrive with #100. */
-export default function App({ session }: { session: Sesion | null }) {
+interface Props {
+  session: Sesion | null;
+  client: ApolloClient | undefined;
+}
+
+/** The view follows the role; authorization is decided by academico-svc (R4). */
+export default function App({ session, client }: Props) {
   return (
     <main>
       <h1>Académico</h1>
-      {session && (
-        <dl>
-          <dt>Nombre</dt>
-          <dd>{session.nombre}</dd>
-          <dt>Rol</dt>
-          <dd>{session.roles.join(', ')}</dd>
-        </dl>
+      {session && client && (
+        <ApolloProvider client={client}>
+          <dl>
+            <dt>Nombre</dt>
+            <dd>{session.nombre}</dd>
+            <dt>Rol</dt>
+            <dd>{session.roles.join(', ')}</dd>
+          </dl>
+          {session.roles.includes('DOCENTE') && <TeacherView />}
+          {session.roles.includes('ESTUDIANTE') && <StudentView />}
+        </ApolloProvider>
       )}
     </main>
   );

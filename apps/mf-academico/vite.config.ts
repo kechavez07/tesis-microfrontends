@@ -22,6 +22,8 @@ function noRouteModuleImport(): Plugin {
 export default defineConfig(({ command }) => ({
   base: '/mf/academico/',
   plugins: [react(), noRouteModuleImport()],
+  // @tesis/graphql-client is linked source: resolve its peers from this app's node_modules.
+  resolve: { preserveSymlinks: true },
   // Library mode keeps process.env.NODE_ENV unless it is defined, and browsers have no process.
   define: command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {},
   build: {
@@ -33,6 +35,7 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    server: { deps: { inline: ['@tesis/graphql-client'] } },
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/unit/**/*.test.{ts,tsx}'],
   },
