@@ -159,7 +159,7 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 16. `mf-sso` → `bff`: `POST /bff/auth/face/verify` `multipart/form-data {challenge_id, nonce, frames[]}`; tamaño máximo validado en `edge-proxy` y `bff`.
 17. `bff` → `auth-svc` → `bio-svc`: reenvío binario (token interno `aud=bio-svc`).
 18. `bio-svc` → `bio-db`: validar nonce (existe, pertenece al usuario y a la presesión, no expirado, no consumido) y marcarlo consumido atómicamente.
-19. `bio-svc`: control de calidad (un solo rostro, pose, iluminación, resolución) → PAD pasivo Silent-Face por fotograma → verificación del gesto activo a través de la secuencia → selección del mejor fotograma → embedding ArcFace (512-D).
+19. `bio-svc`: controles en orden, hasta el primer fallo (ADR-0017): exactamente una cara → sin celular → sin mascarilla ni gafas de sol → gesto del reto a través de la secuencia → PAD pasivo Silent-Face por fotograma → embedding ArcFace (512-D).
 20. `bio-svc` → `bio-db`: leer plantilla cifrada; descifrar AES-256-GCM en memoria con la clave del Docker secret (`key_id`, AAD = `usuario_id‖version_modelo`).
 21. `bio-svc`: distancia coseno ArcFace (DeepFace) ≤ umbral τ calibrado (FMR 1/10 000, LFW) (ADR-0021); descartar fotogramas y embedding de la memoria.
 22. `bio-svc` → `auth-svc`: `{pad_ok, reto_ok, match, puntaje}`, con `puntaje` = distancia coseno (nunca el embedding ni imágenes).
@@ -390,7 +390,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
    - *Decisión:* ¿acepta? **No** → fin; el usuario usa contraseña + TOTP. **Sí** → `auth-svc` registra `consentimiento_biometrico` con versión, IP y hash de evidencia.
 4. **Solicitud de reto** — `bff` → `auth-svc` → `bio-svc` genera reto con nonce (60 s) igual que en el login; pendiente: #36 (BIO-019: reto de enrolamiento con sesión ACTIVA).
 5. **Captura** — `mf-sso` captura N fotogramas siguiendo el gesto; envío `multipart` a `/bff/auth/face/enroll`.
-6. **Validación de reto y PAD** — `bio-svc` consume el nonce, ejecuta PAD pasivo y verificación del gesto.
+6. **Validación de reto y PAD** — `bio-svc` consume el nonce y ejecuta los controles 1–5 en el orden de ADR-0017: una cara, sin celular, sin mascarilla ni gafas de sol, gesto y PAD pasivo.
    - *Decisión:* ¿supera? **No** → registrar intento y volver a 4 (reto nuevo), máx. 3 por sesión de enrolamiento → al agotar, fin con aviso.
 7. **Control de calidad** — Un solo rostro, pose frontal dentro de tolerancia, nitidez, iluminación, distancia interocular mínima.
    - *Decisión:* ¿calidad suficiente? **No** → volver a 4 con guía.
@@ -401,6 +401,8 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 11. **Descarte** — Liberar fotogramas y embeddings en claro de la memoria; ninguna imagen se escribe a disco ni a logs.
 12. **Activación** — `auth-svc` habilita el factor rostro para la cuenta; auditoría `ENROLAMIENTO_OK`; notificación SMTP.
 13. **Fin.**
+
+**Versión 1 (ADR-0017).** Se enrola con una sola captura que supere los controles 1–5. El filtro de calidad del paso 7 (salvo «un solo rostro», que es el control 1), el promedio de varias capturas del paso 8 y la unicidad del paso 9 son mejoras posteriores.
 
 **Flujos de excepción**
 
