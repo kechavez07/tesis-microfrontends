@@ -258,7 +258,7 @@
       "items": [
         "El usuario lo solicita → se registra consentimiento_biometrico.revocado_en",
         "bio-svc elimina físicamente la plantilla (supresión, LOPDP)",
-        "El factor pasa a TOTP → auditoría"
+        "Auditoría → el siguiente ingreso exige nuevo registro (BIO-018)"
       ]
     },
     {

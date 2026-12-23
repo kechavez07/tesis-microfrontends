@@ -255,7 +255,7 @@
       "y": 1146,
       "label": "alt · elimina la sesión",
       "variant": "dashed",
-      "note": "pendiente: #36 (quién registra revocada_en)"
+      "note": "auth-svc registra revocada_en (SES-013)"
     },
     {
       "id": "m17",
