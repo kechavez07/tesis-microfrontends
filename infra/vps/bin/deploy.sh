@@ -7,6 +7,12 @@ exec 9>"$BASE/.deploy.lock"; flock -n 9 || { echo "otro despliegue en curso"; ex
 export DEPLOY_LOCK_HELD=1
 log() { echo "[$(date -Is)] $*"; }
 
+# 0. bio-svc no se publica en ningún registro: tiene que estar cargada a mano (ver el runbook).
+#    `pull` la omite aunque falte, así que se comprueba aquí, antes de escribir o tocar nada.
+if ! docker image inspect "bio-svc:$SHA" >/dev/null 2>&1; then
+  log "falta la imagen bio-svc:$SHA. Cárgala con 'docker load' y repite el despliegue"; exit 1
+fi
+
 # 1. Extraer el paquete de infra de ESTE commit
 log "extrayendo bundle $SHA"
 mkdir -p "$REL"
@@ -34,7 +40,9 @@ log "up"; $DC up -d --remove-orphans --wait --wait-timeout 180 || true
 ok=0; for _ in $(seq 1 30); do curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null && { ok=1; break; }; sleep 4; done
 if [ "$ok" != 1 ]; then
   log "HEALTHCHECK FALLÓ"
-  if [ -f "$BASE/current.sha" ]; then "$BASE/bin/rollback.sh" "$(cat "$BASE/current.sha")"; else log "primer despliegue: no hay a qué volver"; fi
+  if [ -f "$BASE/current.sha" ]; then
+    "$BASE/bin/rollback.sh" "$(cat "$BASE/current.sha")" || log "NO SE PUDO VOLVER al release anterior: sigue en ejecución $SHA, que no responde"
+  else log "primer despliegue: no hay a qué volver"; fi
   exit 1
 fi
 
@@ -42,5 +50,6 @@ fi
 [ -f "$BASE/current.sha" ] && cp "$BASE/current.sha" "$BASE/previous.sha"
 echo "$SHA" > "$BASE/current.sha"
 ls -1dt "$BASE"/releases/* | tail -n +6 | xargs -r rm -rf      # conserva 5 releases
-docker image prune -af --filter "until=168h" >/dev/null
+# Las imágenes cargadas a mano no se pueden volver a descargar: el prune las deja (LABEL del Dockerfile).
+docker image prune -af --filter "until=168h" --filter "label!=ec.tesis.carga=manual" >/dev/null
 log "desplegado $SHA"

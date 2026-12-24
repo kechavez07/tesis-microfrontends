@@ -47,10 +47,12 @@ jobs:
           COMPLETO: ${{ steps.base.outputs.completo }}
           CAMBIOS: ${{ steps.f.outputs.changes || '[]' }}
         run: |
-          todas='["shell","mf-sso","mf-admin","mf-academico","mf-biblioteca","bff","auth-svc","bio-svc","admin-svc","academico-svc","biblioteca-svc","biblioteca-web","edge-proxy"]'
+          # bio-svc NO está en la lista a propósito: su imagen no se publica en ningún registro
+          # (docs/arquitectura/licencias-modelos.md, consecuencia 2). Se carga a mano en el VPS.
+          todas='["shell","mf-sso","mf-admin","mf-academico","mf-biblioteca","bff","auth-svc","admin-svc","academico-svc","biblioteca-svc","biblioteca-web","edge-proxy"]'
           c="$CAMBIOS"; [ "$COMPLETO" = "true" ] && c="$todas"
           # biblioteca-web se reconstruye junto con biblioteca-svc
-          cambiadas=$(jq -c --argjson t "$todas" --argjson c "$c" \
+          cambiadas=$(jq -nc --argjson t "$todas" --argjson c "$c" \
             '[ $t[] | select(. as $k | ($c | index($k)) or ($k == "biblioteca-web" and ($c | index("biblioteca-svc")))) ]')
           echo "cambiadas=$cambiadas" >> "$GITHUB_OUTPUT"
           echo "todas=$todas" >> "$GITHUB_OUTPUT"
@@ -118,8 +120,11 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/infra-bundle:${{ env.SHA }}
 
+  # `build` se omite cuando no hay nada que construir (p. ej. solo cambió bio-svc). Sin una función
+  # de estado en el `if`, Actions aplica success() sobre todos los ancestros y omitiría este job.
   deploy:
     needs: etiquetar
+    if: ${{ !cancelled() && needs.etiquetar.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production            # secretos + (opcional) aprobación manual
     steps:
@@ -138,6 +143,7 @@ jobs:
   # Solo si el deploy fue bien: :main y la etiqueta git "produccion" pasan a este SHA
   promover:
     needs: [changes, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     permissions: { contents: write, packages: write }
     env: { REGISTRY: "${{ needs.changes.outputs.registry }}" }

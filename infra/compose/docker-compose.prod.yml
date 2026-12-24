@@ -1,4 +1,6 @@
-# Override de producción. El VPS NO compila: solo descarga ${REGISTRY}/*:${TAG}.
+# Override de producción. El VPS NO compila: descarga ${REGISTRY}/*:${TAG}, salvo bio-svc, que no
+# se publica en ningún registro (licencias-modelos.md) y se carga a mano como bio-svc:${TAG}.
+# `pull_policy: never` omite la descarga; deploy.sh comprueba antes que la imagen está.
 # Uso (lo hace infra/vps/bin/deploy.sh):
 #   docker compose --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
 services:
@@ -6,3 +8,5 @@ services:
     environment: { SITE_ADDRESS: "${DOMINIO}", ACME_EMAIL: "${ACME_EMAIL}" }
   bff:
     environment: { APP_ORIGIN: "https://${DOMINIO}" }
+  bio-svc:     { image: "bio-svc:${TAG}", pull_policy: never }
+  bio-migrate: { image: "bio-svc:${TAG}", pull_policy: never }

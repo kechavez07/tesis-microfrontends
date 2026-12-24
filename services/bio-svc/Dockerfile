@@ -21,6 +21,8 @@ COPY models/manifest.sha256 ./models/
 RUN python models_fetch.py models/manifest.sha256 /models
 
 FROM deps AS runtime
+# No se publica en ningún registro: se carga a mano y el `prune` de deploy.sh la respeta por esta etiqueta.
+LABEL ec.tesis.carga=manual
 COPY --from=models /models ./models
 COPY app ./app
 COPY migrations ./migrations

@@ -9,10 +9,14 @@ if [ -z "${DEPLOY_LOCK_HELD:-}" ]; then exec 9>"$BASE/.deploy.lock"; flock -n 9 
 if [ -n "${1:-}" ]; then OBJ="$1"
 else
   OBJ=$(cat "$BASE/previous.sha" 2>/dev/null) || { echo "no hay release anterior"; exit 1; }
-  cp "$BASE/current.sha" "$BASE/previous.sha"; echo "$OBJ" > "$BASE/current.sha"
 fi
 REL="$BASE/releases/$OBJ"
+# Todo se comprueba antes de escribir current.sha/previous.sha.
 [ -d "$REL" ] || { echo "release $OBJ no está en disco"; exit 1; }
+if ! docker image inspect "bio-svc:$OBJ" >/dev/null 2>&1; then
+  echo "falta la imagen bio-svc:$OBJ: no se puede volver a ese release. Cárgala con 'docker load' y ejecuta rollback.sh" >&2; exit 1
+fi
+if [ -z "${1:-}" ]; then cp "$BASE/current.sha" "$BASE/previous.sha"; echo "$OBJ" > "$BASE/current.sha"; fi
 docker compose -p plataforma --env-file "$REL/release.env" -f "$REL/docker-compose.yml" -f "$REL/docker-compose.prod.yml" \
   up -d --remove-orphans --wait
 echo "en ejecución: $OBJ"
