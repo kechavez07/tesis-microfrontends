@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\InternalTokens;
 use Tests\TestCase;
 
-/** R4: every request to /graphql/biblioteca carries a valid internal token, or gets a 401. */
+/** R4: every request to /graphql carries a valid internal token, or gets a 401. */
 class InternalTokenTest extends TestCase
 {
     private const JWKS_URL = 'http://bff:3000/internal/jwks.json';
@@ -55,7 +55,7 @@ class InternalTokenTest extends TestCase
             $headers['Authorization'] = "Bearer {$token}";
         }
 
-        return $this->postJson('/graphql/biblioteca', ['query' => '{ __typename }'], $headers);
+        return $this->postJson('/graphql', ['query' => '{ __typename }'], $headers);
     }
 
     private function assertRejected(TestResponse $response): void
