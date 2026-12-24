@@ -8,10 +8,9 @@ export DEPLOY_LOCK_HELD=1
 log() { echo "[$(date -Is)] $*"; }
 
 # 0. bio-svc no se publica en ningún registro: tiene que estar cargada a mano (ver el runbook).
-#    `pull` la omite aunque falte, así que se comprueba aquí, antes de escribir o tocar nada.
-if ! docker image inspect "bio-svc:$SHA" >/dev/null 2>&1; then
-  log "falta la imagen bio-svc:$SHA. Cárgala con 'docker load' y repite el despliegue"; exit 1
-fi
+#    `pull` la omite aunque falte, así que se comprueba aquí, antes de escribir o tocar nada,
+#    que existe y que es la imagen `runtime`.
+bash "$BASE/bin/comprobar-bio-svc.sh" "$SHA" || { log "no se despliega $SHA"; exit 1; }
 
 # 1. Extraer el paquete de infra de ESTE commit
 log "extrayendo bundle $SHA"

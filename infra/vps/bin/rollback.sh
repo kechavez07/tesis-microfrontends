@@ -13,9 +13,7 @@ fi
 REL="$BASE/releases/$OBJ"
 # Todo se comprueba antes de escribir current.sha/previous.sha.
 [ -d "$REL" ] || { echo "release $OBJ no está en disco"; exit 1; }
-if ! docker image inspect "bio-svc:$OBJ" >/dev/null 2>&1; then
-  echo "falta la imagen bio-svc:$OBJ: no se puede volver a ese release. Cárgala con 'docker load' y ejecuta rollback.sh" >&2; exit 1
-fi
+bash "$BASE/bin/comprobar-bio-svc.sh" "$OBJ" || { echo "no se puede volver al release $OBJ" >&2; exit 1; }
 if [ -z "${1:-}" ]; then cp "$BASE/current.sha" "$BASE/previous.sha"; echo "$OBJ" > "$BASE/current.sha"; fi
 docker compose -p plataforma --env-file "$REL/release.env" -f "$REL/docker-compose.yml" -f "$REL/docker-compose.prod.yml" \
   up -d --remove-orphans --wait

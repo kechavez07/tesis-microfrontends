@@ -46,6 +46,11 @@ jobs:
       - run: python3 scripts/ci_docs.py
       - run: python3 -B -m unittest discover -s infra/tests -p 'test_ci_docs.py'
       - run: python3 -B -m unittest discover -s infra/tests -p 'test_verificar_pr.py'
+      # The deploy and cd.yml checks: `borde` does not run when only those files change (#343).
+      # Without PyYAML the workflow tests are skipped; -v shows in the log that they ran.
+      - run: python3 -m pip install PyYAML==6.0.3
+      - run: python3 -B -m unittest discover -v -s infra/tests -p 'test_ci.py'
+      - run: python3 -B -m unittest discover -v -s infra/tests -p 'test_despliegue.py'
 
   # Cada unidad se prueba DENTRO de su imagen (target "test"): el runner no necesita
   # Node, Python, Java ni PHP. El mismo comando reproduce el CI en tu equipo.

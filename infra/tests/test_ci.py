@@ -236,6 +236,24 @@ class TestCiRepositorio(unittest.TestCase):
             self.assertIn(esperado, cmds)
         self.assertIn("repositorio", self.jobs["ci-ok"]["needs"])
 
+    def test_deploy_and_cd_tests_run_on_every_pr_with_pyyaml(self):
+        """`borde` does not run when only cd.yml, infra/vps or infra/compose change (#343)."""
+        cmds = "\n".join(p.get("run", "") for p in self.jobs["repositorio"]["steps"])
+        instalacion = re.search(r"pip install [^\n]*PyYAML==\d", cmds)
+        self.assertIsNotNone(instalacion, "`repositorio` no instala PyYAML con versión fijada")
+        for prueba in ("-p 'test_ci.py'", "-p 'test_despliegue.py'"):
+            with self.subTest(prueba):
+                self.assertIn(prueba, cmds)
+                self.assertGreater(cmds.find(prueba), instalacion.start(), "instala después de probar")
+
+
+class TestCiSinOmisiones(unittest.TestCase):
+    """Without PyYAML most of this file is skipped and the job stays green."""
+
+    @unittest.skipUnless(os.environ.get("CI"), "solo en CI")
+    def test_in_ci_pyyaml_is_available(self):
+        self.assertIsNotNone(yaml, "falta PyYAML: las pruebas de los workflows se omitirían")
+
 
 if __name__ == "__main__":
     unittest.main()
