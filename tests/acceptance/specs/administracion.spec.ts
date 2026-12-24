@@ -6,7 +6,6 @@ import { ADMIN_EMAIL, email, ownPassword, signIn } from '../support/session';
 // Pruebas de aceptación de la capacidad "administracion".
 // Fuente: openspec/specs/administracion/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
-// BLOCKED (#91): every scenario needs an ACTIVA session; see support/session.ts.
 
 const SEEDS = [
   ['docente.primero', 'Docente Primero', 'DOCENTE'],
@@ -20,7 +19,7 @@ const SEEDS = [
 const userRows = (page: Page) => page.getByRole('table', { name: 'Usuarios' }).locator('tbody tr');
 
 test.describe('administracion', () => {
-  test.fixme('[ADM-001] El administrador lista los usuarios', async ({ playwright, browser, baseURL }) => {
+  test('[ADM-001] El administrador lista los usuarios', async ({ playwright, browser, baseURL }) => {
     // GIVEN el administrador inicial con sesión en `/admin`
     const admin = await signIn(playwright, browser, baseURL!, ADMIN_EMAIL);
     const page = await admin.page(browser);
@@ -47,7 +46,7 @@ test.describe('administracion', () => {
     expect(body).not.toMatch(forbidden);
   });
 
-  test.fixme('[ADM-003] Crear un estudiante con semestre', async ({ playwright, browser, baseURL, request, origin }) => {
+  test('[ADM-003] Crear un estudiante con semestre', async ({ playwright, browser, baseURL, request, origin }) => {
     // GIVEN el administrador inicial en `/admin`
     const admin = await signIn(playwright, browser, baseURL!, ADMIN_EMAIL);
     const page = await admin.page(browser);
@@ -88,8 +87,8 @@ test.describe('administracion', () => {
     expect(await login.json()).toEqual({ siguiente_factor: 'CAMBIO_PASSWORD' });
   });
 
-  // It suspends a seed account for good: run it after every other test that signs in as it.
-  test.fixme('[ADM-006] Desactivar a un usuario corta su sesión y su acceso', async ({ playwright, browser, baseURL, request, origin }) => {
+  // It suspends a seed account for good: the `adm-006` project runs it last.
+  test('[ADM-006] Desactivar a un usuario corta su sesión y su acceso', async ({ playwright, browser, baseURL, request, origin }) => {
     // GIVEN `docente.primero` con sesión abierta en otro navegador y el administrador en `/admin`
     const account = email('docente.primero');
     const teacher = await signIn(playwright, browser, baseURL!, account);

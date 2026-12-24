@@ -5,7 +5,8 @@ import { email, signIn, type Session } from '../support/session';
 // Pruebas de aceptación de la capacidad "biblioteca".
 // Fuente: openspec/specs/biblioteca/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
-// BLOCKED (#91): every scenario needs an ACTIVA session; see support/session.ts.
+// BLOCKED: the bff posts to `/graphql` of biblioteca-svc, which only serves `/graphql/biblioteca`
+// (404, so the browser gets 502). Defect of biblioteca-svc, being fixed apart.
 
 const TITLE = 'Cien años de soledad';
 
