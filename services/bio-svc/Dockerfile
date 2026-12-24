@@ -21,6 +21,8 @@ COPY models/manifest.sha256 ./models/
 RUN python models_fetch.py models/manifest.sha256 /models
 
 FROM deps AS runtime
+# No se publica en ningún registro: se carga a mano y el `prune` de deploy.sh la respeta por esta etiqueta.
+LABEL ec.tesis.carga=manual
 COPY --from=models /models ./models
 COPY app ./app
 COPY migrations ./migrations
@@ -36,6 +38,8 @@ CMD ["uvicorn", "--factory", "app.main:build_app", "--host", "0.0.0.0", "--port"
 # que acepta los fotogramas sintéticos de Playwright. Nunca se publica: cd.yml construye "runtime".
 # El código de producción no contiene ningún "modo prueba": el comparador falso solo existe aquí.
 FROM runtime AS runtime-ci
+# Sobrescribe la etiqueta heredada: deploy.sh y rollback.sh solo aceptan "manual".
+LABEL ec.tesis.carga=ci
 COPY tests/fakes ./app/fakes
 # Arranca su propia factoría, que inyecta el comparador en app.main.build_app.
 CMD ["uvicorn", "--factory", "app.fakes.comparador_prueba:build_app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
