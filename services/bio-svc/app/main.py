@@ -15,7 +15,8 @@ from app.challenges import consume_challenge, issue_challenge
 from app.config import load_settings
 from app.crypto import TemplateCipher
 from app.logs import log
-from app.templates import TemplateVault
+from app.pipeline import CaptureControls
+from app.templates import Embedder, TemplateVault
 
 TEMPLATE_KEY_ID = "v1"
 
@@ -93,7 +94,12 @@ def create_app(*, ping: Callable[[], None], biometrics: Biometrics | None = None
     return app
 
 
-def build_app() -> FastAPI:
+def build_app(
+    *, controls: CaptureControls | None = None, embedder: Embedder | None = None
+) -> FastAPI:
+    """Uvicorn la llama sin argumentos: lo que no se inyecta falla cerrado."""
+    controls = _NoModels() if controls is None else controls
+    embedder = _NoModels() if embedder is None else embedder
     settings = load_settings(os.environ)
     engine = create_engine(
         settings.database_url,
@@ -112,9 +118,9 @@ def build_app() -> FastAPI:
         tau=settings.tau,
         issue=partial(issue_challenge, engine),
         consume=partial(consume_challenge, engine),
-        controls=_NoModels(),
+        controls=controls,
         vault=TemplateVault(
-            engine, TemplateCipher(settings.template_key, key_id=TEMPLATE_KEY_ID), _NoModels()
+            engine, TemplateCipher(settings.template_key, key_id=TEMPLATE_KEY_ID), embedder
         ),
     )
     return create_app(ping=ping, biometrics=biometrics)
