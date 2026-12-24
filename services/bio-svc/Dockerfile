@@ -37,4 +37,5 @@ CMD ["uvicorn", "--factory", "app.main:build_app", "--host", "0.0.0.0", "--port"
 # El código de producción no contiene ningún "modo prueba": el comparador falso solo existe aquí.
 FROM runtime AS runtime-ci
 COPY tests/fakes ./app/fakes
-ENV BIO_COMPARADOR=app.fakes.comparador_prueba
+# Arranca su propia factoría, que inyecta el comparador en app.main.build_app.
+CMD ["uvicorn", "--factory", "app.fakes.comparador_prueba:build_app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
