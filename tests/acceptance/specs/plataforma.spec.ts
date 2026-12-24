@@ -1,4 +1,5 @@
 import { test, expect } from '../support/fixtures';
+import { newUser } from '../support/session';
 
 // Pruebas de aceptación de la capacidad "plataforma".
 // Fuente: openspec/specs/plataforma/spec.md. Cada título lleva el ID del escenario.
@@ -30,9 +31,20 @@ test.describe('plataforma', () => {
     }
   });
 
-  test.fixme('[PLT-009] Introspección y Swagger deshabilitados', async ({ page, request }) => {
-    // WHEN se envía una consulta `__schema` a cualquier `/graphql/<módulo>` o se pide `/docs` u `/openapi.json`
-    // THEN la introspección se rechaza y las rutas de documentación devuelven 404
-    expect(true).toBe(false); // reemplazar por la verificación real
+  // BLOCKED: `/docs` and `/openapi.json` answer 200 with the shell's index.html. infra fixes it after
+  // #345.
+  test.fixme('[PLT-009] Introspección y Swagger deshabilitados', async ({ playwright, browser, baseURL }) => {
+    const user = await newUser(playwright, browser, baseURL!);
+    // WHEN se envía una consulta `__schema` a cualquier `/graphql/<módulo>`
+    for (const module of ['admin', 'academico', 'biblioteca'] as const) {
+      const result = await user.graphql(module, '{ __schema { types { name } } }');
+      // THEN la introspección se rechaza
+      expect(result.errors?.length, module).toBeGreaterThan(0);
+      expect(result.data?.__schema, module).toBeUndefined();
+    }
+    // AND las rutas de documentación devuelven 404
+    for (const route of ['/docs', '/openapi.json']) {
+      expect((await user.api.get(route)).status(), route).toBe(404);
+    }
   });
 });
