@@ -15,6 +15,22 @@ from pathlib import Path, PurePosixPath
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _TIMEOUT_SECONDS = 120
 
+# Only the weights reviewed in docs/arquitectura/licencias-modelos.md, each at a fixed version.
+# Anything else (YOLO, RetinaFace, a branch or `latest`) needs that review before it goes here.
+_MEDIAPIPE = r"https://storage\.googleapis\.com/mediapipe-models"
+_APPROVED_SOURCES = tuple(
+    re.compile(pattern)
+    for pattern in (
+        _MEDIAPIPE + r"/face_detector/blaze_face_short_range/float16/\d+/"
+        r"blaze_face_short_range\.tflite",
+        _MEDIAPIPE + r"/face_landmarker/face_landmarker/float16/\d+/face_landmarker\.task",
+        _MEDIAPIPE + r"/object_detector/efficientdet_lite0/float16/\d+/efficientdet_lite0\.tflite",
+        r"https://github\.com/serengil/deepface_models/releases/download/v1\.0/arcface_weights\.h5",
+        r"https://github\.com/minivision-ai/Silent-Face-Anti-Spoofing/raw/[0-9a-f]{40}/"
+        r"resources/anti_spoof_models/(2\.7_80x80_MiniFASNetV2|4_0_0_80x80_MiniFASNetV1SE)\.pth",
+    )
+)
+
 
 class ModelsError(Exception):
     pass
@@ -42,8 +58,8 @@ def read_manifest(manifest: Path) -> list[Weight]:
             raise ModelsError(f"manifest line {number}: invalid sha256")
         if path.is_absolute() or ".." in path.parts or not path.parts:
             raise ModelsError(f"manifest line {number}: the path must stay inside the folder")
-        if not url.startswith("https://"):
-            raise ModelsError(f"manifest line {number}: only https urls are allowed")
+        if not any(source.fullmatch(url) for source in _APPROVED_SOURCES):
+            raise ModelsError(f"manifest line {number}: source without a licence review: {url}")
         if any(weight.path == path for weight in weights):
             raise ModelsError(f"manifest line {number}: repeated path {path}")
         weights.append(Weight(digest, path, url))
@@ -51,7 +67,7 @@ def read_manifest(manifest: Path) -> list[Weight]:
 
 
 def _download(url: str) -> bytes:
-    # The scheme was checked by read_manifest; the hash check covers redirects.
+    # read_manifest only lets approved https urls through; the hash check covers redirects.
     with urllib.request.urlopen(url, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
         return response.read()
 

@@ -13,7 +13,10 @@ from app import models_fetch
 from app.models_fetch import ModelsError, fetch_models
 
 SERVICE = Path(__file__).parents[2]
-URL = "https://models.invalid/v1/detector.bin"
+URL = (
+    "https://storage.googleapis.com/mediapipe-models/"
+    "face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
+)
 CONTENT = b"synthetic weight"
 DIGEST = hashlib.sha256(CONTENT).hexdigest()
 
@@ -101,6 +104,49 @@ def test_r15_the_versioned_manifest_is_well_formed():
     fetched = models_fetch.read_manifest(SERVICE / "models" / "manifest.sha256")
 
     assert all(re.fullmatch(r"[0-9a-f]{64}", entry.sha256) for entry in fetched)
+
+
+MEDIAPIPE = "https://storage.googleapis.com/mediapipe-models"
+SILENT_FACE = "https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/raw"
+COMMIT = "a" * 40
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{MEDIAPIPE}/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+        f"{MEDIAPIPE}/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        f"{MEDIAPIPE}/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+        "https://github.com/serengil/deepface_models/releases/download/v1.0/arcface_weights.h5",
+        f"{SILENT_FACE}/{COMMIT}/resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth",
+        f"{SILENT_FACE}/{COMMIT}/resources/anti_spoof_models/4_0_0_80x80_MiniFASNetV1SE.pth",
+    ],
+)
+def test_r15_every_model_with_a_reviewed_licence_can_be_pinned(tmp_path, url):
+    manifest = _manifest(tmp_path, f"{DIGEST}  model.bin  {url}")
+
+    assert [weight.url for weight in models_fetch.read_manifest(manifest)] == [url]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt",
+        f"{SILENT_FACE}/{COMMIT}/resources/detection_model/Widerface-RetinaFace.caffemodel",
+        f"{SILENT_FACE}/master/resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth",
+        f"{MEDIAPIPE}/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+        f"{MEDIAPIPE}/face_landmarker/face_landmarker/float16/1/face_landmarker.task?alt=other",
+    ],
+)
+def test_r15_a_model_without_licence_review_or_fixed_version_is_refused(tmp_path, url):
+    download = _serve()
+
+    with pytest.raises(ModelsError, match="licence"):
+        fetch_models(
+            _manifest(tmp_path, f"{DIGEST}  model.bin  {url}"), tmp_path / "out", download=download
+        )
+
+    assert download.requested == []
 
 
 def test_r15_the_application_never_imports_the_downloader():

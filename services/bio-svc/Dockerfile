@@ -14,7 +14,7 @@ COPY . .
 CMD ["make", "ci"]
 
 # Pesos verificados contra models/manifest.sha256: un hash distinto rompe la construcción (R15).
-# El manifiesto aún no fija ningún peso: falta la revisión de licencias (#61).
+# El manifiesto aún no fija ningún peso: antes `bio-svc` debe salir de la publicación en cd.yml.
 FROM deps AS models
 COPY app/models_fetch.py ./
 COPY models/manifest.sha256 ./models/
