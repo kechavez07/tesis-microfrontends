@@ -17,9 +17,10 @@ use Nuwave\Lighthouse\Validation\ValidateDirective;
 // Lighthouse merges this file over its defaults one top-level key at a time.
 return [
 
-    // R6: a single path, and nothing runs before the internal token is verified (R4).
+    // R6: a single path, the one the bff calls (/graphql/biblioteca is only its public route),
+    // and nothing runs before the internal token is verified (R4).
     'route' => [
-        'uri' => '/graphql/biblioteca',
+        'uri' => '/graphql',
         'name' => 'graphql',
         'middleware' => [AcceptJson::class, AuthenticateInternalToken::class],
     ],

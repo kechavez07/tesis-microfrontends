@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
-/** Calls POST /graphql/biblioteca with a real internal token; the bff keys are already cached. */
+/** Calls POST /graphql with a real internal token; the bff keys are already cached. */
 trait CallsBiblioteca
 {
     private const ANA = '00000000-0000-4000-8000-000000000102';
@@ -63,7 +63,7 @@ trait CallsBiblioteca
         array $headers = [],
     ): TestResponse {
         return $this->postJson(
-            '/graphql/biblioteca',
+            '/graphql',
             ['query' => $query] + ($variables === [] ? [] : ['variables' => $variables]),
             $headers + ['Authorization' => 'Bearer '.$this->token($sub, $roles)],
         );
