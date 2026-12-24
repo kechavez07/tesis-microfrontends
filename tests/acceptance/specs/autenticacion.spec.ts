@@ -1,4 +1,5 @@
 import { test, expect } from '../support/fixtures';
+import { apiContext, newUser } from '../support/session';
 import { SEED_EMAIL, seedPassword } from '../support/users';
 
 // Pruebas de aceptación de la capacidad "autenticacion".
@@ -12,13 +13,27 @@ const setCookies = (response: { headersArray(): { name: string; value: string }[
 // [AUT-021] lives in primer-ingreso.spec.ts (one shared first login).
 
 test.describe('autenticacion', () => {
-  test.fixme('[AUT-001] Contraseña válida crea sesión pendiente', async ({ page, request }) => {
+  test('[AUT-001] Contraseña válida crea sesión pendiente', async ({ playwright, browser, baseURL }) => {
     // GIVEN un usuario ACTIVO con biometría enrolada
+    const user = await newUser(playwright, browser, baseURL!);
+    const request = await apiContext(playwright, baseURL!);
+
     // WHEN envía `POST /bff/auth/password` con credenciales correctas
+    const login = await request.post('/bff/auth/password', {
+      data: { email: user.email, password: user.password },
+    });
+
     // THEN recibe `Set-Cookie: __Host-presid` con `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=300`
-    // AND la respuesta indica `siguiente_factor: FACE`
+    const cookies = setCookies(login);
     // AND no recibe `__Host-sid` ni ningún token en el cuerpo
-    expect(true).toBe(false); // reemplazar por la verificación real
+    expect(cookies).toHaveLength(1);
+    const [pair, ...attributes] = cookies[0].split(';').map((part) => part.trim());
+    expect(pair).toMatch(/^__Host-presid=.+/);
+    expect(attributes.sort()).toEqual(
+      ['HttpOnly', 'Max-Age=300', 'Path=/', 'SameSite=Strict', 'Secure'],
+    );
+    // AND la respuesta indica `siguiente_factor: FACE`
+    expect(await login.json()).toEqual({ siguiente_factor: 'FACE' });
   });
 
   test('[AUT-002] La sesión pendiente no accede a datos', async ({ request, origin, loginPassword }) => {
@@ -54,6 +69,8 @@ test.describe('autenticacion', () => {
     expect(await wrong.text()).toBe(await unknown.text());
   });
 
+  // BLOCKED: the contract only changes a temporary password (`PENDIENTE_CAMBIO_PASSWORD`); an ACTIVA
+  // session has no way to change it. For the architect.
   test.fixme('[AUT-010] Cambio de contraseña revoca sesiones', async ({ page, request }) => {
     // GIVEN un usuario con sesiones activas en dos navegadores
     // WHEN cambia su contraseña desde uno
