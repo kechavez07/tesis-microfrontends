@@ -31,7 +31,7 @@ test.describe('plataforma', () => {
   });
 
   test.fixme('[PLT-009] Introspección y Swagger deshabilitados', async ({ page, request }) => {
-    // WHEN se envía una consulta `__schema` a `/graphql` o se pide `/docs` u `/openapi.json`
+    // WHEN se envía una consulta `__schema` a cualquier `/graphql/<módulo>` o se pide `/docs` u `/openapi.json`
     // THEN la introspección se rechaza y las rutas de documentación devuelven 404
     expect(true).toBe(false); // reemplazar por la verificación real
   });
