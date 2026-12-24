@@ -8,7 +8,7 @@
 | Ruta | Qué es |
 |---|---|
 | `infra/compose/docker-compose.yml` | Base: servicios, redes por zona y por par servicio–BD, secretos, `*-migrate` |
-| `infra/compose/docker-compose.{prod,ci,dev,eval}.yml` | Overrides: prod (solo `pull`), ci (build local, `bio-svc` en `runtime-ci`), dev (BD en 127.0.0.1), eval (imágenes `runtime` para medir; `make up-eval` / `make down-eval`) |
+| `infra/compose/docker-compose.{prod,ci,dev,eval}.yml` | Overrides: prod (solo `pull`, salvo `bio-svc:<sha>`, que no se publica y se carga a mano), ci (build local, `bio-svc` en `runtime-ci`), dev (BD en 127.0.0.1), eval (imágenes `runtime` para medir; `make up-eval` / `make down-eval`) |
 | `infra/edge/` | Caddyfile + imagen del `edge-proxy` |
 | `infra/bundle/` | Imagen con los compose de un commit, que el VPS extrae |
 | `infra/secrets/` | `generar.sh` y README; ningún secreto en git |
