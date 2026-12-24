@@ -1,5 +1,55 @@
 # Aceptación de los hitos 1 y 2 (issue #72)
 
+## Actualización del 2026-12-24 (comparador de prueba, #346; cierra el recorrido de #180)
+
+`develop` en `029a187`, stack aislado (compose base + `docker-compose.ci.yml`, `BIO_UMBRAL_TAU=0.5`), base de datos nueva en cada ejecución. Dos ejecuciones completas: **50 pasan, 9 en `fixme`, 0 fallan** en las dos. Este bloque sustituye el estado de las secciones siguientes, que quedan como historial.
+
+- Recorrido de #180 en verde: primer ingreso completo por las pantallas de `mf-sso` (cambio de contraseña, TOTP, condiciones y rostro sintético) hasta `ACTIVA` (`primer-ingreso.spec.ts`).
+- La cámara se sustituye por un lienzo de color plano y los fotogramas de API son JPEG planos: nunca un rostro (R8). El comparador de `runtime-ci` solo compara píxeles, así que estas pruebas no dicen nada sobre la biometría real.
+- Playwright usa `workers: 1`. Los módulos corren en un proyecto posterior (`modulos`) y ADM-006 en el último (`adm-006`). Si falla el primer proyecto, los otros dos no se ejecutan.
+- BIO-012 pasa a `biometria.spec.ts` con una cuenta propia. Exige lo que dice el contrato: 201 al enrolar, 409 `reto_invalido` al repetir el nonce y 403 para una sesión `pwd` + `face`.
+- Las pruebas que cambian una cuenta (logout, revocación, rol) crean la suya por la API de administración, con correo `zz.*`.
+- Cubren código ya fusionado: nacieron sin fase RED.
+
+### Partes internas no observables desde el navegador
+
+Cada prueba comprueba lo observable; lo interno queda cubierto por una prueba de nivel inferior, revisada el 2026-12-24.
+
+| Escenario | Parte interna | Cubierta por |
+|---|---|---|
+| AUT-007 | `amr = ["pwd","otp"]` | Observable indirecto: el reto de enrolamiento responde 201 |
+| AUT-021 | `sid_hash` en `user_sessions:{U}` | `services/bff/tests/integration/session.spec.ts` |
+| BIO-001 | `bio-db` guarda solo `nonce_hash` | `services/bio-svc/tests/integration/test_challenges.py` |
+| BIO-004 | `amr = ["pwd","face"]` (se observa que falta `otp`: 403) | `services/auth-svc/tests/integration/test_face_db.py` |
+| BIO-012 | «No se crea plantilla» en los rechazos | `services/auth-svc/tests/unit/test_face.py`, `test_consent.py` |
+| BIO-018 | Borrado físico de la plantilla y auditoría | `services/bio-svc/tests/integration/test_templates.py`, `services/auth-svc/tests/integration/test_first_access_db.py` |
+| SES-008 | `sesion.motivo_revocacion` | `services/auth-svc/tests/integration/test_admin_users_db.py` |
+
+SES-008 revoca con `cambiarRol`: no existe una operación de administración que solo cierre sesiones.
+
+### En `fixme`
+
+| Escenarios | Motivo | Quién |
+|---|---|---|
+| BIB-001, BIB-003, BIB-006, BIB-007, TOK-008 | El `bff` llama a `POST /graphql` y `biblioteca-svc` solo sirve `/graphql/biblioteca`: 404, el navegador recibe 502 | `php-biblioteca`, en curso |
+| PLT-009 | `/docs` y `/openapi.json` responden 200 con el `index.html` del shell; la introspección sí se rechaza | `infra`, después de #345 |
+| BIO-019 | Ninguna prueba de integración lee la fila `reto_liveness` de un reto `ENROLAMIENTO` (`proposito`, usuario y `sesion_ref`) | `biometria` |
+| AUT-010 | El contrato solo permite cambiar una contraseña temporal | `arquitecto` |
+| FE-022 | Ningún módulo abre un diálogo | `arquitecto` |
+
+PLT-009 y TOK-008 se ejecutaron sin `.fixme` y fallan por ese motivo. `trazabilidad.py` muestra como CUBIERTO un escenario en `fixme` que tiene pruebas de nivel inferior.
+
+### Reproducir
+
+Desde un stack con base nueva, con las semillas y `crear_admin --email admin@universidad.test`:
+
+```bash
+cd tests/acceptance && npm ci
+BASE_URL=https://localhost SEMILLAS_PASSWORD_INICIAL_FILE=… ADMIN_PASSWORD_INICIAL_FILE=… npx playwright test
+```
+
+Si el borde no publica los puertos 443 y 80, define también `HTTP_BASE_URL` (PLT-002).
+
 ## Actualización del 2026-12-21 tras #71 (issue #90)
 
 `develop` en `82ec562`, con la captura facial de `mf-sso` ya fusionada (#307), stack aislado y base de datos nueva: **16 pasan, 42 siguen en `fixme`, 0 fallan**.

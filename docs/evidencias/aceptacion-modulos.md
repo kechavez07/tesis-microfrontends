@@ -1,5 +1,11 @@
 # Aceptación de académico, biblioteca y administración (#91)
 
+## Actualización del 2026-12-24 (issue #72)
+
+Con el comparador de prueba (#346) ya se llega a `ACTIVA`. Sobre `029a187`, dos ejecuciones con base nueva: **ACA-001, ACA-002, ACA-003, ACA-005, ADM-001, ADM-003 y ADM-006 pasan**. ACA-001 y ACA-002 necesitaron corregir selectores de la prueba.
+
+BIB-001, BIB-003, BIB-006 y BIB-007 siguen en `test.fixme` por un defecto de `biblioteca-svc`: el `bff` llama a `POST /graphql` y el servicio solo sirve `/graphql/biblioteca`. Lo que sigue describe la ejecución de #91 y queda como historial.
+
 Fecha: 2026-12-21. Base: `origin/develop` en `82ec562`.
 
 ## Estado
