@@ -21,7 +21,7 @@ test.describe('composicion-frontend', () => {
   });
 
   test.fixme('[FE-003] Cada rol ve su menú', async ({ page, request }) => {
-    // WHEN inician sesión un ESTUDIANTE, un DOCENTE, un BIBLIOTECARIO y un ADMIN
+    // WHEN inician sesión un ESTUDIANTE, un DOCENTE y un ADMIN
     // THEN cada uno ve solo las secciones de su rol
     expect(true).toBe(false); // reemplazar por la verificación real
   });
