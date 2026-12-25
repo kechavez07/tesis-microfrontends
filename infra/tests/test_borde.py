@@ -32,6 +32,16 @@ class TestBorde(unittest.TestCase):
         self.assertLess(self.texto.index("handle /internal/*"), self.texto.index("handle /bff/*"))
         self.assertLess(self.texto.index("handle /internal/*"), self.texto.index("handle /graphql"))
 
+    def test_plt009_las_rutas_de_documentacion_responden_404_en_el_borde(self):
+        m = re.search(r"^\s*(@\w+)\s+path\s+(.*/openapi\.json.*)$", self.texto, re.M)
+        self.assertIsNotNone(m, "PLT-009: falta un matcher `path` con /openapi.json")
+        matcher, rutas = m.group(1), m.group(2).split()
+        # Lista exacta: un `/docs*` capturaría rutas del shell como /docsx.
+        self.assertEqual(sorted(rutas), ["/docs", "/docs/*", "/openapi.json"])
+        cuerpo = bloque(self.texto, f"handle {matcher}")
+        self.assertIsNotNone(cuerpo, f"PLT-009: falta `handle {matcher}`")
+        self.assertEqual(cuerpo.strip(), "respond 404")
+
     def test_r6_graphql_por_modulo_va_al_bff_con_request_id(self):
         cuerpo = bloque(self.texto, "handle /graphql/*")
         self.assertIsNotNone(cuerpo, "falta `handle /graphql/*`")
