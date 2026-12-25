@@ -62,6 +62,11 @@ jobs:
       fail-fast: false
       matrix:
         unidad: ${{ fromJSON(needs.changes.outputs.unidades) }}
+    # bio-svc: sus imágenes llevan pesos que no se pueden redistribuir y el repositorio es
+    # público (licencias-modelos.md, consecuencia 2). Nada suyo sale del runner: ni caché de
+    # Actions, ni registro, ni artefactos (#360). Lo vigila infra/tests/test_ci.py.
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: ${{ matrix.unidad != 'bio-svc' }}
     services:
       postgres:                       # BD real y desechable; las migraciones corren desde cero
         image: postgres:16.16-alpine
@@ -107,8 +112,8 @@ jobs:
           target: test
           tags: local/${{ matrix.unidad }}:test
           load: true
-          cache-from: type=gha,scope=${{ matrix.unidad }}
-          cache-to: type=gha,scope=${{ matrix.unidad }},mode=max
+          cache-from: ${{ matrix.unidad != 'bio-svc' && format('type=gha,scope={0}', matrix.unidad) || '' }}
+          cache-to: ${{ matrix.unidad != 'bio-svc' && format('type=gha,scope={0},mode=max', matrix.unidad) || '' }}
       - name: lint + unit + migraciones desde cero + integración + contrato
         if: steps.hay.outputs.si == 'true'
         run: |
@@ -127,7 +132,10 @@ jobs:
           file: ${{ steps.meta.outputs.path }}/Dockerfile
           target: runtime
           push: false
-          cache-from: type=gha,scope=${{ matrix.unidad }}
+          cache-from: ${{ matrix.unidad != 'bio-svc' && format('type=gha,scope={0}', matrix.unidad) || '' }}
+      - name: Disco libre tras construir bio-svc (imagen de unos 6 GB)
+        if: ${{ always() && matrix.unidad == 'bio-svc' }}
+        run: df -h /
 
   # Los paquetes compartidos no son unidades (no tienen imagen): se prueban en el runner.
   paquetes:
