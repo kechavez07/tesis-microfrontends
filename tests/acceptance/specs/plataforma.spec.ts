@@ -23,17 +23,19 @@ test.describe('plataforma', () => {
   });
 
   test('[PLT-008] Cabeceras de seguridad presentes', async ({ request }) => {
-    for (const route of ['/', '/sso/', '/admin', '/academico', '/biblioteca', '/bff/session']) {
-      const headers = (await request.get(route)).headers();
+    // The edge answers the documentation 404s itself, so they must carry the headers too.
+    const notFound = ['/docs', '/openapi.json'];
+    for (const route of ['/', '/sso/', '/admin', '/academico', '/biblioteca', '/bff/session', ...notFound]) {
+      const response = await request.get(route);
+      if (notFound.includes(route)) expect(response.status(), route).toBe(404);
+      const headers = response.headers();
       expect(headers['content-security-policy'], route).toContain("frame-ancestors 'none'");
       expect(headers['x-content-type-options'], route).toBe('nosniff');
       expect(headers['referrer-policy'], route).toBeTruthy();
     }
   });
 
-  // BLOCKED: `/docs` and `/openapi.json` answer 200 with the shell's index.html. infra fixes it after
-  // #345.
-  test.fixme('[PLT-009] Introspección y Swagger deshabilitados', async ({ playwright, browser, baseURL }) => {
+  test('[PLT-009] Introspección y Swagger deshabilitados', async ({ playwright, browser, baseURL }) => {
     const user = await newUser(playwright, browser, baseURL!);
     // WHEN se envía una consulta `__schema` a cualquier `/graphql/<módulo>`
     for (const module of ['admin', 'academico', 'biblioteca'] as const) {

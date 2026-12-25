@@ -192,9 +192,7 @@ test.describe('biometria', () => {
     expect((await sessionOf(again)).estado).toBe('ACTIVA');
   });
 
-  // BLOCKED: the `reto_liveness` row (purpose ENROLAMIENTO, user and `sesion_ref`) is internal, and no
-  // integration test of bio-svc reads it for an enrolment challenge. The browser part is written.
-  test.fixme('[BIO-019] Reto de enrolamiento con sesión ACTIVA pwd + otp', async ({ playwright, browser, baseURL }) => {
+  test('[BIO-019] Reto de enrolamiento con sesión ACTIVA pwd + otp', async ({ playwright, browser, baseURL }) => {
     // GIVEN una sesión ACTIVA con `amr = ["pwd","otp"]`, CSRF válido y consentimiento vigente
     const user = await newUser(playwright, browser, baseURL!);
     // WHEN solicita `POST /bff/auth/face/enroll/challenge`
@@ -210,6 +208,8 @@ test.describe('biometria', () => {
     expect(Object.keys(challenge).sort()).toEqual(['challenge_id', 'expira_en', 'instruccion', 'nonce']);
     expect(Date.parse(challenge.expira_en) - after).toBeLessThanOrEqual(60_000);
     expect(Date.parse(challenge.expira_en)).toBeGreaterThan(before);
-    // AND en `bio-db` existe un `reto_liveness` con `proposito = ENROLAMIENTO`: see BLOCKED above.
+    // AND en `bio-db` existe un `reto_liveness` con `proposito = ENROLAMIENTO`, el usuario y la sesión:
+    // internal, covered by test_bio_019_the_enrolment_challenge_row_is_bound_to_its_owner in
+    // services/bio-svc/tests/integration/test_api_db.py
   });
 });

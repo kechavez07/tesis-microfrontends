@@ -5,8 +5,6 @@ import { email, signIn, type Session } from '../support/session';
 // Pruebas de aceptación de la capacidad "biblioteca".
 // Fuente: openspec/specs/biblioteca/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
-// BLOCKED: the bff posts to `/graphql` of biblioteca-svc, which only serves `/graphql/biblioteca`
-// (404, so the browser gets 502). Defect of biblioteca-svc, being fixed apart.
 
 const TITLE = 'Cien años de soledad';
 
@@ -32,7 +30,7 @@ const books = (page: Page) => page.getByRole('list', { name: 'Libros' }).getByRo
 const reservations = (page: Page) => page.getByRole('region', { name: 'Mis reservas' }).getByRole('listitem');
 
 test.describe('biblioteca', () => {
-  test.fixme('[BIB-001] Buscar por título o por autor sin distinguir mayúsculas', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-001] Buscar por título o por autor sin distinguir mayúsculas', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante semilla en `/biblioteca`
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     await cancelAll(student);
@@ -62,7 +60,7 @@ test.describe('biblioteca', () => {
     }
   });
 
-  test.fixme('[BIB-003] Reservar un libro disponible', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-003] Reservar un libro disponible', async ({ playwright, browser, baseURL }) => {
     // GIVEN un docente semilla en `/biblioteca` y el libro `BIB-0001` con `disponibles = 3`
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     await cancelAll(teacher);
@@ -81,7 +79,7 @@ test.describe('biblioteca', () => {
     await cancelAll(teacher);
   });
 
-  test.fixme('[BIB-006] Cada usuario ve solo sus reservas', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-006] Cada usuario ve solo sus reservas', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante y un docente semilla con una reserva `ACTIVA` cada uno
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
@@ -105,7 +103,7 @@ test.describe('biblioteca', () => {
     await cancelAll(teacher);
   });
 
-  test.fixme('[BIB-007] Cancelar una reserva propia libera el ejemplar', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-007] Cancelar una reserva propia libera el ejemplar', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante con una reserva `ACTIVA` de `BIB-0001` y el libro con `disponibles = 2`
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     await cancelAll(student);

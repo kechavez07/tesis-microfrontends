@@ -1,4 +1,4 @@
-import type { Request } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
 import {
   ADMIN_EMAIL,
@@ -14,6 +14,9 @@ import { authEvents, captureFace, fakeCamera, firstLoginByUi, submitPassword } f
 // Fuente: openspec/specs/composicion-frontend/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
 // [FE-008] lives in primer-ingreso.spec.ts (one shared first login).
+
+const catalogue = (page: Page) =>
+  page.locator('mf-biblioteca').getByRole('list', { name: 'Libros' }).getByRole('listitem');
 
 test.describe('composicion-frontend', () => {
   test('[FE-001] Todas las rutas comparten origen', async ({ playwright, browser, baseURL }) => {
@@ -232,6 +235,8 @@ test.describe('composicion-frontend', () => {
     expect(await document!.text()).toBe(shell);
     // AND se monta un `mf-biblioteca`
     await expect(page.locator('mf-biblioteca h1')).toBeVisible();
+    // The mounted module also loads its data; a title alone would pass with the service down.
+    await expect(catalogue(page)).not.toHaveCount(0);
     // AND la ruta no cambia
     expect(new URL(page.url()).pathname).toBe('/biblioteca/una/ruta/profunda');
   });
@@ -343,6 +348,8 @@ test.describe('composicion-frontend', () => {
   });
 
   test('[FE-020] Tras el login en /sso, el shell muestra el menú sin pedir credenciales otra vez', async ({ playwright, browser, baseURL }) => {
+    // Two logins with a real capture (about 6 s each) do not fit comfortably in the default 30 s.
+    test.slow();
     // GIVEN un ESTUDIANTE, enrolado por la interfaz: the face login must see the same camera
     const account = await newAccount(playwright, browser, baseURL!);
     const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
@@ -398,9 +405,9 @@ test.describe('composicion-frontend', () => {
     await page.getByRole('link', { name: 'Mis calificaciones' }).click();
     await expect(page).toHaveURL('/academico/calificaciones');
     await page.getByRole('link', { name: 'Biblioteca' }).click();
-    await expect(page.locator('mf-biblioteca h1')).toBeVisible();
+    await expect(catalogue(page)).not.toHaveCount(0);
     await page.goto('/biblioteca/una/subruta');
-    await expect(page.locator('mf-biblioteca h1')).toBeVisible();
+    await expect(catalogue(page)).not.toHaveCount(0);
     await page.waitForLoadState('networkidle');
     // THEN no se dispara ningún `securitypolicyviolation`
     expect(violations).toEqual([]);

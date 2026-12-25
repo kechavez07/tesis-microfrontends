@@ -6,26 +6,31 @@ import { newUser } from '../support/session';
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
 
 test.describe('autorizacion-interna', () => {
-  // BLOCKED: the bff posts to `/graphql` of biblioteca-svc, which only serves `/graphql/biblioteca`
-  // (404, so the browser gets 502). Defect of biblioteca-svc, being fixed apart.
-  test.fixme('[TOK-008] Mis préstamos solo devuelve los del usuario', async ({ playwright, browser, baseURL }) => {
+  test('[TOK-008] Mis préstamos solo devuelve los del usuario', async ({ playwright, browser, baseURL }) => {
     // GIVEN dos estudiantes con préstamos
+    const created: { student: Awaited<ReturnType<typeof newUser>>; id: string }[] = [];
     const reserve = async () => {
       const student = await newUser(playwright, browser, baseURL!);
       const result = await student.graphql(
         'biblioteca',
         'mutation { reservar(codigoLibro: "BIB-0001") { id } }',
       );
-      return { student, id: result.data.reservar.id as string };
+      expect(result.errors).toBeUndefined();
+      const reservation = { student, id: result.data.reservar.id as string };
+      created.push(reservation);
+      return reservation;
     };
-    const a = await reserve();
-    const b = await reserve();
-    // WHEN el estudiante A consulta sus préstamos
-    const { data } = await a.student.graphql('biblioteca', '{ misReservas { id } }');
-    // THEN solo recibe los suyos
-    expect(data.misReservas).toEqual([{ id: a.id }]);
-    for (const { student, id } of [a, b]) {
-      await student.graphql('biblioteca', 'mutation ($id: ID!) { cancelarReserva(id: $id) { id } }', { id });
+    try {
+      const a = await reserve();
+      await reserve();
+      // WHEN el estudiante A consulta sus préstamos
+      const { data } = await a.student.graphql('biblioteca', '{ misReservas { id } }');
+      // THEN solo recibe los suyos
+      expect(data.misReservas).toEqual([{ id: a.id }]);
+    } finally {
+      for (const { student, id } of created) {
+        await student.graphql('biblioteca', 'mutation ($id: ID!) { cancelarReserva(id: $id) { id } }', { id });
+      }
     }
   });
 
