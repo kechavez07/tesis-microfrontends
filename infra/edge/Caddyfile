@@ -60,6 +60,11 @@
 	handle /mf/* {
 		respond 404
 	}
+	# Sin documentación de API publicada (PLT-009): tampoco debe caer en el index.html del shell.
+	@documentacion path /docs /docs/* /openapi.json
+	handle @documentacion {
+		respond 404
+	}
 	# El shell sirve todo lo demás, incluidos /academico*, /biblioteca* y sus rutas profundas.
 	handle {
 		reverse_proxy static-shell:8080

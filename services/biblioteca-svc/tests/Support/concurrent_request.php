@@ -18,7 +18,7 @@ $kernel->bootstrap();
 config(['internal_token.cache_path' => $cachePath, 'logging.default' => 'stderr']);
 
 // createFromBase reads the JSON body, as Request::capture() does under php-fpm.
-$response = $kernel->handle(Request::createFromBase(SymfonyRequest::create('/graphql/biblioteca', 'POST', server: [
+$response = $kernel->handle(Request::createFromBase(SymfonyRequest::create('/graphql', 'POST', server: [
     'CONTENT_TYPE' => 'application/json',
     'HTTP_ACCEPT' => 'application/json',
     'HTTP_AUTHORIZATION' => "Bearer {$token}",
