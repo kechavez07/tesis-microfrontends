@@ -19,3 +19,5 @@ Sin cambios. `contracts/graphql/biblioteca.graphql` es la referencia del nombre.
 ## Diagramas afectados
 
 Diagrama 4: cambia el caso de ejemplo («Mis reservas», `query MisReservas`, `reserva.usuario_ref = sub`). El flujo es el mismo.
+
+Diagramas 2 y 6: solo cambian la descripción de `mf-biblioteca` y el ejemplo de `permiso.codigo` (`biblioteca:reserva:crear`).

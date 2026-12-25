@@ -33,8 +33,9 @@ info:
     responde 409 y no se consume (BIO-022).
 
     **Controles de la captura (0.3.0, issue #193).** `bio-svc` evalúa en orden y se detiene en el primer
-    fallo: (1) exactamente una cara, (2) sin celular, (3) sin mascarilla ni gafas de sol, (4) gesto
-    del reto, (5) PAD, (6) ArcFace (BIO-030..033, BIO-035). Un control fallido es una decisión, no un
+    fallo: (1) exactamente una cara, (2) sin celular, (3) cara con landmarks (la versión 1 no
+    detecta mascarilla ni gafas de sol, ADR-0017), (4) gesto del reto, (5) PAD, (6) ArcFace
+    (BIO-030..033, BIO-035). Un control fallido es una decisión, no un
     error: `/verificaciones` responde 200 con `DecisionVerificacion` y nunca 403; `/enrolamientos`
     responde 422 con `motivo`. Todo control fallido o no ejecutado vale `false` (fallo cerrado). El
     nonce se consume antes de evaluar. El nombre del control fallido solo va al log interno (R11).
@@ -136,7 +137,7 @@ paths:
           description: |
             No superado; no se crea plantilla y la anterior sigue `ACTIVA`. `motivo` es solo para la
             auditoría de `auth-svc`, que responde al navegador con un cuerpo genérico. Por control
-            (BIO-036): `FALLO_CALIDAD` = 1 (una cara) o 3 (mascarilla o gafas de sol); `FALLO_PAD` =
+            (BIO-036): `FALLO_CALIDAD` = 1 (una cara) o 3 (cara sin landmarks); `FALLO_PAD` =
             2 (celular) o 5 (PAD); `FALLO_GESTO` = 4. `EN_REVISION` = coincide con otra cuenta; se
             crea el caso de revisión sin devolver ningún identificador (BIO-014).
           content:

@@ -12,10 +12,11 @@
 
 1. [TOK-008] y [TOK-009] modificados sin cambio de ID: «préstamo» pasa a «reserva» y `MisPrestamos` a `misReservas`. El comportamiento exigido es el mismo.
 2. Diagrama 4: el caso de ejemplo pasa a «Mis reservas», en el texto y en las fuentes 04a y 04b.
+3. Diagramas 2 (descripción de `mf-biblioteca`) y 6 (ejemplo de `permiso.codigo`): «reservas» en vez de «préstamos».
 
 ## Fuera de alcance
 
-- Las menciones a préstamos de los diagramas 2 (descripción de `mf-biblioteca`) y 6 (ejemplo de `permiso.codigo`).
+- Código y contratos: ya usan `reserva`.
 
 ## Escenarios
 

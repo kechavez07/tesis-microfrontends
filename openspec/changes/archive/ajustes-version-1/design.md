@@ -19,7 +19,7 @@ Sin cambios de flujo. Una captura sin landmarks en algún fotograma falla en el 
 
 ## Contratos
 
-Sin cambios de esquema. `contracts/shell-api.md` mantiene la regla sobre diálogos.
+Sin cambios de esquema. `auth-bio.yaml` y `auth-svc.yaml` cambian solo las descripciones del control 3. `contracts/shell-api.md` mantiene la regla sobre diálogos.
 
 ## Riesgos y mitigaciones
 

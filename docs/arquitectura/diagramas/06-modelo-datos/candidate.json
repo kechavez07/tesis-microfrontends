@@ -763,7 +763,7 @@
         "rol.codigo: ENUM(ESTUDIANTE, DOCENTE, ADMIN) (ADR-0022).",
         "sesion.estado: ENUM(PENDIENTE_ROSTRO, PENDIENTE_TOTP, ACTIVA, EXPIRADA, REVOCADA).",
         "intento_autenticacion.resultado: ENUM(OK, FALLO_CREDENCIAL, FALLO_MATCH, FALLO_PAD, NONCE_INVALIDO, BLOQUEADO).",
-        "permiso.codigo: VARCHAR, p. ej. biblioteca:prestamo:crear.",
+        "permiso.codigo: VARCHAR, p. ej. biblioteca:reserva:crear.",
         "clave_cifrado: algoritmo (AES-256-GCM), creada_en y retirada_en no tienen tipo SQL en la especificación."
       ]
     },

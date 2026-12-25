@@ -103,7 +103,7 @@ El identificador `no_occlusion` y su `motivo` no cambian, para no romper el log 
 
 ## Consecuencias
 
-- **Contratos:** sin cambios de esquema. Las descripciones de `auth-bio.yaml` y `auth-svc.yaml` aún citan la mascarilla y las gafas de sol en el control 3; falta alinearlas.
+- **Contratos:** sin cambios de esquema. Las descripciones de `auth-bio.yaml` y `auth-svc.yaml` ya recogen el control 3 de la versión 1.
 - **Escenarios:** ninguno nuevo. [BIO-030]..[BIO-036] cubren los controles 1–4; [BIO-032] se modifica en `openspec/changes/archive/ajustes-version-1/`. [BIO-002], [BIO-004] y [BIO-005] se revisaron y son coherentes con este ADR.
 - **Código:** `services/bio-svc/app/pipeline.py` ya aplica el orden con controles inyectados. Los pesos están fijados por SHA-256 en `services/bio-svc/models/manifest.sha256` (#88); faltan los adaptadores reales (#68). `check_capture` aún evalúa el PAD fotograma a fotograma; #68 lo cambia a la media.
 - **Imagen de `bio-svc`:** añade TensorFlow y PyTorch para CPU, así que crece. `mediapipe` 1.3.0 arrastra `opencv-contrib-python` (no headless), `matplotlib` y bibliotecas gráficas del sistema, y necesita `MPLCONFIGDIR` en un `tmpfs`. Sigue pendiente decidir si se acepta o se fija otra versión, sin incumplir [BIO-007]: `requirements.txt` aún no incluye `mediapipe`.

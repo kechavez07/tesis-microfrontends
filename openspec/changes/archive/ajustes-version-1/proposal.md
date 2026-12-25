@@ -16,13 +16,12 @@ Tres escenarios exigen algo que la versión 1 no tiene:
 
 1. [AUT-010] se retira; la función queda como trabajo futuro. El requisito conserva la exigencia de la contraseña actual.
 2. [FE-022] comprueba lo mismo con un recorrido por pantallas que existen. El requisito y `contracts/shell-api.md` siguen obligando a que un futuro diálogo quede dentro del `shadowRoot`.
-3. [BIO-032] exige landmarks de la cara. Detectar mascarilla y gafas de sol queda como limitación declarada y trabajo futuro.
+3. [BIO-032] exige landmarks de la cara. Detectar mascarilla y gafas de sol queda como limitación declarada y trabajo futuro. Las descripciones de `auth-bio.yaml` y `auth-svc.yaml` lo recogen, sin cambios de esquema.
 
 ## Fuera de alcance
 
 - Cambios en `scripts/trazabilidad.py`.
 - El identificador `no_occlusion` y el `motivo` `FALLO_CALIDAD`: no cambian.
-- Las descripciones de `auth-bio.yaml` y `auth-svc.yaml` que aún citan mascarilla y gafas de sol.
 
 ## Escenarios
 

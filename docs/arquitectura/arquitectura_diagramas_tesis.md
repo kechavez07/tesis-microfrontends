@@ -100,7 +100,7 @@ Estas decisiones salen de las cuatro cadenas de análisis (propagación de sesi�
 | `mf-sso` | Z0 | React + MediaPipe Tasks Vision (WASM servido localmente, versión fijada, SRI) | Formularios de contraseña/TOTP, consentimiento, captura de fotogramas durante el reto. MediaPipe solo da retroalimentación visual; no decide. |
 | `mf-admin` | Z0 + Z1 | Next.js (Multi-Zones bajo `/admin`) | Gestión de usuarios, roles, sesiones y reenrolamiento. Si usa SSR, el servidor Next.js reenvía la cookie al `bff` por red interna. |
 | `mf-academico` | Z0 | React | Cursos, matrículas, calificaciones. |
-| `mf-biblioteca` | Z0 | Angular + apollo-angular + `HttpInterceptor` | Catálogo, préstamos, reservas. |
+| `mf-biblioteca` | Z0 | Angular + apollo-angular + `HttpInterceptor` | Catálogo y reservas. |
 | `edge-proxy` | Z1 | Caddy 2 | TLS, HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy: camera=(self)`, enrutamiento por prefijo, límite de tamaño de cuerpo. Sin límite por IP, tampoco en el `bff`: se limita por cuenta y por presesión (ADR-0018). |
 | `bff` | Z2 | NestJS | Sesión (Redis), validación CSRF (token sincronizador + verificación de `Origin`), emisión de tokens internos ES256 por `aud`, publicación de JWKS interno, enrutamiento GraphQL por módulo con validación contra el SDL del módulo, límites de profundidad/complejidad, introspección bloqueada en producción, endpoint binario `/bff/auth/face/*`. |
 | `session-store` | Z2 | Redis (AUTH, sin puerto publicado) | Sesiones activas, sesiones pendientes de rostro, TTL de inactividad y absoluto. |
