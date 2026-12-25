@@ -12,7 +12,8 @@ from datetime import datetime
 from sqlalchemy import Engine, text
 
 GESTURES = {
-    "blink": "parpadear",
+    # Un parpadeo natural cabe entre dos fotogramas (300 ms): se pide mantener los ojos cerrados.
+    "blink": "cerrar los ojos un momento",
     "smile": "sonreír",
     "turn_left": "girar la cabeza a la izquierda",
     "turn_right": "girar la cabeza a la derecha",

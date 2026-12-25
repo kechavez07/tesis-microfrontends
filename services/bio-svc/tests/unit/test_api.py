@@ -34,7 +34,7 @@ def test_bio_001_a_challenge_has_exactly_the_contract_fields():
     challenge = Service().new_challenge()
 
     assert set(challenge) == {"challenge_id", "nonce", "instruccion", "expira_en"}
-    assert challenge["instruccion"] == "Parpadear y luego sonreír"
+    assert challenge["instruccion"] == "Cerrar los ojos un momento y luego sonreír"
 
 
 @pytest.mark.parametrize(
