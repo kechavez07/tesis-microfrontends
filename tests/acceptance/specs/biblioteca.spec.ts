@@ -5,7 +5,6 @@ import { email, signIn, type Session } from '../support/session';
 // Pruebas de aceptación de la capacidad "biblioteca".
 // Fuente: openspec/specs/biblioteca/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
-// BLOCKED (#91): every scenario needs an ACTIVA session; see support/session.ts.
 
 const TITLE = 'Cien años de soledad';
 
@@ -31,7 +30,7 @@ const books = (page: Page) => page.getByRole('list', { name: 'Libros' }).getByRo
 const reservations = (page: Page) => page.getByRole('region', { name: 'Mis reservas' }).getByRole('listitem');
 
 test.describe('biblioteca', () => {
-  test.fixme('[BIB-001] Buscar por título o por autor sin distinguir mayúsculas', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-001] Buscar por título o por autor sin distinguir mayúsculas', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante semilla en `/biblioteca`
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     await cancelAll(student);
@@ -61,50 +60,56 @@ test.describe('biblioteca', () => {
     }
   });
 
-  test.fixme('[BIB-003] Reservar un libro disponible', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-003] Reservar un libro disponible', async ({ playwright, browser, baseURL }) => {
     // GIVEN un docente semilla en `/biblioteca` y el libro `BIB-0001` con `disponibles = 3`
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     await cancelAll(teacher);
-    const page = await teacher.page(browser);
-    await page.goto('/biblioteca');
-    const book = books(page).filter({ hasText: TITLE });
-    await expect(book).toContainText('3 de 3 disponibles');
+    try {
+      const page = await teacher.page(browser);
+      await page.goto('/biblioteca');
+      const book = books(page).filter({ hasText: TITLE });
+      await expect(book).toContainText('3 de 3 disponibles');
 
-    // WHEN lo reserva
-    await page.getByRole('button', { name: `Reservar ${TITLE}` }).click();
+      // WHEN lo reserva
+      await page.getByRole('button', { name: `Reservar ${TITLE}` }).click();
 
-    // THEN ve la reserva en estado `ACTIVA`
-    await expect(reservations(page).filter({ hasText: TITLE }).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
-    // AND el libro muestra `disponibles = 2`
-    await expect(book).toContainText('2 de 3 disponibles');
-    await cancelAll(teacher);
+      // THEN ve la reserva en estado `ACTIVA`
+      await expect(reservations(page).filter({ hasText: TITLE }).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
+      // AND el libro muestra `disponibles = 2`
+      await expect(book).toContainText('2 de 3 disponibles');
+    } finally {
+      await cancelAll(teacher);
+    }
   });
 
-  test.fixme('[BIB-006] Cada usuario ve solo sus reservas', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-006] Cada usuario ve solo sus reservas', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante y un docente semilla con una reserva `ACTIVA` cada uno
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     await cancelAll(student);
     await cancelAll(teacher);
-    const own = await reserve(student, 'BIB-0001');
-    await reserve(teacher, 'BIB-0002');
+    try {
+      const own = await reserve(student, 'BIB-0001');
+      await reserve(teacher, 'BIB-0002');
 
-    // WHEN el estudiante abre «Mis reservas»
-    const page = await student.page(browser);
-    await page.goto('/biblioteca');
+      // WHEN el estudiante abre «Mis reservas»
+      const page = await student.page(browser);
+      await page.goto('/biblioteca');
 
-    // THEN ve solo su reserva
-    await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
-    await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toContainText(TITLE);
-    // AND no ve la del docente
-    await expect(reservations(page).filter({ hasText: 'Huasipungo' })).toHaveCount(0);
-    const { data } = await student.graphql('biblioteca', '{ misReservas(estado: ACTIVA) { id } }');
-    expect(data.misReservas).toEqual([{ id: own }]);
-    await cancelAll(student);
-    await cancelAll(teacher);
+      // THEN ve solo su reserva
+      await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
+      await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toContainText(TITLE);
+      // AND no ve la del docente
+      await expect(reservations(page).filter({ hasText: 'Huasipungo' })).toHaveCount(0);
+      const { data } = await student.graphql('biblioteca', '{ misReservas(estado: ACTIVA) { id } }');
+      expect(data.misReservas).toEqual([{ id: own }]);
+    } finally {
+      await cancelAll(student);
+      await cancelAll(teacher);
+    }
   });
 
-  test.fixme('[BIB-007] Cancelar una reserva propia libera el ejemplar', async ({ playwright, browser, baseURL }) => {
+  test('[BIB-007] Cancelar una reserva propia libera el ejemplar', async ({ playwright, browser, baseURL }) => {
     // GIVEN un estudiante con una reserva `ACTIVA` de `BIB-0001` y el libro con `disponibles = 2`
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     await cancelAll(student);

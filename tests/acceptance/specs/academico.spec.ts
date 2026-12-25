@@ -5,7 +5,6 @@ import { email, signIn } from '../support/session';
 // Pruebas de aceptación de la capacidad "academico".
 // Fuente: openspec/specs/academico/spec.md. Cada título lleva el ID del escenario.
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
-// BLOCKED (#91): every scenario needs an ACTIVA session; see support/session.ts.
 
 const FIRST_SEMESTER = ['Programación I', 'Cálculo I', 'Matemática Discreta', 'Comunicación Oral y Escrita'];
 const SECOND_SEMESTER = ['Programación II', 'Cálculo II', 'Estructuras de Datos', 'Física I'];
@@ -20,7 +19,7 @@ const responseOf = (page: Page, operation: string) =>
   );
 
 test.describe('academico', () => {
-  test.fixme('[ACA-001] El estudiante ve las materias de su semestre', async ({ playwright, browser, baseURL }) => {
+  test('[ACA-001] El estudiante ve las materias de su semestre', async ({ playwright, browser, baseURL }) => {
     // GIVEN el estudiante semilla `estudiante.primero.a` asignado a `PRIMERO`
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     const page = await student.page(browser);
@@ -32,8 +31,11 @@ test.describe('academico', () => {
 
     // THEN ve «Primer semestre» y exactamente las cuatro materias de `PRIMERO`
     await expect(page.getByText('Primer semestre')).toBeVisible();
+    // Each item reads "<code> <name>".
+    const subjects = page.getByRole('listitem').filter({ hasText: /^S[12]-/ });
+    await expect(subjects).toHaveCount(FIRST_SEMESTER.length);
     for (const subject of FIRST_SEMESTER) {
-      await expect(page.getByText(subject, { exact: true }).first()).toBeVisible();
+      await expect(subjects.filter({ hasText: subject })).toHaveCount(1);
     }
     const { data } = await student.graphql('academico', '{ miSemestre { materias { nombre } } }');
     expect(data.miSemestre.materias.map((m: { nombre: string }) => m.nombre).sort())
@@ -41,11 +43,11 @@ test.describe('academico', () => {
 
     // AND no ve ninguna materia de `SEGUNDO`
     for (const subject of SECOND_SEMESTER) {
-      await expect(page.getByText(subject, { exact: true })).toHaveCount(0);
+      await expect(page.getByText(subject)).toHaveCount(0);
     }
   });
 
-  test.fixme('[ACA-002] El estudiante ve sus calificaciones', async ({ playwright, browser, baseURL }) => {
+  test('[ACA-002] El estudiante ve sus calificaciones', async ({ playwright, browser, baseURL }) => {
     // GIVEN el estudiante semilla `estudiante.primero.a` con dos notas iniciales
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.a'));
     const page = await student.page(browser);
@@ -57,9 +59,9 @@ test.describe('academico', () => {
     const { data } = await (await operation).json();
 
     // THEN ve sus dos notas con su materia
-    for (const [subject, grade] of [['Programación I', /\b8[.,]50?\b/], ['Matemática Discreta', /\b7([.,]00?)?\b/]] as const) {
-      await expect(page.getByRole('row').or(page.getByRole('listitem'))
-        .filter({ hasText: subject }).filter({ hasText: grade })).toBeVisible();
+    for (const [subject, grade] of [['Programación I', /^8[.,]50?$/], ['Matemática Discreta', /^7([.,]00?)?$/]] as const) {
+      const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: subject, exact: true }) });
+      await expect(row.getByRole('cell').last()).toHaveText(grade);
     }
     expect(data.misCalificaciones).toHaveLength(2);
 
@@ -70,7 +72,7 @@ test.describe('academico', () => {
       .toEqual([student.usuarioId, student.usuarioId]);
   });
 
-  test.fixme('[ACA-003] El docente ve a los estudiantes de su semestre', async ({ playwright, browser, baseURL }) => {
+  test('[ACA-003] El docente ve a los estudiantes de su semestre', async ({ playwright, browser, baseURL }) => {
     // GIVEN el docente semilla `docente.primero` asignado a `PRIMERO`
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     const page = await teacher.page(browser);
@@ -99,7 +101,7 @@ test.describe('academico', () => {
     await expect(page.getByText(/Estudiante Segundo/)).toHaveCount(0);
   });
 
-  test.fixme('[ACA-005] El docente registra y después edita una nota', async ({ playwright, browser, baseURL }) => {
+  test('[ACA-005] El docente registra y después edita una nota', async ({ playwright, browser, baseURL }) => {
     // GIVEN el docente semilla `docente.primero` y el estudiante `estudiante.primero.b` sin nota en la materia `S1-CALC1`
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     const student = await signIn(playwright, browser, baseURL!, email('estudiante.primero.b'));
