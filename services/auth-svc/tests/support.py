@@ -235,6 +235,17 @@ class FakeRepository:
                 other["reason"] = "CAMBIO_PASSWORD"
         return True
 
+    def revoke_session(self, user_id, session_id, *, reason):
+        """`False` si no existe o es ajena; una ya revocada no se reescribe."""
+        found = next(
+            (s for s in self.sessions if s["id"] == session_id and s["user_id"] == user_id), None
+        )
+        if found is None:
+            return False
+        if found["state"] != "REVOCADA":
+            found.update(state="REVOCADA", reason=reason, revoked_at=datetime.now(UTC))
+        return True
+
     # --- TOTP: lo que el servicio necesita del repositorio (los secretos llegan ya descifrados) ---
 
     def session(self, session_id):

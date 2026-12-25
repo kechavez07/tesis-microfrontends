@@ -154,7 +154,10 @@ def test_aut_017_una_nueva_con_sustituto_suelto_es_solicitud_invalida(
 
 
 def test_aut_018_una_actual_incorrecta_cuenta_como_fallo(first_login, change, repository):
-    """[AUT-018] Con menos de 4 fallos: 401 genérico, +1 fallo y la presesión sigue viva."""
+    """[AUT-018] [AUT-009] Con menos de 4 fallos: 401 genérico, +1 fallo y la presesión sigue viva.
+
+    Con la actual incorrecta el hash no cambia.
+    """
     account, session_id = first_login(failed_passwords=1)
     before = stored(repository, account)
 
@@ -168,6 +171,28 @@ def test_aut_018_una_actual_incorrecta_cuenta_como_fallo(first_login, change, re
     assert [(a["factor"], a["result"]) for a in repository.attempts] == [
         ("PASSWORD", "FALLO_CREDENCIAL")
     ]
+
+
+@pytest.mark.parametrize("actual", [None, ""], ids=["ausente", "vacia"])
+def test_aut_009_sin_la_contraseña_actual_no_cambia_nada(
+    first_login, client, signing_key, repository, actual
+):
+    """[AUT-009] 400 `solicitud_invalida` y el hash no cambia."""
+    account, session_id = first_login()
+    before = stored(repository, account)
+    body = {"sesion_ref": str(session_id), "password_nueva": NEW_PASSWORD, "ip": IP}
+    if actual is not None:
+        body["password_actual"] = actual
+
+    token = internal_token(signing_key, sub=str(account.user_id))
+
+    response = client.post(
+        "/password/cambio", json=body, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": "solicitud_invalida"}
+    assert stored(repository, account) == before
 
 
 def test_aut_018_el_quinto_fallo_bloquea_la_cuenta_y_termina_la_presesion(
