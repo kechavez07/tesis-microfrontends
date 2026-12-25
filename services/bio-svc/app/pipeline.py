@@ -1,7 +1,7 @@
 """Controles de la captura en el servidor (R7): de lo más barato a lo más caro, al primer fallo.
 
 Los fotogramas solo viven en memoria (R8). Los controles se inyectan: los adaptadores de
-MediaPipe y Silent-Face llegan con los pesos (#88).
+MediaPipe y Silent-Face son de #68; sus pesos ya van en la imagen.
 """
 
 from collections.abc import Sequence

@@ -1,7 +1,7 @@
 """Test comparator of the `runtime-ci` stage, for the synthetic frames of Playwright.
 
 It replaces only the capture controls and the embedding. Challenges, tokens, encryption and
-storage are the production ones. It never reaches `runtime`, the only published image (R8).
+storage are the production ones. It never reaches `runtime`, the production image (R8).
 """
 
 import hashlib
