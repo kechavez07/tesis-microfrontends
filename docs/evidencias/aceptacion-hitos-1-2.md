@@ -1,5 +1,72 @@
 # Aceptación de los hitos 1 y 2 (issue #72)
 
+## Actualización del 2026-12-25 (cierra #72 y #180)
+
+`develop` en `545a74c` (con #345, #348, #351, #352, #355 y #356). Última ejecución completa, con base nueva y `CI=true`: **57 pasan, 2 en `fixme`, 0 fallan, sin reintentos**. Este bloque sustituye el estado de las secciones siguientes, que quedan como historial.
+
+- Recorrido de #180 en verde: primer ingreso completo por las pantallas de `mf-sso` (cambio de contraseña, TOTP, condiciones y rostro sintético) hasta `ACTIVA` (`primer-ingreso.spec.ts`).
+- La cámara se sustituye por un lienzo de color plano y los fotogramas de API son JPEG planos: nunca un rostro (R8). El comparador de `runtime-ci` solo compara píxeles, así que estas pruebas no dicen nada sobre la biometría real.
+- Playwright usa `workers: 1`. Los módulos corren en un proyecto posterior (`modulos`) y ADM-006 en el último (`adm-006`). Si falla el primer proyecto, los otros dos no se ejecutan.
+- BIO-012 pasa a `biometria.spec.ts` con una cuenta propia. Exige lo que dice el contrato: 201 al enrolar, 409 `reto_invalido` al repetir el nonce y 403 para una sesión `pwd` + `face`.
+- Las pruebas que cambian una cuenta (logout, revocación, rol) crean la suya por la API de administración, con correo `zz.*`.
+- FE-013 y FE-023 exigen además que el catálogo de Biblioteca cargue. Con `/graphql/biblioteca` forzado a 502 las dos fallan.
+- PLT-008 comprueba las cabeceras también en los 404 de `/docs` y `/openapi.json`.
+- Cubren código ya fusionado: las activadas sobre funciones existentes nacieron sin fase RED. BIB, TOK-008 y PLT-009 sí se vieron fallar antes de #348 y #352.
+
+### Cambios tras la revisión de seguridad
+
+- Con `CI` definida, Playwright usa solo el reporter `list`: el HTML guarda lo escrito con `fill()` y el CI lo publica. En esa ejecución no se crean `playwright-report` ni `results`.
+- **Riesgo aceptado:** si falla un `fill()`, el reporter `list` escribe el valor en el log del CI, así que puede aparecer una contraseña sintética generada en esa ejecución (comprobado con una marca falsa).
+- BIO-008 añade un JPEG sintético de 640×480 (menos de 100 kB en base64) como variable de `libros(busqueda:)`. Antes de #356 el `bff` respondía 200; ahora responde 413. Que no se reenvía es interno: lo cubre el bloque [BIO-008] de `services/bff/tests/unit/graphql.http.spec.ts`.
+- BIB-003 y BIB-006 limpian sus reservas en un `finally`.
+
+### Ejecuciones
+
+La última (2026-12-25, tras #355 y #356) reconstruye las imágenes desde el worktree, con caché de capas, en un proyecto de Compose aislado, con base nueva y `CI=true`.
+
+Antes de la revisión de seguridad hubo otras dos, también en verde (57 y 2), sobre `bbb1823`:
+
+1. **Pasos del job `aceptacion` de `ci.yml`**, desde una copia limpia de los archivos versionados y con las imágenes construidas sin caché. Desviaciones, para no tocar un stack local que usa el nombre `plataforma` de `docker-compose.yml`: `-p` y override (puertos 8443 y 8880, subred, `APP_ORIGIN`, etiquetas de imagen), `BASE_URL` y `HTTP_BASE_URL` acordes, otro nombre para el directorio de secretos y `playwright install` sin `--with-deps` (pide `sudo`). El primer intento no llegó a las pruebas: `archive.ubuntu.com` no respondió al construir `academico-svc`.
+2. **Desde el worktree**, con las mismas imágenes y base nueva. Un intento anterior falló en FE-020 porque la máquina se suspendió a mitad (hueco de 409 s en los healthchecks). A raíz de eso FE-020 usa `test.slow()`; la ejecución 1 es anterior a ese cambio.
+
+### Partes internas no observables desde el navegador
+
+Cada prueba comprueba lo observable; lo interno queda cubierto por una prueba de nivel inferior, revisada entre el 2026-12-24 y el 2026-12-25.
+
+| Escenario | Parte interna | Cubierta por |
+|---|---|---|
+| AUT-007 | `amr = ["pwd","otp"]` | Observable indirecto: el reto de enrolamiento responde 201 |
+| AUT-021 | `sid_hash` en `user_sessions:{U}` | `services/bff/tests/integration/session.spec.ts` |
+| BIO-001 | `bio-db` guarda solo `nonce_hash` | `services/bio-svc/tests/integration/test_challenges.py` |
+| BIO-004 | `amr = ["pwd","face"]` (se observa que falta `otp`: 403) | `services/auth-svc/tests/integration/test_face_db.py` |
+| BIO-019 | Fila de `reto_liveness` (`proposito`, usuario, `sesion_ref`) | `services/bio-svc/tests/integration/test_api_db.py` (`test_bio_019_the_enrolment_challenge_row_is_bound_to_its_owner`) |
+| BIO-008 | La operación no se reenvía | `services/bff/tests/unit/graphql.http.spec.ts` (bloque [BIO-008]) |
+| BIO-012 | «No se crea plantilla» en los rechazos | `services/bff/tests/unit/face.http.spec.ts` (el `bff` corta el 401 y el 403), `services/auth-svc/tests/unit/test_face.py` |
+| BIO-018 | Borrado físico de la plantilla y auditoría | `services/bio-svc/tests/integration/test_templates.py`, `services/auth-svc/tests/integration/test_first_access_db.py` |
+| SES-008 | `sesion.motivo_revocacion` | `services/auth-svc/tests/integration/test_admin_users_db.py` |
+
+SES-008 revoca con `cambiarRol`: no existe una operación de administración que solo cierre sesiones.
+
+### En `fixme`
+
+| Escenarios | Motivo | Quién |
+|---|---|---|
+| AUT-010 | El contrato solo permite cambiar una contraseña temporal | `arquitecto` |
+| FE-022 | Ningún módulo abre un diálogo | `arquitecto` |
+
+`trazabilidad.py` muestra como CUBIERTO un escenario en `fixme` que tiene pruebas de nivel inferior (FE-022).
+
+### Reproducir
+
+Desde un stack con base nueva, con las semillas y `crear_admin --email admin@universidad.test`:
+
+```bash
+cd tests/acceptance && npm ci
+BASE_URL=https://localhost SEMILLAS_PASSWORD_INICIAL_FILE=… ADMIN_PASSWORD_INICIAL_FILE=… npx playwright test
+```
+
+Si el borde no publica los puertos 443 y 80, define también `HTTP_BASE_URL` (PLT-002).
+
 ## Actualización del 2026-12-21 tras #71 (issue #90)
 
 `develop` en `82ec562`, con la captura facial de `mf-sso` ya fusionada (#307), stack aislado y base de datos nueva: **16 pasan, 42 siguen en `fixme`, 0 fallan**.
@@ -14,7 +81,7 @@ Con `auth-svc` ya sirviendo `/face/*` (#301), sobre un stack aislado y base de d
 
 - Antes del cambio: 14 pasan y falla AUT-007 con 403 en el reto de enrolamiento, porque la cuenta no había aceptado las condiciones (BIO-021). El job `aceptacion` del CI solo corre en `develop → main`, así que nadie lo había visto.
 - AUT-007 ahora exige 201 (antes 201 o 502).
-- BIO-012 queda activa en `primer-ingreso.spec.ts`. Nació en verde. Que la petición llega a `bio-svc` se observa porque el mismo nonce repetido responde 409. No se observan desde el navegador el 403 de una sesión sin `otp` (requiere login facial; lo cubre `test_consent.py`) ni que `bio-db` quede sin plantilla.
+- BIO-012 queda activa en `primer-ingreso.spec.ts`. Nació en verde. Que la petición llega a `bio-svc` se observa porque el mismo nonce repetido responde 409. No se observan desde el navegador el 403 de una sesión sin `otp` (requiere login facial; lo cubre `services/bff/tests/unit/face.http.spec.ts`) ni que `bio-db` quede sin plantilla.
 - BIO-018 y BIO-019 siguen bloqueadas por la causa 1.
 
 Ejecución del 2026-12-21 contra el compose base más `docker-compose.ci.yml`, en un proyecto aislado y con base de datos nueva: **15 pasan, 43 siguen en `fixme`, 0 fallan**.
