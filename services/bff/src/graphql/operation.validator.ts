@@ -14,7 +14,7 @@ import {
 export const MODULES = ['admin', 'academico', 'biblioteca'] as const;
 export type ModuleName = (typeof MODULES)[number];
 
-const MAX_TOKENS = 2000;
+export const MAX_TOKENS = 2000;
 const MAX_DEPTH = 8;
 const MAX_FIELDS = 100;
 

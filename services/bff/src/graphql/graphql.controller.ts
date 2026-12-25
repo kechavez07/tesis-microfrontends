@@ -6,6 +6,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  PayloadTooLargeException,
   Post,
   Req,
   Res,
@@ -18,6 +19,7 @@ import { hashOf, SessionService } from '../session/session.service';
 import type { Audience, InternalTokenIssuer } from '../tokens/internal-token.issuer';
 import { type Operation, sendOperation } from './domain.client';
 import { type createOperationValidator, type ModuleName, MODULES } from './operation.validator';
+import { exceedsSizeLimits } from './size.limits';
 
 export const GRAPHQL_RUNTIME = Symbol('GRAPHQL_RUNTIME');
 
@@ -109,6 +111,11 @@ export class GraphqlController {
     }
     const operation = operationOf(req.body);
     res.set('Cache-Control', 'no-store');
+    // Before any token is issued or any service is called.
+    if (exceedsSizeLimits(operation)) {
+      this.log(res, 'warn', 'graphql_string_too_long', module);
+      throw new PayloadTooLargeException();
+    }
     if (!this.graphql.isValid(module, operation.query, operation.operationName)) {
       this.log(res, 'warn', 'graphql_operation_rejected', module);
       res.status(200).json(REJECTED);
