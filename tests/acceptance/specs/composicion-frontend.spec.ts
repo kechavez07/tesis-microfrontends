@@ -18,6 +18,46 @@ import { authEvents, captureFace, fakeCamera, firstLoginByUi, submitPassword } f
 const catalogue = (page: Page) =>
   page.locator('mf-biblioteca').getByRole('list', { name: 'Libros' }).getByRole('listitem');
 
+/** Keeps, in the page, the nodes and styles of the document that no module may touch. */
+const rememberOutside = (page: Page) =>
+  page.evaluate(() => {
+    (window as any).__outside = () => [
+      ...[...document.body.childNodes].map((node) => ['body', node, ''] as const),
+      // The text of a style is compared too: rewriting one is also adding styles.
+      ...[...document.head.querySelectorAll('style, link[rel="stylesheet"]')]
+        .map((node) => ['head', node, node.textContent ?? ''] as const),
+      ...document.adoptedStyleSheets.map((sheet) => ['adopted', sheet, ''] as const),
+    ];
+    (window as any).__before = (window as any).__outside();
+  });
+
+/**
+ * The module has an open shadowRoot holding `text` and no child outside it, and the document around
+ * the modules is the one `rememberOutside` saw.
+ */
+async function expectContained(page: Page, tag: string, text: string) {
+  const found = await page.locator(tag).evaluate((element, wanted) => ({
+    openShadowRoot: element.shadowRoot?.mode === 'open',
+    childrenOutside: [...element.childNodes].map((node) => node.nodeName),
+    textInside: element.shadowRoot?.textContent?.includes(wanted) ?? false,
+  }), text);
+  expect(found, tag).toEqual({ openShadowRoot: true, childrenOutside: [], textInside: true });
+
+  const changes = await page.evaluate(() => {
+    type Entry = readonly [string, unknown, string];
+    const before: Entry[] = (window as any).__before;
+    const now: Entry[] = (window as any).__outside();
+    const missingFrom = (list: Entry[]) => ([where, node, content]: Entry) =>
+      !list.some((other) => other[0] === where && other[1] === node && other[2] === content);
+    const name = ([where, node]: Entry) => `${where} ${(node as Node).nodeName ?? 'stylesheet'}`;
+    return {
+      added: now.filter(missingFrom(before)).map(name),
+      removed: before.filter(missingFrom(now)).map(name),
+    };
+  });
+  expect(changes, `document outside ${tag}`).toEqual({ added: [], removed: [] });
+}
+
 test.describe('composicion-frontend', () => {
   test('[FE-001] Todas las rutas comparten origen', async ({ playwright, browser, baseURL }) => {
     // WHEN se navega a `/`, `/sso`, `/admin`, `/academico` y `/biblioteca`
@@ -378,14 +418,47 @@ test.describe('composicion-frontend', () => {
     await context.close();
   });
 
-  // BLOCKED: no screen of mf-academico or mf-biblioteca opens a dialog, so the WHEN cannot be done.
-  // For the architect.
-  test.fixme('[FE-022] Ningún nodo de un módulo queda fuera de su shadowRoot', async ({ page }) => {
-    // GIVEN una sesión `ACTIVA` con rol ESTUDIANTE
-    // WHEN recorre `/academico` y `/biblioteca` y abre un diálogo en cada módulo
-    // THEN ambos tienen `shadowRoot` abierto y los nodos del diálogo están dentro
-    // AND los hijos de `document.body` y los `<style>` de `document.head` no cambian
-    expect(true).toBe(false); // reemplazar por la verificación real
+  test('[FE-022] Ningún nodo de un módulo queda fuera de su shadowRoot', async ({ playwright, browser, baseURL }) => {
+    // GIVEN una sesión `ACTIVA` con rol ESTUDIANTE y el shell cargado en `/`
+    const student = await newUser(playwright, browser, baseURL!);
+    const page = await student.page(browser);
+    await page.goto('/');
+    const menu = page.getByRole('navigation', { name: 'Secciones' }).getByRole('link');
+    await expect(menu).toHaveText(['Académico', 'Biblioteca']);
+    await page.waitForLoadState('networkidle');
+    await rememberOutside(page);
+
+    try {
+      // WHEN abre `/academico` y «Mis calificaciones»; in-app navigation keeps one document
+      await menu.filter({ hasText: 'Académico' }).click();
+      const academic = page.locator('mf-academico');
+      await expect(academic).toContainText('No tienes un semestre asignado.');
+      await expectContained(page, 'mf-academico', 'No tienes un semestre asignado.');
+      await academic.getByRole('link', { name: 'Mis calificaciones' }).click();
+      await expect(academic).toContainText('Todavía no tienes calificaciones.');
+      await expectContained(page, 'mf-academico', 'Todavía no tienes calificaciones.');
+
+      // AND en `/biblioteca` busca, reserva y cancela un libro
+      await menu.filter({ hasText: 'Biblioteca' }).click();
+      const library = page.locator('mf-biblioteca');
+      await expect(catalogue(page)).not.toHaveCount(0);
+      await library.getByRole('searchbox', { name: 'Título o autor' }).fill('soledad');
+      await library.getByRole('button', { name: 'Buscar' }).click();
+      await expect(catalogue(page)).toHaveCount(1);
+      await expectContained(page, 'mf-biblioteca', 'Cien años de soledad');
+      await library.getByRole('button', { name: 'Reservar Cien años de soledad' }).click();
+      const cancel = library.getByRole('button', { name: 'Cancelar la reserva de Cien años de soledad' });
+      await expect(cancel).toBeVisible();
+      await expectContained(page, 'mf-biblioteca', 'ACTIVA');
+      await cancel.click();
+      await expect(library.getByRole('region', { name: 'Mis reservas' })).toContainText('CANCELADA');
+      await expectContained(page, 'mf-biblioteca', 'CANCELADA');
+    } finally {
+      const { data } = await student.graphql('biblioteca', '{ misReservas(estado: ACTIVA, limite: 50) { id } }');
+      for (const { id } of data.misReservas) {
+        await student.graphql('biblioteca', 'mutation ($id: ID!) { cancelarReserva(id: $id) { id } }', { id });
+      }
+    }
   });
 
   test('[FE-023] La composición no produce violaciones de la CSP', async ({ playwright, browser, baseURL }) => {

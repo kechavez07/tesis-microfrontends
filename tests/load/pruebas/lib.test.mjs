@@ -44,6 +44,9 @@ test('takes input files only from outside the repository', () => {
 test('orders the frames by the gestures of the challenge', () => {
   const byGesture = { blink: ['b1', 'b2'], turn_left: ['l1'] };
   assert.deepEqual(framesFor('Girar la cabeza a la izquierda y luego parpadear', byGesture), ['l1', 'b1', 'b2']);
+  // #68 rewords the blink gesture; both wordings are accepted while it lands.
+  assert.deepEqual(framesFor('Cerrar los ojos un momento y luego girar la cabeza a la izquierda', byGesture),
+    ['b1', 'b2', 'l1']);
   assert.throws(() => framesFor('Parpadear y luego sonreír', byGesture), /smile/);
   assert.throws(() => framesFor('Bailar', byGesture));
   assert.throws(() => framesFor('Parpadear', { blink: Array(16).fill('x') }), /15/);
