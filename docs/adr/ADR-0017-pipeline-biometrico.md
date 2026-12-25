@@ -1,10 +1,10 @@
 # ADR-0017: Pipeline biométrico con controles de MediaPipe, Silent-Face y ArcFace
 
-- **Estado:** propuesto. Pasa a aceptado cuando la persona resuelva el punto abierto del control 2.
-- **Fecha:** 2026-12-23
+- **Estado:** aceptado
+- **Fecha:** 2026-12-23; aceptado el 2026-12-25
 - **Decisiones afectadas:** D9 (decisión en el servidor: concreta los controles y su orden), D10 (imágenes solo en memoria, sin cambios), D11 (un control fallido cuenta como fallo facial, sin cambios)
 - **Diagramas afectados:** 3 (paso 19), 7 y 07a (pasos 6–9)
-- **Issues:** #83, #206
+- **Issues:** #83, #206, #357
 - **Relacionados:** ADR-0013 (sin plan B en la nube, τ calibrado), ADR-0021 (τ es distancia coseno), ADR-0024 (respuesta de un control fallido)
 
 ## Contexto
@@ -35,7 +35,7 @@ Desde entonces hay dos fuentes nuevas: las licencias (`docs/arquitectura/licenci
 
 ### Versión 1 y mejoras
 
-**Versión 1 (demo).** El enrolamiento usa una captura válida, es decir, que supere los controles 1–5. τ es provisional: el valor por defecto de DeepFace para ArcFace con coseno, en `BIO_UMBRAL_TAU`. En la rama `master` de DeepFace es 0,68 (consultado el 2026-12-23); #88 lo confirma en la versión que fije.
+**Versión 1 (demo).** El enrolamiento usa una captura válida, es decir, que supere los controles 1–5. τ es provisional: el valor por defecto de DeepFace para ArcFace con coseno, en `BIO_UMBRAL_TAU`. En la rama `master` de DeepFace es 0,68 (consultado el 2026-12-23). Falta confirmarlo en la versión que se fije: #88 fijó los pesos, pero `requirements.txt` aún no incluye DeepFace.
 
 **Mejoras, en este orden** (#73 la primera; #105 las demás):
 
@@ -61,13 +61,15 @@ Medido con `mediapipe` 1.3.0, Python 3.12 y 2 CPU, sobre 2 a 11 fotos por clase.
 
 El spike da el visto bueno a los controles 1 y 4. No probó la oclusión (control 3), Silent-Face ni ArcFace.
 
-## Punto abierto: el control 2
+## Decisión sobre el control 2
 
-El spike recomienda usar `cell phone` como señal auxiliar o no usarlo. El alcance y [BIO-031] lo exigen como rechazo. Cambiarlo es una decisión de alcance, así que **este ADR no la toma**: hasta que la persona decida, [BIO-031] sigue vigente.
+**Se mantiene el rechazo de la captura cuando se detecta un celular; [BIO-031] no cambia.** Los falsos rechazos se miden en la evaluación y se declaran en los resultados. Lo decidió la persona el 2026-12-25 ([comentario en #68](https://github.com/kechavez07/tesis-microfrontends/issues/68#issuecomment-8073057756)).
+
+El spike recomendaba usar `cell phone` como señal auxiliar o no usarlo, mientras que el alcance y [BIO-031] lo exigen como rechazo. Opciones valoradas:
 
 | Opción | A favor | En contra |
 |---|---|---|
-| Mantener el rechazo | Sin cambios en la spec ni en `check_capture` | Un falso positivo rechaza a un usuario legítimo y suma para el bloqueo de D11 |
+| **Mantener el rechazo (elegida)** | Sin cambios en la spec ni en `check_capture` | Un falso positivo rechaza a un usuario legítimo y suma para el bloqueo de D11 |
 | Señal auxiliar, solo en el log | Sin falsos rechazos por este control | Exige modificar [BIO-031] y [BIO-035]; mantiene los 38 ms |
 | Retirarlo | Quita unos 38 ms por fotograma y un modelo | Exige retirar [BIO-031]; la suplantación con pantalla depende del reto y del PAD |
 
@@ -87,13 +89,14 @@ En cualquier caso, el control 2 **no cuenta como detección de vida**: la defens
 
 - **Contratos:** sin cambios. `auth-bio.yaml` 0.3.0 ya refleja los controles.
 - **Escenarios:** ninguno nuevo. [BIO-030]..[BIO-036] cubren los controles 1–4. [BIO-002], [BIO-004] y [BIO-005] se revisaron y son coherentes con este ADR.
-- **Código:** `services/bio-svc/app/pipeline.py` ya aplica el orden con controles inyectados. Faltan los adaptadores reales (#68) y los pesos (#88).
-- **Imagen de `bio-svc`:** `mediapipe` 1.3.0 arrastra `opencv-contrib-python` (no headless), `matplotlib` y bibliotecas gráficas del sistema, y necesita `MPLCONFIGDIR` en un `tmpfs`. #88 decide si lo acepta o fija otra versión, sin incumplir [BIO-007].
+- **Código:** `services/bio-svc/app/pipeline.py` ya aplica el orden con controles inyectados. Los pesos están fijados por SHA-256 en `services/bio-svc/models/manifest.sha256` (#88); faltan los adaptadores reales (#68).
+- **Imagen de `bio-svc`:** `mediapipe` 1.3.0 arrastra `opencv-contrib-python` (no headless), `matplotlib` y bibliotecas gráficas del sistema, y necesita `MPLCONFIGDIR` en un `tmpfs`. Sigue pendiente decidir si se acepta o se fija otra versión, sin incumplir [BIO-007]: `requirements.txt` aún no incluye `mediapipe`.
 - **Licencias:** uso no comercial, y la imagen con pesos no se publica en un registro público.
 - **Diagramas:** el paso 19 del diagrama 3 y su fuente siguen este orden. En el 7 se corrige el texto; la fuente `candidate-07a.json` aún dibuja «Reto y PAD» antes que «Control de calidad» y se rehace con las mejoras de #105.
 
 ### Pendiente de verificar
 
+- Control 2: falsos rechazos, que se declaran en los resultados.
 - Control 3: precisión con mascarilla, gafas de sol y lentes de receta.
 - Control 4: dirección del giro, efecto espejo y parpadeo en vídeo.
 - Frecuencia de fotogramas sin landmarks. El spike propone descartarlos con un límite; hacerlo exige cambiar la regla 3 con datos.
@@ -102,6 +105,7 @@ En cualquier caso, el control 2 **no cuenta como detección de vida**: la defens
 
 ### Riesgos residuales
 
+- Un falso positivo del control 2 rechaza a un usuario legítimo y suma para el bloqueo de D11. Se acepta con la decisión del 2026-12-25; la salida es TOTP.
 - Un cambio grande de aspecto puede causar un falso rechazo. Las salidas son TOTP y volver a registrarse.
 - Con el τ provisional no hay una FMR medida; no debe reportarse como resultado.
 - La inyección de vídeo con una cámara virtual sigue siendo un riesgo documentado en el diagrama 5.

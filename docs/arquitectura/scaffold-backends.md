@@ -108,7 +108,7 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 ### 5.3 `bio-svc`
 - El código va en `app/`, como dice el Dockerfile.
 - **Los pesos de los modelos no forman parte del scaffold.** La etapa `models` (y `app/models_fetch.py`) se hace en #67, después de `licencias-modelos.md` (#61). El scaffold debe construir el objetivo `runtime` sin esa etapa o con `models/manifest.sha256` vacío, y su salud no depende de los modelos. Motivo: `auth-svc` tiene `depends_on: bio-svc: service_healthy`, así que el hito 1 (contraseña + TOTP) necesita a `bio-svc` arrancado aunque el rostro no esté listo.
-- `runtime-ci` copia `tests/fakes/`. El scaffold crea la carpeta vacía con un `README` que explica para qué es; el comparador falso llega con las pruebas de aceptación (#72). Prueba obligatoria desde ya: la imagen `runtime` no contiene `app/fakes`.
+- `runtime-ci` copia `tests/fakes/`. El scaffold creó la carpeta con un `README` que explica para qué es; el comparador de prueba ya existe en `tests/fakes/comparador_prueba.py` (#346). Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
 - Ninguna escritura a disco en ningún caso (R8): una prueba lo comprueba sobre `/health`.
 
 ### 5.4 `admin-svc`
@@ -132,7 +132,7 @@ Base de datos de cada servicio: PostgreSQL 16, base y usuario con el nombre del 
 | Compose | `academico-svc` sin `tmpfs` | `infra` |
 | Compose | `biblioteca-web` en `net-data-biblioteca` | Resuelto por `infra` (#86): está solo en `net-app` |
 | `bio-svc` | El issue #67 mezcla el scaffold con los modelos | Coordinador: dividirlo (scaffold sin modelos el lunes 7; modelos tras #61) |
-| `bio-svc` | `models/manifest.sha256` vacío y `tests/fakes/` inexistente | #67 y #72 |
+| `bio-svc` | `models/manifest.sha256` vacío y `tests/fakes/` inexistente | Resuelto: pesos fijados (#355) y comparador de prueba (#346) |
 | `auth-svc` ↔ `bio-svc` | `depends_on: service_healthy`: el hito 1 necesita el scaffold de `bio-svc` | Calendario (ver §7) |
 
 ## 7. Orden recomendado

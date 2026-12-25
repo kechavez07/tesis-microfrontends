@@ -1,16 +1,16 @@
 # Licencias de los modelos biométricos y de los conjuntos de datos
 
-- **Issue:** #61
-- **Consulta de las fuentes:** 2026-12-23
+- **Issues:** #61, #357
+- **Consulta de las fuentes:** 2026-12-23. Estado del repositorio actualizado el 2026-12-25.
 - **Decisiones y reglas:** ADR-0013, ADR-0017, R8, R15
-- **Alcance:** modelos y datos de los controles 1–6 de `docs/arquitectura/alcance-funcional.md`. No fija versiones ni hashes (#88). No es asesoría legal.
+- **Alcance:** modelos y datos de los controles 1–6 de `docs/arquitectura/alcance-funcional.md`. Las versiones y los hashes están en `services/bio-svc/models/manifest.sha256` (#88). No es asesoría legal.
 
 ## Resumen
 
 | Pieza | Uso | Licencia del código | Licencia de los pesos o datos | Conclusión |
 |---|---|---|---|---|
 | ArcFace con DeepFace | Control 6 | MIT | Heredada del modelo original; se trata como **solo investigación no comercial** | Permitido en la tesis; no redistribuir |
-| Silent-Face | Control 5 (PAD) | Apache-2.0 | El repositorio con los pesos es Apache-2.0; procedencia de los datos de entrenamiento **sin resolver** | Permitido en la tesis; no redistribuir |
+| Silent-Face | Control 5 (PAD) | Apache-2.0 | El repositorio con los pesos es Apache-2.0; procedencia de los datos de entrenamiento **sin documentar** | Aceptado por la persona con esa reserva (#88), solo para investigación académica no comercial; no redistribuir |
 | MediaPipe Face Detector | Control 1 y guía en el navegador | Apache-2.0 | Apache-2.0 | Permitido |
 | MediaPipe Face Landmarker | Controles 3 y 4 | Apache-2.0 | Apache-2.0, incluido el paquete `.task` | Permitido |
 | MediaPipe Object Detector, EfficientDet-Lite0 | Control 2 | Apache-2.0 | Apache-2.0 | Permitido |
@@ -33,7 +33,8 @@ Las fuentes consultadas no dicen con qué datos se entrenó `arcface_weights`. S
 
 - **Código y repositorio:** Apache-2.0, «Copyright 2020 Minivision» ([LICENSE](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/blob/master/LICENSE)). Los pesos `2.7_80x80_MiniFASNetV2.pth` y `4_0_0_80x80_MiniFASNetV1SE.pth` están en ese mismo repositorio (`resources/anti_spoof_models/`), sin una licencia aparte.
 - **Datos de entrenamiento:** no son públicos. Un miembro del proyecto lo atribuye a cuestiones legales y de privacidad ([issue 29](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/issues/29)).
-- **Sin resolver:** los issues [146](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/issues/146) y [147](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/issues/147) preguntan si Apache-2.0 cubre los pesos y de dónde salen los datos. A la fecha de consulta no hay respuesta de los autores.
+- **Sin respuesta de los autores:** los issues [146](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/issues/146) y [147](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/issues/147) preguntan si Apache-2.0 cubre los pesos y de dónde salen los datos. A la fecha de consulta nadie del proyecto ha contestado.
+- **Decisión (2026-12-25):** la persona acepta los pesos sin procedencia documentada de sus datos, solo para investigación académica no comercial y sin redistribuirlos ([comentario en #88](https://github.com/kechavez07/tesis-microfrontends/issues/88#issuecomment-8070979553)). La tesis lo declara como limitación.
 - `resources/detection_model/` (RetinaFace) no se usa: la cara la localiza MediaPipe. No se copia a la imagen.
 
 ### MediaPipe
@@ -72,7 +73,7 @@ Ultralytics YOLO es [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/m
 ## Consecuencias
 
 1. **Uso no comercial.** La tesis declara que el prototipo es investigación académica no comercial.
-2. **La imagen de `bio-svc` no se publica en un registro público.** `.github/workflows/cd.yml` incluye `bio-svc` entre las imágenes que sube a GHCR, y el repositorio es público. Hoy la imagen no lleva pesos (`services/bio-svc/models/manifest.sha256` está vacío) y no consta ninguna ejecución de `cd.yml`. La visibilidad de los paquetes en GHCR no se pudo comprobar. **Antes de fijar pesos (#88), `infra` debe excluir `bio-svc` de la publicación o garantizar que el paquete es privado.**
+2. **La imagen de `bio-svc` no se publica en un registro público.** La imagen `runtime` lleva los seis pesos fijados en `services/bio-svc/models/manifest.sha256` (#355) y el repositorio es público. Por eso `.github/workflows/cd.yml` ya no construye ni publica `bio-svc` (#345): la imagen se carga a mano en el VPS como `bio-svc:<sha>`, y el compose correspondiente usa `pull_policy: never`.
 3. **LFW fuera del repo**, de las imágenes y del CI. Se monta desde fuera en solo lectura.
 4. **Pesos locales y verificados.** `bio-svc` los comprueba por SHA-256 al construir. Los del navegador se sirven desde el mismo origen con versión fijada y SRI, sin CDN (R15).
 5. **Avisos de Apache-2.0.** `mf-sso` distribuye MediaPipe y BlazeFace al navegador: su imagen debe incluir una copia de la licencia.
@@ -81,5 +82,5 @@ Ultralytics YOLO es [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/m
 ## Pendiente de una persona
 
 - [ ] Aceptar o sustituir LFW.
-- [ ] Aceptar los pesos de Silent-Face sin procedencia documentada de sus datos.
-- [ ] Encargar a `infra` el punto 2 antes de #88.
+- [x] Aceptar los pesos de Silent-Face sin procedencia documentada de sus datos: aceptados el 2026-12-25 (#88).
+- [x] Encargar a `infra` el punto 2 antes de #88: hecho en #345.

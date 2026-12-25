@@ -50,11 +50,11 @@ Cada servicio DEBE rechazar con 401 cualquier token que falle firma, `alg`, `iss
 ### Requisito: Autorización por rol y propiedad
 Cada servicio DEBE autorizar por rol y comprobar la propiedad del recurso.
 
-#### Scenario: [TOK-008] Mis préstamos solo devuelve los del usuario
+#### Scenario: [TOK-008] Mis reservas solo devuelve las del usuario
 - **Nivel**: aceptacion
-- **GIVEN** dos estudiantes con préstamos
-- **WHEN** el estudiante A consulta `MisPrestamos`
-- **THEN** solo recibe sus préstamos
+- **GIVEN** dos estudiantes con reservas
+- **WHEN** el estudiante A consulta `misReservas`
+- **THEN** solo recibe sus reservas
 
 #### Scenario: [TOK-009] Acceso al recurso de otro usuario se rechaza (IDOR)
 - **Nivel**: servicio
