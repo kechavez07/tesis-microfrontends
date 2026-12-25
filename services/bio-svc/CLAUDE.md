@@ -33,7 +33,7 @@ Aún sin conectar a `build_app`: faltan los controles 5 y 6 y el servicio sigue 
 | `BIO_UMBRAL_PARPADEO` | 0,4 | ojo cerrado, ambos ojos | fotos sueltas; **sin medir en secuencias** |
 | `BIO_UMBRAL_SONRISA` | 0,4 | subida de la sonrisa desde el primer fotograma | **sin medir** |
 
-- **El control 3 no detecta mascarilla ni gafas de sol:** solo exige landmarks (ADR-0017, regla 3). No lo presentes como detección de oclusión.
+- **El control 3 no detecta mascarilla ni gafas de sol:** solo exige landmarks de la cara ([BIO-032], ADR-0017). No lo presentes como detección de oclusión; el identificador `no_occlusion` se conserva por el contrato.
 - Gestos: en el orden pedido, cada uno en un fotograma posterior. El primero es la referencia neutra.
 - Los falsos rechazos por fotograma se acumulan en 15: hay que medirlos antes de reportar resultados.
 - `mediapipe` va en `requirements-nodeps.txt` (`pip install --no-deps`) para no traer un segundo OpenCV; `pip check` lo señala y es esperado.

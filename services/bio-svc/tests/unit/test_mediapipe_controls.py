@@ -11,6 +11,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from app.pipeline import check_capture
+
 DEFAULTS = {"face": 0.5, "phone": 0.5, "turn_degrees": 20.0, "blink": 0.4, "smile": 0.4}
 
 
@@ -147,13 +149,19 @@ def test_r8_the_converted_copy_of_a_frame_is_wiped(monkeypatch):
     assert not copies[0].any()
 
 
-def test_r7_a_face_without_landmarks_fails_control_3():
-    """ADR-0017, rule 3. This is not occlusion detection: a covered face usually has a mesh."""
-    controls = _controls(meshes=[_face_mesh(), NO_MESH])
-    seen, unseen = _frames(2)
+def test_bio_032_a_face_without_landmarks_is_rejected():
+    """[BIO-032] Version 1 does not detect masks or sunglasses (ADR-0017)."""
+    controls = _controls(
+        faces=[_faces(0.9)] * 2,
+        objects=[_detections()] * 2,
+        meshes=[_face_mesh(), NO_MESH],
+    )
 
-    assert controls.no_occlusion(seen) is True
-    assert controls.no_occlusion(unseen) is False
+    # One frame without landmarks is enough; the gesture and the PAD never run.
+    failed = check_capture(_frames(2), gestures=("turn_left",), controls=controls)
+
+    assert failed == "no_occlusion"
+    assert len(controls.landmarker.seen) == 2
 
 
 def _gesture(expected, *meshes, **overrides):

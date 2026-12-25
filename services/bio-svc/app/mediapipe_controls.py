@@ -86,7 +86,7 @@ class MediaPipeControls:
         )
 
     def no_occlusion(self, frame: np.ndarray) -> bool:
-        """A face without landmarks fails (ADR-0017, rule 3). Not an occlusion detector."""
+        """The face has landmarks (BIO-032). The name is the contract's: it detects no occlusion."""
         return bool(self._detect(self.landmarker, frame).face_landmarks)
 
     def gesture(self, frames: Sequence[np.ndarray], expected: Sequence[str]) -> bool:
