@@ -15,12 +15,12 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Cifrado: AES-256-GCM, IV aleatorio de 96 bits por plantilla, AAD = `usuario_ref‖version_modelo`, `key_id` versionado; clave desde `/run/secrets/template_key`.
 - No comparar vectores de `version_modelo` distintas.
 - Solo acepta tokens con `aud=bio-svc`; único cliente: `auth-svc`.
-- Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución. Cada línea del manifiesto es `<sha256>  <ruta>  <url https>`; solo admite las fuentes revisadas en `licencias-modelos.md`, y no fija ningún peso mientras `cd.yml` publique `bio-svc`.
+- Pesos de modelos versionados dentro de la imagen Docker (etapa `models` del Dockerfile, verificada con `models/manifest.sha256` por `app/models_fetch.py`), no descargados en tiempo de ejecución. Cada línea del manifiesto es `<sha256>  <ruta>  <url https>`; solo admite las fuentes revisadas en `licencias-modelos.md`. Fija seis pesos (MediaPipe ×3, ArcFace, Silent-Face ×2), que quedan en `/app/models`. La imagen con pesos no se publica en ningún registro: `cd.yml` no la construye y se carga a mano.
 - Token interno: valida con la clave pública de `JWT_PUBLIC_KEY_FILE` (no alcanza el JWKS del `bff`).
 - Token de supresión (ADR-0019): `typ=supresion+jwt`, clave de `SUPRESION_PUBLIC_KEY_FILE`, solo en `DELETE /plantillas/{usuario_ref}`; el `jti` se gasta en la misma transacción que el borrado (`jti_supresion`).
-- **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y arranca su propia factoría (`app.fakes.comparador_prueba:build_app`), que inyecta controles y embedder en `app.main.build_app`; ninguna variable de entorno los elige. `cd.yml` solo publica `runtime`: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
+- **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y arranca su propia factoría (`app.fakes.comparador_prueba:build_app`), que inyecta controles y embedder en `app.main.build_app`; ninguna variable de entorno los elige. Producción usa `runtime`, cargada a mano: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
 - Umbral τ configurable (`BIO_UMBRAL_TAU`), calibrado con LFW en FMR 1/10 000 (ADR-0013). Se acepta si distancia coseno ≤ τ (ADR-0021).
-- Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. No calibra hasta que exista el modelo de embeddings (#88).
+- Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. No calibra hasta que exista el adaptador de embeddings (#68); los pesos ya están fijados.
 
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):

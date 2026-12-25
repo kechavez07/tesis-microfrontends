@@ -26,7 +26,7 @@ class ModelsUnavailable(Exception):
 
 
 class _NoModels:
-    """Sin los pesos (#88) no hay decisión: fallo cerrado, nunca un «modo prueba»."""
+    """Sin adaptadores (#68) no hay decisión: fallo cerrado, nunca un «modo prueba»."""
 
     version_modelo = "sin-modelos"
 

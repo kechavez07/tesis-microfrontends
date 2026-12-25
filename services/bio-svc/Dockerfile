@@ -14,7 +14,7 @@ COPY . .
 CMD ["make", "ci"]
 
 # Pesos verificados contra models/manifest.sha256: un hash distinto rompe la construcción (R15).
-# El manifiesto aún no fija ningún peso: antes `bio-svc` debe salir de la publicación en cd.yml.
+# La imagen lleva los pesos, así que no se publica en ningún registro (licencias-modelos.md).
 FROM deps AS models
 COPY app/models_fetch.py ./
 COPY models/manifest.sha256 ./models/
@@ -35,7 +35,7 @@ HEALTHCHECK CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.reque
 CMD ["uvicorn", "--factory", "app.main:build_app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
 
 # SOLO para las pruebas de aceptación del CI (docker-compose.ci.yml). Añade un comparador de prueba
-# que acepta los fotogramas sintéticos de Playwright. Nunca se publica: cd.yml construye "runtime".
+# que acepta los fotogramas sintéticos de Playwright. Nunca se publica: cd.yml no construye bio-svc.
 # El código de producción no contiene ningún "modo prueba": el comparador falso solo existe aquí.
 FROM runtime AS runtime-ci
 # Sobrescribe la etiqueta heredada: deploy.sh y rollback.sh solo aceptan "manual".
