@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
 import anyio.to_thread
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -56,6 +56,10 @@ class AppRepository(
 ):
     """Todo lo que las rutas piden al repositorio."""
 
+    def revoke_session(self, user_id: uuid.UUID, session_id: uuid.UUID, *, reason: str) -> bool:
+        """`REVOCADA` con fecha y motivo (SES-012); `False` si no existe o es de otro usuario."""
+        ...
+
 
 class ClientRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -101,6 +105,12 @@ class ConsentRequest(ClientRequest):
 
 class RevocationRequest(ClientRequest):
     sesion_ref: uuid.UUID = Field(strict=False)  # llega como texto
+
+
+class LogoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    motivo: Literal["LOGOUT"]
 
 
 class PasswordChangeRequest(ClientRequest):
@@ -363,6 +373,16 @@ def create_app(
             bio_token=request.headers.get("x-token-bio"),
             correlation_id=request.state.correlation_id,
         )
+        return Response(status_code=204)
+
+    @app.post("/sesiones/{sesion_ref}/revocacion", status_code=204)
+    def session_revocation(
+        sesion_ref: uuid.UUID,
+        body: LogoutRequest,
+        user_id: Annotated[uuid.UUID, Depends(session_caller)],
+    ):
+        if not repository.revoke_session(user_id, sesion_ref, reason=body.motivo):
+            return _error(404, "no_encontrado")
         return Response(status_code=204)
 
     @app.post("/totp/configuracion")

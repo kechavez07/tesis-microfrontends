@@ -432,6 +432,19 @@ class SqlRepository(UserAdminQueries):
             return False
         return True
 
+    def revoke_session(self, user_id, session_id, *, reason: str) -> bool:
+        """`False` si no existe o es ajena. Una ya revocada conserva su fecha y su motivo."""
+        own = (Session.id == session_id, Session.usuario_id == user_id)
+        with OrmSession(self._engine) as db, db.begin():
+            revoked = db.execute(
+                update(Session)
+                .where(*own, Session.estado != "REVOCADA")
+                .values(estado="REVOCADA", revocada_en=func.now(), motivo_revocacion=reason)
+            )
+            if revoked.rowcount == 1:
+                return True
+            return db.execute(select(Session.id).where(*own)).first() is not None
+
     def replace_provisional_totp(self, user_id: uuid.UUID, key: bytes) -> bool:
         if self._totp_cipher is None:
             raise RuntimeError("falta el cifrador del secreto TOTP")
