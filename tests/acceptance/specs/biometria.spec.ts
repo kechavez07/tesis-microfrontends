@@ -179,7 +179,8 @@ test.describe('biometria', () => {
     const rejected = await search(frameSized);
     expect(rejected.status(), 'frame-sized image').toBe(413);
     expect(await rejected.text()).not.toContain('"data"');
-    // "Not relayed" is internal to the bff.
+    // "Not relayed" is internal, covered by the [BIO-008] block of
+    // services/bff/tests/unit/graphql.http.spec.ts (no token is issued and no service receives it).
     expect((await sessionOf(user.api)).estado).toBe('ACTIVA');
   });
 

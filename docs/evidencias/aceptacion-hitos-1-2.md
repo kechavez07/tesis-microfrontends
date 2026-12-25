@@ -2,7 +2,7 @@
 
 ## Actualización del 2026-12-25 (cierra #72 y #180)
 
-`develop` en `bbb1823` (con #345, #348, #351 y #352). Dos ejecuciones completas, cada una con base nueva: **57 pasan, 2 en `fixme`, 0 fallan**. Este bloque sustituye el estado de las secciones siguientes, que quedan como historial.
+`develop` en `545a74c` (con #345, #348, #351, #352, #355 y #356). Última ejecución completa, con base nueva y `CI=true`: **57 pasan, 2 en `fixme`, 0 fallan, sin reintentos**. Este bloque sustituye el estado de las secciones siguientes, que quedan como historial.
 
 - Recorrido de #180 en verde: primer ingreso completo por las pantallas de `mf-sso` (cambio de contraseña, TOTP, condiciones y rostro sintético) hasta `ACTIVA` (`primer-ingreso.spec.ts`).
 - La cámara se sustituye por un lienzo de color plano y los fotogramas de API son JPEG planos: nunca un rostro (R8). El comparador de `runtime-ci` solo compara píxeles, así que estas pruebas no dicen nada sobre la biometría real.
@@ -15,13 +15,16 @@
 
 ### Cambios tras la revisión de seguridad
 
-- Con `CI` definida, Playwright usa solo el reporter `list`: el HTML guarda lo escrito con `fill()` y el CI lo publica. Comprobado que no se crean `playwright-report` ni `results`.
-- BIO-008 añade un JPEG sintético de 640×480 como variable de `libros(busqueda:)`. **Falla: el `bff` responde 200 en lugar de 413.** Es un defecto del `bff`, en arreglo aparte.
+- Con `CI` definida, Playwright usa solo el reporter `list`: el HTML guarda lo escrito con `fill()` y el CI lo publica. En esa ejecución no se crean `playwright-report` ni `results`.
+- **Riesgo aceptado:** si falla un `fill()`, el reporter `list` escribe el valor en el log del CI, así que puede aparecer una contraseña sintética generada en esa ejecución (comprobado con una marca falsa).
+- BIO-008 añade un JPEG sintético de 640×480 (menos de 100 kB en base64) como variable de `libros(busqueda:)`. Antes de #356 el `bff` respondía 200; ahora responde 413. Que no se reenvía es interno: lo cubre el bloque [BIO-008] de `services/bff/tests/unit/graphql.http.spec.ts`.
 - BIB-003 y BIB-006 limpian sus reservas en un `finally`.
 
-Las dos ejecuciones siguientes son anteriores a estos cambios; falta repetir la suite completa con el arreglo del `bff`.
-
 ### Ejecuciones
+
+La última (2026-12-25, tras #355 y #356) reconstruye las imágenes desde el worktree, con caché de capas, en un proyecto de Compose aislado, con base nueva y `CI=true`.
+
+Antes de la revisión de seguridad hubo otras dos, también en verde (57 y 2), sobre `bbb1823`:
 
 1. **Pasos del job `aceptacion` de `ci.yml`**, desde una copia limpia de los archivos versionados y con las imágenes construidas sin caché. Desviaciones, para no tocar un stack local que usa el nombre `plataforma` de `docker-compose.yml`: `-p` y override (puertos 8443 y 8880, subred, `APP_ORIGIN`, etiquetas de imagen), `BASE_URL` y `HTTP_BASE_URL` acordes, otro nombre para el directorio de secretos y `playwright install` sin `--with-deps` (pide `sudo`). El primer intento no llegó a las pruebas: `archive.ubuntu.com` no respondió al construir `academico-svc`.
 2. **Desde el worktree**, con las mismas imágenes y base nueva. Un intento anterior falló en FE-020 porque la máquina se suspendió a mitad (hueco de 409 s en los healthchecks). A raíz de eso FE-020 usa `test.slow()`; la ejecución 1 es anterior a ese cambio.
@@ -37,6 +40,7 @@ Cada prueba comprueba lo observable; lo interno queda cubierto por una prueba de
 | BIO-001 | `bio-db` guarda solo `nonce_hash` | `services/bio-svc/tests/integration/test_challenges.py` |
 | BIO-004 | `amr = ["pwd","face"]` (se observa que falta `otp`: 403) | `services/auth-svc/tests/integration/test_face_db.py` |
 | BIO-019 | Fila de `reto_liveness` (`proposito`, usuario, `sesion_ref`) | `services/bio-svc/tests/integration/test_api_db.py` (`test_bio_019_the_enrolment_challenge_row_is_bound_to_its_owner`) |
+| BIO-008 | La operación no se reenvía | `services/bff/tests/unit/graphql.http.spec.ts` (bloque [BIO-008]) |
 | BIO-012 | «No se crea plantilla» en los rechazos | `services/bff/tests/unit/face.http.spec.ts` (el `bff` corta el 401 y el 403), `services/auth-svc/tests/unit/test_face.py` |
 | BIO-018 | Borrado físico de la plantilla y auditoría | `services/bio-svc/tests/integration/test_templates.py`, `services/auth-svc/tests/integration/test_first_access_db.py` |
 | SES-008 | `sesion.motivo_revocacion` | `services/auth-svc/tests/integration/test_admin_users_db.py` |
