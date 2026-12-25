@@ -157,10 +157,10 @@ Cada módulo DEBE renderizar en su `shadowRoot`, incluidos sus diálogos, y la c
 
 #### Scenario: [FE-022] Ningún nodo de un módulo queda fuera de su shadowRoot
 - **Nivel**: aceptacion
-- **GIVEN** una sesión `ACTIVA` con rol ESTUDIANTE
-- **WHEN** recorre `/academico` y `/biblioteca` y abre un diálogo en cada módulo
-- **THEN** `mf-academico` y `mf-biblioteca` tienen `shadowRoot` abierto y los nodos del diálogo están dentro de ese `shadowRoot`
-- **AND** los hijos de `document.body` y los `<style>` de `document.head` son los mismos antes y después de abrir los diálogos
+- **GIVEN** una sesión `ACTIVA` con rol ESTUDIANTE y el shell cargado en `/`
+- **WHEN** abre `/academico` y «Mis calificaciones», y en `/biblioteca` busca, reserva y cancela un libro
+- **THEN** `mf-academico` y `mf-biblioteca` tienen `shadowRoot` abierto, su contenido está dentro de él y el elemento no tiene hijos fuera
+- **AND** los hijos de `document.body` y los `<style>` de `document.head` son los mismos antes y después del recorrido
 
 #### Scenario: [FE-023] La composición no produce violaciones de la CSP
 - **Nivel**: aceptacion

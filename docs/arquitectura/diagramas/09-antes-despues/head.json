@@ -461,7 +461,7 @@
       "title": "Altos corregidos",
       "items": [
         "#6 Enrolamiento solo con sesión pwd+otp",
-        "#7 Cambio de contraseña requiere la actual y revoca todas las sesiones",
+        "#7 Cambio de contraseña requiere la actual; solo en el primer ingreso (con sesión activa, trabajo futuro)",
         "#8 Autorización por rol y propiedad en cada servicio",
         "#9 Contadores por cuenta (rostro: 5 → 30 s; 50 → solo TOTP y reenrolamiento); límite por IP: descartado (ADR-0018)",
         "#10 Unicidad interna; revisión manual; respuesta genérica"

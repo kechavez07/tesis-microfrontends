@@ -85,7 +85,7 @@
       "id": "t14",
       "from": "activa",
       "to": "revocada",
-      "label": "T14 · Logout, cambio de contraseña, revocación por Administrador, revocación de consentimiento"
+      "label": "T14 · Logout, revocación por Administrador, revocación de consentimiento"
     },
     {
       "id": "t15c",

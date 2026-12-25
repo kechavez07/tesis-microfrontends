@@ -3,7 +3,7 @@
   "diagram_type": "sequence",
   "meta": {
     "title": "Propagación de sesión 04a — Cookie, sesión y CSRF en el bff (pasos 1–9)",
-    "subtitle": "Caso: consulta «Mis préstamos» desde mf-biblioteca (Angular). Ningún token llega al navegador.",
+    "subtitle": "Caso: consulta «Mis reservas» desde mf-biblioteca (Angular). Ningún token llega al navegador.",
     "output": "diagramas/04-propagacion-sesion/04a-sesion-csrf.html",
     "locale": "es",
     "quality_profile": "showcase",
@@ -120,8 +120,8 @@
       "from": "usuario",
       "to": "mf-biblioteca",
       "y": 180,
-      "label": "1 · abre «Mis préstamos»",
-      "note": "2 · mf-biblioteca → HttpInterceptor / apollo-angular: construye la operación query MisPrestamos"
+      "label": "1 · abre «Mis reservas»",
+      "note": "2 · mf-biblioteca → HttpInterceptor / apollo-angular: construye la operación query MisReservas"
     },
     {
       "id": "m02",

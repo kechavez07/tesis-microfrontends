@@ -334,7 +334,7 @@ paths:
         '401':
           description: |
             Verificación no superada (BIO-005), también cuando `bio-svc` rechaza la captura en los
-            controles 1–4 (una cara, celular, mascarilla o gafas de sol, gesto): cuenta como fallo
+            controles 1–4 (una cara, celular, cara sin landmarks, gesto): cuenta como fallo
             facial, registra `FALLO_PAD` y `puntaje_match` nulo, y nunca responde 403 (BIO-034).
             `siguiente_factor = TOTP` solo cuando este fallo deshabilitó la biometría (BIO-010).
           content:
