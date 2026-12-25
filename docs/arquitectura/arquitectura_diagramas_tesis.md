@@ -159,7 +159,7 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 16. `mf-sso` → `bff`: `POST /bff/auth/face/verify` `multipart/form-data {challenge_id, nonce, frames[]}`; tamaño máximo validado en `edge-proxy` y `bff`.
 17. `bff` → `auth-svc` → `bio-svc`: reenvío binario (token interno `aud=bio-svc`).
 18. `bio-svc` → `bio-db`: validar nonce (existe, pertenece al usuario y a la presesión, no expirado, no consumido) y marcarlo consumido atómicamente.
-19. `bio-svc`: controles en orden, hasta el primer fallo (ADR-0017): exactamente una cara → sin celular → sin mascarilla ni gafas de sol → gesto del reto a través de la secuencia → PAD pasivo Silent-Face por fotograma → embedding ArcFace (512-D).
+19. `bio-svc`: controles en orden, hasta el primer fallo (ADR-0017): exactamente una cara → sin celular → cara con landmarks → gesto del reto a través de la secuencia → PAD pasivo Silent-Face con la media de los fotogramas → embedding ArcFace (512-D).
 20. `bio-svc` → `bio-db`: leer plantilla cifrada; descifrar AES-256-GCM en memoria con la clave del Docker secret (`key_id`, AAD = `usuario_id‖version_modelo`).
 21. `bio-svc`: distancia coseno ArcFace (DeepFace) ≤ umbral τ calibrado (FMR 1/10 000, LFW) (ADR-0021); descartar fotogramas y embedding de la memoria.
 22. `bio-svc` → `auth-svc`: `{pad_ok, reto_ok, match, puntaje}`, con `puntaje` = distancia coseno (nunca el embedding ni imágenes).
@@ -195,10 +195,10 @@ Usuario · `mf-sso` (dentro del `shell`) · `edge-proxy` · `bff` · `session-st
 **Participantes**
 Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesión + enrutador GraphQL) · `session-store` · `biblioteca-svc` (Laravel) · `biblioteca-db`
 
-**Mensajes — flujo principal (consulta "mis préstamos")**
+**Mensajes — flujo principal (consulta "mis reservas")**
 
-1. Usuario → `mf-biblioteca`: abre "Mis préstamos".
-2. `mf-biblioteca` → `HttpInterceptor` / apollo-angular: construye la operación `query MisPrestamos`.
+1. Usuario → `mf-biblioteca`: abre "Mis reservas".
+2. `mf-biblioteca` → `HttpInterceptor` / apollo-angular: construye la operación `query MisReservas`.
 3. Interceptor: obtiene `csrfToken` del contrato del shell (`window.__shell.getCsrfToken()` o evento) y añade `X-CSRF-Token`; `withCredentials: true`.
 4. `mf-biblioteca` → `edge-proxy`: `POST /graphql/biblioteca` (JSON, `Content-Type: application/json`), la cookie `__Host-sid` la adjunta el navegador.
 5. `edge-proxy` → `bff`: reenvío + `X-Request-Id`.
@@ -209,7 +209,7 @@ Usuario · `mf-biblioteca` (Angular) · `shell` · `edge-proxy` · `bff` (sesió
 10. `bff`: emite JWT interno ES256, cabecera `{alg: ES256, typ: at+jwt, kid}`, claims `{iss: https://bff.internal, sub, aud: biblioteca-svc, roles, amr, iat, exp ≤ iat + 300 s, jti}`.
 11. `bff` → `biblioteca-svc` (alcanzado a través de `biblioteca-web`, nginx → php-fpm): `POST /graphql` solo con las cabeceras de la lista blanca —`Authorization: Bearer <token interno>`, `X-Request-Id` y `Content-Type`— y cuerpo `{query, variables, operationName}`; se descartan `Cookie`, `X-CSRF-Token`, `X-User-Id` y cualquier `Authorization` del navegador (TOK-015).
 12. `biblioteca-svc`: middleware valida firma con JWKS en caché (refresca si el `kid` es desconocido), lista blanca de `alg` (ES256), `iss`, `aud = biblioteca-svc`, `typ`, `exp` (tolerancia de reloj ≤ 30 s) y `exp - iat ≤ 300`; fallo cerrado.
-13. `biblioteca-svc`: autorización por rol y por propiedad del recurso (`prestamo.usuario_id = sub`, prevención de IDOR).
+13. `biblioteca-svc`: autorización por rol y por propiedad del recurso (`reserva.usuario_ref = sub`, prevención de IDOR).
 14. `biblioteca-svc` → `biblioteca-db`: consulta.
 15. `biblioteca-svc` → `bff` → `edge-proxy` → `mf-biblioteca`: respuesta GraphQL. El `bff` conserva `data` y reconstruye cada error con un código de la lista del módulo y el mensaje del catálogo; descarta trazas, `locations` y cualquier otra extensión (ADR-0023).
 16. `mf-biblioteca`: renderiza.
@@ -361,7 +361,7 @@ TB1 Internet ↔ Borde · TB2 Borde ↔ Aplicación · TB3 Aplicación ↔ Encla
 |---|---|---|
 | `sess:{sid_hash}` | `{usuario_id, roles, estado, amr, csrf_secret, creada_en, expira_absoluta}` | Inactividad 900 s (deslizante), tope absoluto 8 h; en `PENDIENTE_ENROLAMIENTO`, tope absoluto 15 min desde su creación (SES-017) |
 | `presess:{presid_hash}` | `{usuario_ref, siguiente_factor, creada_en}` | 300 s |
-| `user_sessions:{usuario_id}` | Conjunto de `sid_hash` | Para revocación masiva (cambio de contraseña, acción de admin) |
+| `user_sessions:{usuario_id}` | Conjunto de `sid_hash` | Para revocación masiva (acción de admin) |
 
 **Metadatos de firma (dueño: `bff`)**
 `clave_firma`: `kid` · `alg` (ES256) · `jwk_publica` JSONB · `estado` ENUM(PUBLICADA, FIRMANDO, RETIRADA) · `activada_en` · `retirada_en` — la clave privada vive en Docker secret.
@@ -390,7 +390,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
    - *Decisión:* ¿acepta? **No** → no se continúa: la sesión sigue en `PENDIENTE_ENROLAMIENTO` y solo queda cerrar sesión (BIO-013). **Sí** → `auth-svc` registra `consentimiento_biometrico` con versión, IP y hash de evidencia.
 4. **Solicitud de reto** — `bff` → `auth-svc` → `bio-svc` genera reto con nonce (60 s) igual que en el login, con sesión `PENDIENTE_ENROLAMIENTO` (BIO-023) o `ACTIVA` (BIO-019).
 5. **Captura** — `mf-sso` captura N fotogramas siguiendo el gesto; envío `multipart` a `/bff/auth/face/enroll`.
-6. **Validación de reto y PAD** — `bio-svc` consume el nonce y ejecuta los controles 1–5 en el orden de ADR-0017: una cara, sin celular, sin mascarilla ni gafas de sol, gesto y PAD pasivo.
+6. **Validación de reto y PAD** — `bio-svc` consume el nonce y ejecuta los controles 1–5 en el orden de ADR-0017: una cara, sin celular, cara con landmarks, gesto y PAD pasivo. La versión 1 no detecta mascarilla ni gafas de sol.
    - *Decisión:* ¿supera? **No** → registrar intento y volver a 4 (reto nuevo), máx. 3 por sesión de enrolamiento → al agotar, fin con aviso.
 7. **Control de calidad** — Un solo rostro, pose frontal dentro de tolerancia, nitidez, iluminación, distancia interocular mínima.
    - *Decisión:* ¿calidad suficiente? **No** → volver a 4 con guía.
@@ -462,7 +462,7 @@ Usuario · `mf-sso` · `bff` · `auth-svc` · `bio-svc` · Administrador (solo p
 | Cualquier presesión (`presid`) → ANÓNIMO | TTL 300 s agotado o 5.º TOTP fallido en la presesión (AUT-011) | Se elimina `presid` |
 | ACTIVA → ACTIVA | Petición válida | Renueva TTL de inactividad |
 | ACTIVA → EXPIRADA | 15 min sin actividad o 8 h absolutas | `session:ended` por `BroadcastChannel` |
-| ACTIVA → REVOCADA | Logout, cambio de contraseña, revocación por Administrador, revocación de consentimiento | Elimina de Redis; `revocada_en`, `motivo_revocacion`; revoca todas las sesiones del usuario cuando aplica |
+| ACTIVA → REVOCADA | Logout, revocación por Administrador, revocación de consentimiento | Elimina de Redis; `revocada_en`, `motivo_revocacion`; revoca todas las sesiones del usuario cuando aplica |
 | Cualquiera → CUENTA_BLOQUEADA | Administrador suspende, o 5 fallos de contraseña o de TOTP (15 min; AUT-012, AUT-013) | La suspensión revoca las sesiones activas (ADM-006) |
 | EXPIRADA / REVOCADA → ANÓNIMO | Siguiente petición | Cookie expirada |
 
@@ -492,7 +492,7 @@ Shell + 4 MFE (mismo origen) → `edge-proxy` TLS → `bff` (cookie HttpOnly, CS
 | #4 Crítica — Liveness solo en el navegador | Conteo de parpadeos en cliente | Reto aleatorio con nonce generado y validado en servidor | 3 |
 | #5 Crítica — Clave JWT por defecto, DEBUG | `SECRET_KEY` por defecto | Claves ES256 y AES en Docker secrets; arranque falla si faltan | 10 |
 | #6 Alta — `capture-registration` sin autenticación | Cualquiera añade su rostro a otra cuenta | Enrolamiento solo con sesión `pwd+otp` | 7 |
-| #7 Alta — Cambio de contraseña sin la actual | `PUT /users/me` | Requiere contraseña actual y revoca todas las sesiones | 8 |
+| #7 Alta — Cambio de contraseña sin la actual | `PUT /users/me` | Requiere la contraseña actual; solo existe en el primer ingreso (con sesión activa, trabajo futuro) | 8 |
 | #8 Alta — IDOR en `GET /users/{id}` | Perfil de cualquier usuario | Autorización por rol y propiedad en cada servicio | 4 |
 | #9 Alta — Sin rate limiting | Constante sin uso | Contadores por cuenta (rostro: 5 → 30 s; 50 → solo TOTP y reenrolamiento; contraseña y TOTP: 5 → 15 min); límite por IP: descartado (ADR-0018) | 3, 6, 8 |
 | #10 Alta — Oráculo de unicidad | Devuelve UUID dueño del rostro | Unicidad interna; revisión manual; respuesta genérica | 7 |

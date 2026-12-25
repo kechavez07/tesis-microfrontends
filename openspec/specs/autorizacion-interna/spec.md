@@ -58,7 +58,7 @@ Cada servicio DEBE autorizar por rol y comprobar la propiedad del recurso.
 
 #### Scenario: [TOK-009] Acceso al recurso de otro usuario se rechaza (IDOR)
 - **Nivel**: servicio
-- **WHEN** el estudiante A pide por ID un préstamo o una calificación del estudiante B
+- **WHEN** el estudiante A pide por ID una reserva o una calificación del estudiante B
 - **THEN** recibe `FORBIDDEN` y se registra en auditoría
 
 #### Scenario: [TOK-010] Rol insuficiente devuelve FORBIDDEN

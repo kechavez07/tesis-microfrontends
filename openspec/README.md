@@ -36,6 +36,6 @@ Las capacidades de dominio (académico, biblioteca, administración) todavía no
 
 ## Reglas
 - Un escenario por comportamiento observable. Nada de "funciona correctamente".
-- Los IDs no se reutilizan; un escenario retirado se marca `(retirado)` en su título y su ID queda ocupado.
+- Los IDs no se reutilizan; un escenario retirado se marca `(retirado)` en su título mientras alguna prueba lo cite. Cuando la prueba se borra, el escenario se elimina; su ID sigue ocupado y consta en el cambio archivado que lo retiró.
 - Cambiar un escenario vigente requiere un cambio en `changes/` y, si afecta una decisión D1–D12, un ADR.
 - `python3 scripts/trazabilidad.py --escribir` genera `docs/evidencias/trazabilidad.md`: es la evidencia para el capítulo de validación de la tesis.

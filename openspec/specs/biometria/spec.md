@@ -56,7 +56,7 @@ El sistema DEBE ejecutar PAD pasivo, verificación del gesto activo, control de 
 - **THEN** el `bff` la rechaza (tamaño o tipo) y no la reenvía a ningún servicio
 
 ### Requisito: Controles de la captura en orden
-`bio-svc` DEBE ejecutar sobre los fotogramas, en este orden y deteniéndose en el primer fallo: (1) exactamente una cara, (2) sin celular, (3) sin mascarilla ni gafas de sol (los lentes de receta se permiten), (4) gesto del reto, (5) PAD y (6) ArcFace. Un control fallido es una decisión, no un error: en el login responde 200 con `DecisionVerificacion`, donde todo control fallido o no ejecutado vale `false` y `puntaje` es `null` si ArcFace no se ejecutó. `auth-svc` lo cuenta como fallo facial y el navegador no sabe qué control falló.
+`bio-svc` DEBE ejecutar sobre los fotogramas, en este orden y deteniéndose en el primer fallo: (1) exactamente una cara, (2) sin celular, (3) cara con landmarks (la versión 1 no detecta mascarilla ni gafas de sol, ADR-0017), (4) gesto del reto, (5) PAD y (6) ArcFace. Un control fallido es una decisión, no un error: en el login responde 200 con `DecisionVerificacion`, donde todo control fallido o no ejecutado vale `false` y `puntaje` es `null` si ArcFace no se ejecutó. `auth-svc` lo cuenta como fallo facial y el navegador no sabe qué control falló.
 
 Cada control tiene un identificador interno estable, que `bio-svc` escribe solo en su log (campo `control` de los eventos `verificacion` y `enrolamiento`, R11) y nunca en una respuesta; `motivo` es el valor del 422 de `/enrolamientos` (BIO-036):
 
@@ -64,7 +64,7 @@ Cada control tiene un identificador interno estable, que `bio-svc` escribe solo 
 |---|---|---|---|
 | 1 | Exactamente una cara | `single_face` | `FALLO_CALIDAD` |
 | 2 | Sin celular | `no_phone` | `FALLO_PAD` |
-| 3 | Sin mascarilla ni gafas de sol | `no_occlusion` | `FALLO_CALIDAD` |
+| 3 | Cara con landmarks | `no_occlusion` | `FALLO_CALIDAD` |
 | 4 | Gesto del reto | `gesture` | `FALLO_GESTO` |
 | 5 | PAD | `liveness` | `FALLO_PAD` |
 | 6 | ArcFace | — (no es un control de captura: decide `match`) | — |
@@ -83,9 +83,9 @@ Cada control tiene un identificador interno estable, que `bio-svc` escribe solo 
 - **THEN** responde 200 `{pad_ok: false, reto_ok: false, match: false, puntaje: null}`
 - **AND** no se ejecutan los controles 3 a 6 y el nonce queda consumido
 
-#### Scenario: [BIO-032] Una cara cubierta con mascarilla o gafas de sol se rechaza
+#### Scenario: [BIO-032] Una cara sin landmarks se rechaza
 - **Nivel**: servicio
-- **GIVEN** un reto `LOGIN` vigente y unos fotogramas con una sola cara, sin celular, donde se detecta mascarilla o gafas de sol
+- **GIVEN** un reto `LOGIN` vigente y unos fotogramas con una sola cara, sin celular, donde en alguno no se obtienen landmarks de la cara
 - **WHEN** `auth-svc` llama a `POST /verificaciones`
 - **THEN** responde 200 `{pad_ok: false, reto_ok: false, match: false, puntaje: null}`
 - **AND** no se ejecutan los controles 4 a 6 y el nonce queda consumido

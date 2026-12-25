@@ -221,7 +221,7 @@
       "from": "mf-biblioteca",
       "to": "usuario",
       "y": 940,
-      "label": "16 · renderiza «Mis préstamos»"
+      "label": "16 · renderiza «Mis reservas»"
     },
     {
       "id": "m13b",
@@ -309,7 +309,7 @@
       "items": [
         "12 · middleware valida firma con JWKS en caché (refresca si el kid es desconocido)",
         "12 · lista blanca de alg (ES256), iss, aud = biblioteca-svc, typ, exp (tolerancia de reloj ≤ 30 s) y exp - iat ≤ 300; fallo cerrado",
-        "13 · autorización por rol y por propiedad: prestamo.usuario_id = sub (prevención de IDOR)"
+        "13 · autorización por rol y por propiedad: reserva.usuario_ref = sub (prevención de IDOR)"
       ]
     },
     {

@@ -27,7 +27,7 @@ Orden de lo más barato a lo más caro: si falla un control, no se ejecutan los 
 |---|---|---|---|
 | 1 | Exactamente una cara | Detector facial de MediaPipe (más de una cara → rechazo) | Rechazo |
 | 2 | Sin celular en la imagen | MediaPipe Object Detector (EfficientDet-Lite, COCO), clase `cell phone` | Rechazo; refuerza el PAD |
-| 3 | Sin mascarilla ni gafas de sol | Oclusión por landmarks (MediaPipe Face Landmarker); los lentes de receta se permiten | Rechazo |
+| 3 | La cara tiene landmarks (versión 1) | MediaPipe Face Landmarker; no detecta mascarilla ni gafas de sol | Rechazo si no hay landmarks |
 | 4 | Gesto activo correcto | MediaPipe Face Landmarker en Python sobre los fotogramas | Rechazo si no coincide con el reto |
 | 5 | No es foto ni video (PAD) | Silent-Face | Rechazo si falla |
 | 6 | Es la persona registrada | **ArcFace con DeepFace** (`model_name="ArcFace"`, distancia coseno, `align=True`); aceptar si la distancia ≤ τ | Acepta / rechaza |
@@ -51,6 +51,8 @@ Motivo de descartar YOLO: la detección de personas se resuelve mejor contando c
 6. Si sobra tiempo: RetinaFace como detector para el recorte final de ArcFace.
 
 Limitación a mencionar en la tesis: un cambio grande de aspecto (afeitarse la barba) puede provocar un falso rechazo; las salidas son TOTP y la revocación con nuevo registro.
+
+Otra limitación a mencionar (decisión del 25-dic, #68): la versión 1 no detecta mascarilla ni gafas de sol. Los landmarks no lo permiten y las heurísticas detectaron 23 de 49 gafas y 11 de 24 mascarillas. Queda como trabajo futuro (ADR-0017).
 
 **Enrolamiento obligatorio (decisión del 3-dic):** se justifica como caso de estudio con participantes voluntarios que firman un consentimiento informado de investigación. La recoge ADR-0016, que modifica D10/R8 y la alternativa TOTP de D9. Se mantienen TOTP como respaldo ante fallos (D11) y la revocación en «Mi cuenta». Mencionarlo en Limitaciones.
 

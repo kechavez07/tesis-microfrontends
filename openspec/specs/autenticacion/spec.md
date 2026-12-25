@@ -64,18 +64,16 @@ El sistema DEBE aceptar TOTP RFC 6238 con ventana ±1 paso y rechazar la reutili
 - **THEN** se rechaza y se registra `FALLO_CREDENCIAL`
 
 ### Requisito: Cambio de contraseña seguro
-El sistema DEBE exigir la contraseña actual y revocar todas las sesiones del usuario al cambiarla.
+El sistema DEBE exigir la contraseña actual al cambiarla. El cambio solo existe en el primer ingreso; cambiarla con sesión `ACTIVA`, y revocar entonces las demás sesiones, queda como trabajo futuro.
 
 #### Scenario: [AUT-009] Cambio sin contraseña actual se rechaza
 - **Nivel**: servicio
 - **WHEN** se solicita cambiar la contraseña sin la actual o con una incorrecta
 - **THEN** se rechaza sin modificar el hash
 
-#### Scenario: [AUT-010] Cambio de contraseña revoca sesiones
-- **Nivel**: aceptacion
-- **GIVEN** un usuario con sesiones activas en dos navegadores
-- **WHEN** cambia su contraseña desde uno
-- **THEN** la siguiente petición del otro navegador recibe 401
+#### Scenario: [AUT-010] Cambio de contraseña revoca sesiones (retirado)
+- **Nivel**: servicio
+- Retirado (#357): no hay cambio de contraseña con sesión `ACTIVA`. Este bloque se elimina cuando `qa-aceptacion` borre su `test.fixme`; el ID no se reutiliza.
 
 ### Requisito: Límite de intentos de TOTP por presesión y por cuenta
 El sistema DEBE eliminar la presesión tras 5 códigos TOTP fallidos en ella, y DEBE bloquear la cuenta 15 min tras 5 fallos de TOTP acumulados en la cuenta, aunque se repartan entre presesiones distintas. Durante el bloqueo, el paso de contraseña DEBE responder la misma respuesta uniforme de [AUT-004] y el paso TOTP DEBE rechazar incluso un código válido.
