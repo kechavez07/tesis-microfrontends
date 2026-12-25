@@ -247,6 +247,139 @@ class TestCiRepositorio(unittest.TestCase):
                 self.assertGreater(cmds.find(prueba), instalacion.start(), "instala después de probar")
 
 
+def render(valor, unidad):
+    """What a workflow value becomes for one unit of the matrix.
+
+    Covers the operators these workflows use; step outputs are replaced by a placeholder.
+    """
+    def evaluar(expr):
+        expr = re.sub(r"steps\.[\w.-]+", repr("<step>"), expr)
+        expr = expr.replace("matrix.unidad", repr(unidad)).replace("&&", " and ").replace("||", " or ")
+        expr = re.sub(r"!(?!=)", " not ", expr)
+        return eval(expr.strip(), {"__builtins__": {}, "format": lambda s, *a: s.format(*a)})
+
+    if not isinstance(valor, str):
+        return valor
+    entera = re.fullmatch(r"\$\{\{((?:(?!\}\}).)*)\}\}", valor.strip())
+    if entera:
+        return evaluar(entera[1])
+    return re.sub(r"\$\{\{(.*?)\}\}", lambda m: str(evaluar(m[1])), valor)
+
+
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiBioSvcSinCache(unittest.TestCase):
+    """The bio-svc image carries weights that cannot be redistributed and the repository is
+    public, so nothing of it leaves the runner (#360; licencias-modelos.md, consequence 2)."""
+
+    def setUp(self):
+        self.unidades = json.loads((RAIZ / ".github/unidades.json").read_text())
+        self.job = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())["jobs"]["unidad"]
+        self.builds = [p for p in self.job["steps"] if "build-push-action" in p.get("uses", "")]
+        self.assertEqual([p["with"]["target"] for p in self.builds], ["test", "runtime"])
+
+    def con(self, paso, clave, unidad):
+        return render(paso["with"].get(clave, ""), unidad)
+
+    def test_bio_svc_no_escribe_en_cache_ni_en_un_registro(self):
+        for paso in self.builds:
+            for clave in ("cache-to", "push", "outputs"):
+                with self.subTest(paso["name"], clave=clave):
+                    self.assertFalse(self.con(paso, clave, "bio-svc"))
+
+    def test_bio_svc_tampoco_lee_la_cache(self):
+        """Nothing refreshes it any more: reading would reuse the old entries until eviction."""
+        for paso in self.builds:
+            with self.subTest(paso["name"]):
+                self.assertFalse(self.con(paso, "cache-from", "bio-svc"))
+
+    def test_las_demas_unidades_conservan_su_cache(self):
+        pruebas, runtime = self.builds
+        for unidad in sorted(set(self.unidades) - {"bio-svc"}):
+            with self.subTest(unidad):
+                origen = f"type=gha,scope={unidad}"
+                self.assertEqual(self.con(pruebas, "cache-to", unidad), f"{origen},mode=max")
+                self.assertEqual(self.con(pruebas, "cache-from", unidad), origen)
+                self.assertEqual(self.con(runtime, "cache-from", unidad), origen)
+
+    def test_solo_bio_svc_informa_del_disco_libre_tras_construir(self):
+        """The first build with the big image must show how much room the runner had left."""
+        nombres = [p.get("uses", "") + p.get("run", "") for p in self.job["steps"]]
+        discos = [i for i, texto in enumerate(nombres) if "df -h /" in texto]
+        self.assertEqual(len(discos), 1, "falta el paso `df -h /`")
+        self.assertGreater(discos[0], self.job["steps"].index(self.builds[-1]))
+        # `always()`: a build that runs out of space is exactly when the figure matters.
+        condicion = self.job["steps"][discos[0]].get("if", "")
+        self.assertIn("always()", condicion)
+        for unidad in ("bio-svc", "auth-svc"):
+            corre = render(condicion.replace("always()", "True"), unidad)
+            self.assertEqual(bool(corre), unidad == "bio-svc", unidad)
+
+    def test_bio_svc_no_sube_el_registro_de_build(self):
+        """build-push-action uploads a `.dockerbuild` artifact unless told not to."""
+        for paso in self.builds:
+            env = {**self.job.get("env", {}), **paso.get("env", {})}
+            with self.subTest(paso["name"]):
+                subir = str(render(env.get("DOCKER_BUILD_RECORD_UPLOAD", "true"), "bio-svc"))
+                self.assertEqual(subir.lower(), "false")
+
+    def test_el_job_unidad_no_sube_artefactos_de_bio_svc(self):
+        for paso in self.job["steps"]:
+            if "upload-artifact" in paso.get("uses", ""):
+                # Without an `if` it uploads for every unit; write the `if` as `${{ … }}`.
+                self.assertIn("if", paso)
+                self.assertFalse(render(paso["if"], "bio-svc"))
+
+    def test_ningun_workflow_saca_imagenes_por_linea_de_ordenes(self):
+        for ruta in sorted((RAIZ / ".github/workflows").glob("*.yml")):
+            for nombre, job in yaml.safe_load(ruta.read_text())["jobs"].items():
+                cmds = "\n".join(p.get("run", "") for p in job.get("steps", []))
+                with self.subTest(f"{ruta.name}:{nombre}"):
+                    self.assertNotRegex(cmds, r"docker (image )?(push|save)|--push\b|--cache-to")
+
+    def test_el_compose_de_ci_no_exporta_cache_de_bio_svc(self):
+        """The acceptance job builds bio-svc with `docker compose build`."""
+        compose = yaml.safe_load((RAIZ / "infra/compose/docker-compose.ci.yml").read_text())
+        for nombre in ("bio-svc", "bio-migrate"):
+            with self.subTest(nombre):
+                self.assertNotIn("cache_to", compose["services"][nombre].get("build", {}))
+
+
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestFiltrosContratos(unittest.TestCase):
+    """A contract change must run the tests of the service that implements it (#360)."""
+
+    def setUp(self):
+        self.filtros = yaml.safe_load((RAIZ / ".github/filters.yml").read_text())
+
+    def unidades(self, ruta):
+        """Filters matching a path, with the `*` and `**` globs the file uses."""
+        def planos(lista):
+            return [p for x in lista for p in (planos(x) if isinstance(x, list) else [x])]
+
+        def patron(glob):
+            partes = re.split(r"(\*\*|\*)", glob)
+            return "".join({"**": ".*", "*": "[^/]*"}.get(p, re.escape(p)) for p in partes)
+
+        return {nombre for nombre, globs in self.filtros.items()
+                if any(re.fullmatch(patron(g), ruta) for g in planos(globs))}
+
+    def test_el_contrato_auth_bio_prueba_bio_svc(self):
+        self.assertIn("bio-svc", self.unidades("contracts/openapi/auth-bio.yaml"))
+
+    def test_el_contrato_auth_svc_prueba_auth_svc(self):
+        self.assertIn("auth-svc", self.unidades("contracts/openapi/auth-svc.yaml"))
+
+    def test_el_contrato_auth_bio_prueba_tambien_a_su_cliente(self):
+        self.assertIn("auth-svc", self.unidades("contracts/openapi/auth-bio.yaml"))
+
+    def test_un_contrato_ajeno_no_los_prueba(self):
+        """Guards against widening the filters to `contracts/**`."""
+        self.assertNotIn("bio-svc", self.unidades("contracts/openapi/auth-svc.yaml"))
+        for unidad in ("bio-svc", "auth-svc"):
+            with self.subTest(unidad):
+                self.assertNotIn(unidad, self.unidades("contracts/openapi/bff-auth.yaml"))
+
+
 class TestCiSinOmisiones(unittest.TestCase):
     """Without PyYAML most of this file is skipped and the job stays green."""
 
