@@ -71,8 +71,9 @@ test.describe('biometria', () => {
     });
     expect(forbidden.status()).toBe(403);
     expect(await forbidden.json()).toEqual({ error: 'prohibido' });
-    // "No template is created" on the rejected calls is internal: they never reach bio-svc
-    // (services/auth-svc/tests/unit/test_face.py and test_consent.py, [BIO-012]).
+    // "No template is created" on the rejected calls is internal: the bff cuts the 401 and 403 above
+    // without relaying (services/bff/tests/unit/face.http.spec.ts), and auth-svc refuses too
+    // (services/auth-svc/tests/unit/test_face.py).
   });
 
   test('[BIO-001] Reto emitido solo con sesión pendiente', async ({ playwright, browser, baseURL }) => {
@@ -132,7 +133,7 @@ test.describe('biometria', () => {
 
   test('[BIO-008] Las imágenes no viajan por GraphQL', async ({ playwright, browser, baseURL }) => {
     const user = await newUser(playwright, browser, baseURL!);
-    // A JPEG of synthetic noise, the size of a camera frame: never a face (R8).
+    // Synthetic JPEGs, never a face (R8). Noise barely compresses, so it is far over the size limit.
     const page = await browser.newPage();
     const image = await page.evaluate(() => {
       const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
@@ -142,8 +143,21 @@ test.describe('biometria', () => {
       context.putImageData(pixels, 0, 0);
       return canvas.toDataURL('image/jpeg');
     });
+    // A smooth gradient compresses like a real 640x480 camera frame.
+    const frameSized = await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+      const context = canvas.getContext('2d')!;
+      const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+      gradient.addColorStop(0, '#204060');
+      gradient.addColorStop(1, '#e0c0a0');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg');
+    });
     await page.close();
     expect(image.length).toBeGreaterThan(100_000);
+    expect(frameSized).toMatch(/^data:image\/jpeg;base64,/);
+    expect(frameSized.length).toBeLessThan(100_000);
 
     // WHEN se intenta enviar una imagen como variable de una operación en `/graphql/*`
     for (const module of ['admin', 'academico', 'biblioteca']) {
@@ -155,6 +169,17 @@ test.describe('biometria', () => {
       expect(response.status(), module).toBe(413);
       expect(await response.text(), module).not.toContain('"data"');
     }
+    // The same for a frame-sized image in a valid operation; a text search proves it is valid.
+    const search = (term: string) =>
+      user.api.post('/graphql/biblioteca', {
+        headers: { 'x-csrf-token': user.csrf },
+        data: { query: 'query ($i: String) { libros(busqueda: $i) { total } }', variables: { i: term } },
+      });
+    expect((await (await search('soledad')).json()).data.libros.total).toBeGreaterThan(0);
+    const rejected = await search(frameSized);
+    expect(rejected.status(), 'frame-sized image').toBe(413);
+    expect(await rejected.text()).not.toContain('"data"');
+    // "Not relayed" is internal to the bff.
     expect((await sessionOf(user.api)).estado).toBe('ACTIVA');
   });
 

@@ -9,7 +9,10 @@ export default defineConfig({
   fullyParallel: false,          // los flujos de sesión comparten estado en Redis
   workers: 1,                    // los archivos comparten cuentas semilla y el administrador
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'results/junit.xml' }]],
+  // The HTML report stores every value typed with fill(), passwords included, and CI publishes it.
+  reporter: process.env.CI
+    ? 'list'
+    : [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'results/junit.xml' }]],
   use: {
     baseURL: process.env.BASE_URL ?? 'https://localhost',
     ignoreHTTPSErrors: true,     // certificado local de desarrollo

@@ -64,19 +64,22 @@ test.describe('biblioteca', () => {
     // GIVEN un docente semilla en `/biblioteca` y el libro `BIB-0001` con `disponibles = 3`
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     await cancelAll(teacher);
-    const page = await teacher.page(browser);
-    await page.goto('/biblioteca');
-    const book = books(page).filter({ hasText: TITLE });
-    await expect(book).toContainText('3 de 3 disponibles');
+    try {
+      const page = await teacher.page(browser);
+      await page.goto('/biblioteca');
+      const book = books(page).filter({ hasText: TITLE });
+      await expect(book).toContainText('3 de 3 disponibles');
 
-    // WHEN lo reserva
-    await page.getByRole('button', { name: `Reservar ${TITLE}` }).click();
+      // WHEN lo reserva
+      await page.getByRole('button', { name: `Reservar ${TITLE}` }).click();
 
-    // THEN ve la reserva en estado `ACTIVA`
-    await expect(reservations(page).filter({ hasText: TITLE }).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
-    // AND el libro muestra `disponibles = 2`
-    await expect(book).toContainText('2 de 3 disponibles');
-    await cancelAll(teacher);
+      // THEN ve la reserva en estado `ACTIVA`
+      await expect(reservations(page).filter({ hasText: TITLE }).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
+      // AND el libro muestra `disponibles = 2`
+      await expect(book).toContainText('2 de 3 disponibles');
+    } finally {
+      await cancelAll(teacher);
+    }
   });
 
   test('[BIB-006] Cada usuario ve solo sus reservas', async ({ playwright, browser, baseURL }) => {
@@ -85,22 +88,25 @@ test.describe('biblioteca', () => {
     const teacher = await signIn(playwright, browser, baseURL!, email('docente.primero'));
     await cancelAll(student);
     await cancelAll(teacher);
-    const own = await reserve(student, 'BIB-0001');
-    await reserve(teacher, 'BIB-0002');
+    try {
+      const own = await reserve(student, 'BIB-0001');
+      await reserve(teacher, 'BIB-0002');
 
-    // WHEN el estudiante abre «Mis reservas»
-    const page = await student.page(browser);
-    await page.goto('/biblioteca');
+      // WHEN el estudiante abre «Mis reservas»
+      const page = await student.page(browser);
+      await page.goto('/biblioteca');
 
-    // THEN ve solo su reserva
-    await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
-    await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toContainText(TITLE);
-    // AND no ve la del docente
-    await expect(reservations(page).filter({ hasText: 'Huasipungo' })).toHaveCount(0);
-    const { data } = await student.graphql('biblioteca', '{ misReservas(estado: ACTIVA) { id } }');
-    expect(data.misReservas).toEqual([{ id: own }]);
-    await cancelAll(student);
-    await cancelAll(teacher);
+      // THEN ve solo su reserva
+      await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toHaveCount(1);
+      await expect(reservations(page).filter({ hasText: 'ACTIVA' })).toContainText(TITLE);
+      // AND no ve la del docente
+      await expect(reservations(page).filter({ hasText: 'Huasipungo' })).toHaveCount(0);
+      const { data } = await student.graphql('biblioteca', '{ misReservas(estado: ACTIVA) { id } }');
+      expect(data.misReservas).toEqual([{ id: own }]);
+    } finally {
+      await cancelAll(student);
+      await cancelAll(teacher);
+    }
   });
 
   test('[BIB-007] Cancelar una reserva propia libera el ejemplar', async ({ playwright, browser, baseURL }) => {

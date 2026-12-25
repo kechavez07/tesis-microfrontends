@@ -13,6 +13,14 @@
 - PLT-008 comprueba las cabeceras también en los 404 de `/docs` y `/openapi.json`.
 - Cubren código ya fusionado: las activadas sobre funciones existentes nacieron sin fase RED. BIB, TOK-008 y PLT-009 sí se vieron fallar antes de #348 y #352.
 
+### Cambios tras la revisión de seguridad
+
+- Con `CI` definida, Playwright usa solo el reporter `list`: el HTML guarda lo escrito con `fill()` y el CI lo publica. Comprobado que no se crean `playwright-report` ni `results`.
+- BIO-008 añade un JPEG sintético de 640×480 como variable de `libros(busqueda:)`. **Falla: el `bff` responde 200 en lugar de 413.** Es un defecto del `bff`, en arreglo aparte.
+- BIB-003 y BIB-006 limpian sus reservas en un `finally`.
+
+Las dos ejecuciones siguientes son anteriores a estos cambios; falta repetir la suite completa con el arreglo del `bff`.
+
 ### Ejecuciones
 
 1. **Pasos del job `aceptacion` de `ci.yml`**, desde una copia limpia de los archivos versionados y con las imágenes construidas sin caché. Desviaciones, para no tocar un stack local que usa el nombre `plataforma` de `docker-compose.yml`: `-p` y override (puertos 8443 y 8880, subred, `APP_ORIGIN`, etiquetas de imagen), `BASE_URL` y `HTTP_BASE_URL` acordes, otro nombre para el directorio de secretos y `playwright install` sin `--with-deps` (pide `sudo`). El primer intento no llegó a las pruebas: `archive.ubuntu.com` no respondió al construir `academico-svc`.
@@ -29,7 +37,7 @@ Cada prueba comprueba lo observable; lo interno queda cubierto por una prueba de
 | BIO-001 | `bio-db` guarda solo `nonce_hash` | `services/bio-svc/tests/integration/test_challenges.py` |
 | BIO-004 | `amr = ["pwd","face"]` (se observa que falta `otp`: 403) | `services/auth-svc/tests/integration/test_face_db.py` |
 | BIO-019 | Fila de `reto_liveness` (`proposito`, usuario, `sesion_ref`) | `services/bio-svc/tests/integration/test_api_db.py` (`test_bio_019_the_enrolment_challenge_row_is_bound_to_its_owner`) |
-| BIO-012 | «No se crea plantilla» en los rechazos | `services/auth-svc/tests/unit/test_face.py`, `test_consent.py` |
+| BIO-012 | «No se crea plantilla» en los rechazos | `services/bff/tests/unit/face.http.spec.ts` (el `bff` corta el 401 y el 403), `services/auth-svc/tests/unit/test_face.py` |
 | BIO-018 | Borrado físico de la plantilla y auditoría | `services/bio-svc/tests/integration/test_templates.py`, `services/auth-svc/tests/integration/test_first_access_db.py` |
 | SES-008 | `sesion.motivo_revocacion` | `services/auth-svc/tests/integration/test_admin_users_db.py` |
 
@@ -69,7 +77,7 @@ Con `auth-svc` ya sirviendo `/face/*` (#301), sobre un stack aislado y base de d
 
 - Antes del cambio: 14 pasan y falla AUT-007 con 403 en el reto de enrolamiento, porque la cuenta no había aceptado las condiciones (BIO-021). El job `aceptacion` del CI solo corre en `develop → main`, así que nadie lo había visto.
 - AUT-007 ahora exige 201 (antes 201 o 502).
-- BIO-012 queda activa en `primer-ingreso.spec.ts`. Nació en verde. Que la petición llega a `bio-svc` se observa porque el mismo nonce repetido responde 409. No se observan desde el navegador el 403 de una sesión sin `otp` (requiere login facial; lo cubre `test_consent.py`) ni que `bio-db` quede sin plantilla.
+- BIO-012 queda activa en `primer-ingreso.spec.ts`. Nació en verde. Que la petición llega a `bio-svc` se observa porque el mismo nonce repetido responde 409. No se observan desde el navegador el 403 de una sesión sin `otp` (requiere login facial; lo cubre `services/bff/tests/unit/face.http.spec.ts`) ni que `bio-db` quede sin plantilla.
 - BIO-018 y BIO-019 siguen bloqueadas por la causa 1.
 
 Ejecución del 2026-12-21 contra el compose base más `docker-compose.ci.yml`, en un proyecto aislado y con base de datos nueva: **15 pasan, 43 siguen en `fixme`, 0 fallan**.
