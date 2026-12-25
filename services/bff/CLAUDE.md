@@ -9,7 +9,7 @@
 - Sesiones en Redis: `presess:*` (300 s) y `sess:*` (inactividad 900 s deslizante, absoluto 8 h); `user_sessions:{usuario_id}` para revocación masiva.
 - CSRF: token sincronizador por sesión + verificación de `Origin` + solo `POST` con `Content-Type: application/json` en `/graphql/*`.
 - Enrutador GraphQL por módulo (ADR-0011): `POST /graphql/{admin,academico,biblioteca}`; módulo desconocido → 404. Sin supergrafo ni federación.
-- Orden por petición: `Origin`, método y `Content-Type` → sesión y CSRF → módulo por la ruta → validar la operación contra `contracts/graphql/<módulo>.graphql` (empaquetado en la imagen), límites de profundidad y complejidad, introspección rechazada en producción → JWT interno con el `aud` del servicio destino → reenviar solo `query`, `variables` y `operationName` con `Authorization: Bearer` y `X-Request-Id`.
+- Orden por petición: `Origin`, método y `Content-Type` → sesión y CSRF → módulo por la ruta → límites de tamaño (cadena de variable o literal y `operationName` ≤ 1000 caracteres, `query` ≤ 10 000; si no, 413 sin emitir token, BIO-008) → validar la operación contra `contracts/graphql/<módulo>.graphql` (empaquetado en la imagen), límites de profundidad y complejidad, introspección rechazada en producción → JWT interno con el `aud` del servicio destino → reenviar solo `query`, `variables` y `operationName` con `Authorization: Bearer` y `X-Request-Id`.
 - JWKS en `/internal/jwks.json`.
 
 ## Reglas locales

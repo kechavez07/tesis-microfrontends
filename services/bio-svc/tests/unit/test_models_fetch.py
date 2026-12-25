@@ -149,6 +149,41 @@ def test_r15_a_model_without_licence_review_or_fixed_version_is_refused(tmp_path
     assert download.requested == []
 
 
+SILENT_FACE_PINNED = f"{SILENT_FACE}/b6d5f04ad78778917853b25c778acef6d5626d15/resources"
+PINNED = {
+    "mediapipe/blaze_face_short_range.tflite": (
+        "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f",
+        f"{MEDIAPIPE}/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+    ),
+    "mediapipe/face_landmarker.task": (
+        "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+        f"{MEDIAPIPE}/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+    ),
+    "mediapipe/efficientdet_lite0.tflite": (
+        "4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993",
+        f"{MEDIAPIPE}/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+    ),
+    "deepface/arcface_weights.h5": (
+        "6336979c0c602cae08d1122a66f4dfb862d059bbcd8ef80306aef2b2249b0c93",
+        "https://github.com/serengil/deepface_models/releases/download/v1.0/arcface_weights.h5",
+    ),
+    "silent-face/2.7_80x80_MiniFASNetV2.pth": (
+        "a5eb02e1843f19b5386b953cc4c9f011c3f985d0ee2bb9819eea9a142099bec0",
+        f"{SILENT_FACE_PINNED}/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth",
+    ),
+    "silent-face/4_0_0_80x80_MiniFASNetV1SE.pth": (
+        "84ee1d37d96894d5e82de5a57df044ef80a58be2b218b5ed7cdfd875ec2f5990",
+        f"{SILENT_FACE_PINNED}/anti_spoof_models/4_0_0_80x80_MiniFASNetV1SE.pth",
+    ),
+}
+
+
+def test_r15_the_versioned_manifest_pins_the_six_reviewed_weights():
+    pinned = models_fetch.read_manifest(SERVICE / "models" / "manifest.sha256")
+
+    assert {str(weight.path): (weight.sha256, weight.url) for weight in pinned} == PINNED
+
+
 def test_r15_the_application_never_imports_the_downloader():
     others = [p for p in (SERVICE / "app").rglob("*.py") if p.name != "models_fetch.py"]
 
