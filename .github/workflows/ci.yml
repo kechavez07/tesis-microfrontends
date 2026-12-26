@@ -226,6 +226,9 @@ jobs:
       BIO_UMBRAL_TAU: "0.5"   # valor de prueba: runtime-ci usa un comparador falso, no es el τ real
     steps:
       - uses: actions/checkout@v7
+      # #373: once, 443 was already taken when edge-proxy started; the owner is still unknown.
+      - name: Puertos 80 y 443 al empezar
+        run: SS_CMD="sudo ss" bash scripts/ci_puertos.sh registrar
       - run: |
           bash infra/secrets/generar.sh "$PWD/.secrets"
           export SECRETS_DIR="$PWD/.secrets" REGISTRY=local TAG=ci
@@ -233,6 +236,7 @@ jobs:
           $C build
           $C up -d --wait auth-db bio-db admin-db academico-db biblioteca-db
           for m in auth bio admin academico biblioteca; do $C --profile migrate run --rm "$m-migrate"; done
+          SS_CMD="sudo ss" bash scripts/ci_puertos.sh esperar
           $C up -d --wait
           $C exec -T auth-svc python -m app.seed_users   # usuarios de prueba (ADM-009)
           $C exec -T auth-svc python -m app.crear_admin --email admin@universidad.test   # no es semilla
@@ -244,6 +248,10 @@ jobs:
           BASE_URL: "https://localhost"   # Caddy usa su CA interna con "localhost"
           SEMILLAS_PASSWORD_INICIAL_FILE: ${{ github.workspace }}/.secrets/semillas_password_inicial
           ADMIN_PASSWORD_INICIAL_FILE: ${{ github.workspace }}/.secrets/admin_password_inicial
+      # Catches a port taken between the check and `up`. After `up`, docker-proxy is expected.
+      - if: failure()
+        name: Puertos 80 y 443 tras el fallo
+        run: SS_CMD="sudo ss" bash scripts/ci_puertos.sh registrar
       - if: failure()
         run: SECRETS_DIR="$PWD/.secrets" REGISTRY=local TAG=ci docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.ci.yml logs --no-color > compose.log
       - if: failure()
