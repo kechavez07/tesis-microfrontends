@@ -13,7 +13,14 @@ import pytest
 
 from app.pipeline import check_capture
 
-DEFAULTS = {"face": 0.5, "phone": 0.5, "turn_degrees": 20.0, "blink": 0.4, "smile": 0.4}
+DEFAULTS = {
+    "face": 0.5,
+    "phone": 0.5,
+    "turn_degrees": 20.0,
+    "blink": 0.4,
+    "blink_rise": 0.2,
+    "smile": 0.4,
+}
 
 
 def _frames(count):
@@ -61,6 +68,10 @@ def _head(turned_left=0.0):
     return matrix
 
 
+def _point(**coordinates):
+    return SimpleNamespace(**{"x": 0.5, "y": 0.5, "z": 0.0, **coordinates})
+
+
 def _face_mesh(*, turned_left=0.0, blink=(0.05, 0.05), smile=(0.05, 0.05)):
     scores = {
         "eyeBlinkLeft": blink[0],
@@ -69,7 +80,7 @@ def _face_mesh(*, turned_left=0.0, blink=(0.05, 0.05), smile=(0.05, 0.05)):
         "mouthSmileRight": smile[1],
     }
     return SimpleNamespace(
-        face_landmarks=[[object()] * 478],
+        face_landmarks=[[_point()] * 478],
         face_blendshapes=[
             [SimpleNamespace(category_name=name, score=score) for name, score in scores.items()]
         ],
@@ -209,6 +220,18 @@ def test_bio_033_blink_needs_open_eyes_in_the_first_frame():
 
 @pytest.mark.parametrize(
     ("before", "after", "passes"),
+    [(0.39, 0.40, False), (0.21, 0.40, False), (0.2, 0.4, True), (0.05, 0.8, True)],
+    ids=["just_crosses_the_threshold", "rise_just_short", "rise_at_the_limit", "real_blink"],
+)
+def test_bio_033_blink_needs_a_rise_from_the_first_frame(before, after, passes):
+    first = _face_mesh(blink=(before, before))
+    last = _face_mesh(blink=(after, after))
+
+    assert _gesture(("blink",), first, last) is passes
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "passes"),
     [(0.05, 0.5, True), (0.3, 0.65, False), (0.05, 0.3, False)],
     ids=["rises", "was_already_smiling", "small_rise"],
 )
@@ -246,10 +269,66 @@ def test_r7_an_empty_or_unknown_challenge_is_not_passed(expected):
     assert _gesture(expected, _face_mesh(), _face_mesh(turned_left=30)) is False
 
 
+NOT_FINITE = pytest.mark.parametrize(
+    "value", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "minus_inf"]
+)
+
+
+@NOT_FINITE
+def test_r7_a_non_finite_face_score_fails_control_1(value):
+    # Next to a good face, so that ignoring the broken detection is not enough.
+    controls = _controls(faces=[_faces(0.9, value)])
+
+    assert controls.single_face(_frames(1)[0]) is False
+
+
+@NOT_FINITE
+@pytest.mark.parametrize("name", ["cell phone", "remote"])
+def test_r7_a_non_finite_object_score_fails_control_2(name, value):
+    controls = _controls(objects=[_detections((name, value))])
+
+    assert controls.no_phone(_frames(1)[0]) is False
+
+
+@NOT_FINITE
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+def test_r7_a_non_finite_landmark_fails_control_3(axis, value):
+    mesh = _face_mesh()
+    mesh.face_landmarks[0][477] = _point(**{axis: value})
+
+    assert _controls(meshes=[mesh]).no_occlusion(_frames(1)[0]) is False
+
+
+def _broken_blendshape(name, value):
+    mesh = _face_mesh(turned_left=30)
+    next(s for s in mesh.face_blendshapes[0] if s.category_name == name).score = value
+    return mesh
+
+
+def _broken_yaw(value):
+    mesh = _face_mesh(turned_left=30)
+    mesh.facial_transformation_matrixes[0][0][2] = value
+    return mesh
+
+
+@NOT_FINITE
+@pytest.mark.parametrize(
+    "broken",
+    ["eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "mouthSmileRight", "yaw"],
+)
+def test_r7_a_non_finite_reading_fails_control_4(broken, value):
+    """The broken frame fails the gesture even if another frame satisfies it."""
+    mesh = _broken_yaw(value) if broken == "yaw" else _broken_blendshape(broken, value)
+
+    assert _gesture(("turn_left",), _face_mesh(), mesh, _face_mesh(turned_left=30)) is False
+
+
 def test_r7_thresholds_come_from_the_configuration():
     turned = (_face_mesh(), _face_mesh(turned_left=25))
+    blinked = (_face_mesh(), _face_mesh(blink=(0.8, 0.8)))
 
     assert _gesture(("turn_left",), *turned, turn_degrees=30.0) is False
+    assert _gesture(("blink",), *blinked, blink_rise=0.9) is False
     assert _controls(faces=[_faces(0.6)], face=0.7).single_face(_frames(1)[0]) is False
     assert _controls(objects=[_detections(("cell phone", 0.6))], phone=0.7).no_phone(_frames(1)[0])
 

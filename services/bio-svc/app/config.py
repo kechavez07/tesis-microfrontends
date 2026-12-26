@@ -29,6 +29,7 @@ class ControlThresholds:
     phone: float  # Confianza desde la que un celular rechaza.
     turn_degrees: float  # Cambio de yaw respecto al primer fotograma. Sin medir en webcam.
     blink: float  # Blendshape de ojo cerrado, en ambos ojos. Sin medir en secuencias.
+    blink_rise: float  # Subida del ojo cerrado respecto al primer fotograma. Sin medir.
     smile: float  # Subida de la sonrisa respecto al primer fotograma. Sin medir.
 
 
@@ -38,6 +39,7 @@ _THRESHOLDS = {
     "phone": ("BIO_UMBRAL_CELULAR", 0.5, 1.0),
     "turn_degrees": ("BIO_UMBRAL_GIRO_GRADOS", 20.0, 90.0),
     "blink": ("BIO_UMBRAL_PARPADEO", 0.4, 1.0),
+    "blink_rise": ("BIO_UMBRAL_PARPADEO_SUBIDA", 0.2, 1.0),
     "smile": ("BIO_UMBRAL_SONRISA", 0.4, 1.0),
 }
 

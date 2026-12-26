@@ -78,6 +78,7 @@ THRESHOLDS = {
     "BIO_UMBRAL_CELULAR": "phone",
     "BIO_UMBRAL_GIRO_GRADOS": "turn_degrees",
     "BIO_UMBRAL_PARPADEO": "blink",
+    "BIO_UMBRAL_PARPADEO_SUBIDA": "blink_rise",
     "BIO_UMBRAL_SONRISA": "smile",
 }
 
@@ -86,7 +87,7 @@ def test_r12_control_thresholds_default_to_the_approved_values(env):
     from app.config import ControlThresholds, load_settings
 
     assert load_settings(env).thresholds == ControlThresholds(
-        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, smile=0.4
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
     )
 
 
@@ -113,6 +114,7 @@ def test_r12_an_invalid_control_threshold_stops_the_start(env, name, value):
         ("BIO_UMBRAL_CARA", "1"),
         ("BIO_UMBRAL_CELULAR", "1"),
         ("BIO_UMBRAL_PARPADEO", "1"),
+        ("BIO_UMBRAL_PARPADEO_SUBIDA", "1"),
         ("BIO_UMBRAL_SONRISA", "1"),
         ("BIO_UMBRAL_GIRO_GRADOS", "90"),
     ],

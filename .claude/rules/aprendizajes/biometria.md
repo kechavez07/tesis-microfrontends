@@ -16,3 +16,4 @@ Añade únicamente lo verificado y reutilizable, una línea por aprendizaje:
 - 2026-12-23 · #88 · Un modelo nuevo entra primero en `licencias-modelos.md` y después en `_APPROVED_SOURCES` de `models_fetch.py`; los pesos no se fijan mientras `cd.yml` publique `bio-svc`.
 - 2026-12-25 · #68 · BlazeFace puntúa hasta 0,6 en ruido aleatorio y el Landmarker no le encuentra malla: una prueba sin cara con el modelo real comprueba el rechazo de la captura, no solo el control 1.
 - 2026-12-25 · #68 · `tests/load/lib/multipart.js` reconoce los gestos por el texto exacto de `challenges.py`: cambiarlo exige avisar a `qa-aceptacion`.
+- 2026-12-26 · #68 · Las etiquetas de un modelo `.tflite` con metadatos se leen con `zipfile` (`labels.txt`): sirve para probar una clase que ninguna imagen sintética puede forzar.

@@ -3,6 +3,11 @@
 Control 3 only requires face landmarks. It does NOT detect masks or sunglasses: the landmarker
 usually returns a full mesh for a covered face.
 
+A non-finite number in anything a control reads fails that control.
+
+`mp.Image` keeps its own native, read-only copy of each frame. It is released with the object but
+never overwritten; only the NumPy copy made here is wiped.
+
 Not wired into `app.main` yet: without controls 5 and 6 the service keeps failing closed (#68).
 """
 
@@ -32,6 +37,10 @@ class _Reading:
     smile: float
 
 
+def _finite(*values: float) -> bool:
+    return all(map(math.isfinite, values))
+
+
 def _reading(result) -> _Reading | None:
     if not (result.face_blendshapes and result.facial_transformation_matrixes):
         return None
@@ -39,6 +48,9 @@ def _reading(result) -> _Reading | None:
     if not all(name in scores for name in _BLENDSHAPES):
         return None
     sine = float(result.facial_transformation_matrixes[0][0][2])
+    # Before `min` and `max`: they can drop a NaN or clamp an infinity into a valid angle.
+    if not _finite(sine, *(scores[name] for name in _BLENDSHAPES)):
+        return None
     return _Reading(
         yaw=math.degrees(math.asin(min(max(sine, -1.0), 1.0))),
         blink=min(scores["eyeBlinkLeft"], scores["eyeBlinkRight"]),
@@ -50,7 +62,9 @@ def _reading(result) -> _Reading | None:
 _GESTURES = {
     "turn_left": lambda first, now, limits: now.yaw - first.yaw >= limits.turn_degrees,
     "turn_right": lambda first, now, limits: first.yaw - now.yaw >= limits.turn_degrees,
-    "blink": lambda first, now, limits: first.blink < limits.blink <= now.blink,
+    "blink": lambda first, now, limits: (
+        first.blink < limits.blink <= now.blink and now.blink - first.blink >= limits.blink_rise
+    ),
     "smile": lambda first, now, limits: now.smile - first.smile >= limits.smile,
 }
 
@@ -75,19 +89,23 @@ class MediaPipeControls:
 
     def single_face(self, frame: np.ndarray) -> bool:
         found = self._detect(self.detector, frame).detections
-        faces = [d for d in found if d.categories[0].score >= self._thresholds.face]
-        return len(faces) == 1
+        scores = [detection.categories[0].score for detection in found]
+        return _finite(*scores) and sum(score >= self._thresholds.face for score in scores) == 1
 
     def no_phone(self, frame: np.ndarray) -> bool:
-        return not any(
+        found = self._detect(self.objects, frame).detections
+        categories = [category for detection in found for category in detection.categories]
+        return _finite(*(category.score for category in categories)) and not any(
             category.category_name == _PHONE and category.score >= self._thresholds.phone
-            for detection in self._detect(self.objects, frame).detections
-            for category in detection.categories
+            for category in categories
         )
 
     def no_occlusion(self, frame: np.ndarray) -> bool:
         """The face has landmarks (BIO-032). The name is the contract's: it detects no occlusion."""
-        return bool(self._detect(self.landmarker, frame).face_landmarks)
+        faces = self._detect(self.landmarker, frame).face_landmarks
+        return bool(faces) and all(
+            _finite(point.x, point.y, point.z) for face in faces for point in face
+        )
 
     def gesture(self, frames: Sequence[np.ndarray], expected: Sequence[str]) -> bool:
         """The gestures, in the requested order, each on a later frame than the previous one."""

@@ -1,5 +1,6 @@
 """Controls 1 to 4 with the pinned MediaPipe weights and synthetic frames without a face (R8)."""
 
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +26,9 @@ def controls():
     from app.config import ControlThresholds
     from app.mediapipe_controls import load_controls
 
-    thresholds = ControlThresholds(face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, smile=0.4)
+    thresholds = ControlThresholds(
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+    )
     return load_controls(MODELS, thresholds)
 
 
@@ -46,11 +49,24 @@ def test_bio_030_a_capture_without_a_face_is_rejected(controls, name, rejected_b
     assert controls.no_phone(frame) is True
 
 
+def test_bio_031_the_pinned_model_knows_the_cell_phone_label():
+    """A synthetic frame cannot force a detection: the labels are read from the model itself."""
+    from app.mediapipe_controls import _PHONE
+
+    # TFLite packs the label file as a zip appended to the model.
+    with zipfile.ZipFile(MODELS / "mediapipe" / "efficientdet_lite0.tflite") as model:
+        labels = model.read("labels.txt").decode().splitlines()
+
+    assert _PHONE in labels
+
+
 def test_r15_missing_weights_stop_the_load(tmp_path):
     from app.config import ControlThresholds
     from app.mediapipe_controls import load_controls
 
-    thresholds = ControlThresholds(face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, smile=0.4)
+    thresholds = ControlThresholds(
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+    )
 
     with pytest.raises(FileNotFoundError):
         load_controls(tmp_path, thresholds)
