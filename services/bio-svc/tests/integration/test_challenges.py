@@ -65,7 +65,7 @@ def test_bio_001_only_the_nonce_hash_is_stored(engine):
 def test_r7_the_server_picks_two_different_gestures_at_random(engine):
     """R7. The chosen pair is the one the consumption gives back to the pipeline."""
     words = {
-        "blink": "parpadear",
+        "blink": "cerrar los ojos un momento",
         "smile": "sonreír",
         "turn_left": "izquierda",
         "turn_right": "derecha",

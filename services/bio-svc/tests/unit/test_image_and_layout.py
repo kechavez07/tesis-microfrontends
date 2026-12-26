@@ -1,9 +1,41 @@
 """Static checks of the image and layout (scaffold-backends.md §3.4, §3.5 and §5.3)."""
 
 import re
+from importlib.metadata import distributions, version
 from pathlib import Path
 
 SERVICE = Path(__file__).parents[2]
+
+
+def _installed() -> set[str]:
+    return {d.metadata["Name"].lower().replace("_", "-") for d in distributions()}
+
+
+def test_r15_mediapipe_is_installed_at_the_pinned_version():
+    assert version("mediapipe") == "1.3.0"
+
+
+def test_r15_only_one_opencv_and_no_package_that_ships_its_own_models():
+    installed = _installed()
+
+    assert {name for name in installed if name.startswith("opencv")} == {"opencv-python-headless"}
+    assert not installed & {"mtcnn", "retina-face", "sounddevice"}
+
+
+def test_r15_every_requirement_is_pinned_to_an_exact_version():
+    for path in SERVICE.glob("requirements*.txt"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith(("#", "-r ")):
+                assert re.fullmatch(r"[\w.\[\]-]+==[\w.+]+", line.strip()), f"{path.name}: {line}"
+
+
+def test_r15_the_test_stage_checks_the_controls_against_the_pinned_weights():
+    assert "COPY --from=models /models ./models" in _stages()["test"]
+
+
+def test_bio_007_matplotlib_keeps_its_cache_in_the_tmpfs():
+    """[BIO-007] `mediapipe` imports matplotlib and the container file system is read-only."""
+    assert "MPLCONFIGDIR=/tmp/" in _stages()["deps"]
 
 
 def _stages() -> dict[str, str]:
