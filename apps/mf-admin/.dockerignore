@@ -1,0 +1,21 @@
+# Nada de secretos, entornos locales ni datos biométricos dentro de las imágenes
+.env
+.env.*
+!.env.example
+.secrets
+*.pem
+*.key
+facial_data
+.git
+.gitignore
+Makefile.local
+CLAUDE.md
+CLAUDE.local.md
+*.nuevo
+Dockerfile*
+.dockerignore
+node_modules
+**/node_modules
+dist
+.next
+coverage

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contexto del sistema (C4 nivel 1)",
+    "output": "diagramas/01-contexto/01-contexto.html",
+    "locale": "es",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "estudiante", "type": "external", "icon": "person", "label": "Estudiante", "sublabel": "Rol: ESTUDIANTE", "pos": [40, 40], "size": [150, 60] },
+    { "id": "docente", "type": "external", "icon": "person", "label": "Docente", "sublabel": "Rol: DOCENTE", "pos": [40, 130], "size": [150, 60] },
+    { "id": "administrador", "type": "external", "icon": "person", "label": "Administrador", "sublabel": "Rol: ADMIN", "pos": [40, 220], "size": [150, 60] },
+    { "id": "plataforma", "type": "backend", "label": "Plataforma Universitaria con SSO Biométrico", "sublabel": "Sistema en alcance · microfrontends", "tag": "Contraseña + rostro (alt. TOTP)", "pos": [710, 40], "size": [300, 300] },
+    { "id": "smtp", "type": "external", "label": "Servidor SMTP institucional", "sublabel": "Notificaciones de seguridad", "pos": [1420, 80], "size": [200, 64] },
+    { "id": "usuario", "type": "external", "icon": "person", "label": "Usuario", "sublabel": "Cualquiera de los 3 roles", "pos": [40, 440], "size": [150, 60] },
+    { "id": "totp", "type": "external", "label": "Aplicación autenticadora TOTP", "sublabel": "Códigos RFC 6238", "pos": [550, 440], "size": [200, 60] },
+    { "id": "navegador", "type": "frontend", "label": "Navegador con cámara web", "sublabel": "HTTPS · getUserMedia", "pos": [790, 440], "size": [190, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Dispositivo del usuario", "wraps": ["totp", "navegador"] }
+  ],
+  "connections": [
+    { "id": "estudiante-plataforma", "from": "estudiante", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "docente-plataforma", "from": "docente", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "administrador-plataforma", "from": "administrador", "to": "plataforma", "label": "Se autentica (contraseña + rostro o TOTP) y opera según su rol · HTTPS (TLS 1.2+/1.3) vía navegador", "variant": "emphasis" },
+    { "id": "usuario-totp", "from": "usuario", "to": "totp", "label": "Lee el código de 6 dígitos cuando no usa biometría · Fuera de banda" },
+    { "id": "plataforma-smtp", "from": "plataforma", "to": "smtp", "label": "Notificaciones de eventos de seguridad · SMTP con STARTTLS, autenticado", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Sistema en alcance", "items": [
+      "Aplicación web compuesta por microfrontends",
+      "Autenticación única de dos factores: contraseña + rostro, alternativa TOTP",
+      "Acceso por rol a administración, gestión académica y biblioteca"
+    ] },
+    { "dot": "cyan", "title": "Personas", "items": [
+      "Estudiante: consulta sus materias y notas; busca y reserva libros",
+      "Docente: consulta a los estudiantes de su semestre y registra sus notas; busca y reserva libros",
+      "Administrador: usuarios, roles, asignación de semestre, estado de cuentas, revocación de sesiones y reenrolamiento biométrico"
+    ] },
+    { "dot": "violet", "title": "Dispositivo del usuario", "items": [
+      "Navegador: contexto seguro (HTTPS) con WebRTC getUserMedia; ejecuta los microfrontends",
+      "App TOTP: factor alternativo no biométrico, sin conexión de red con la plataforma; relación indirecta a través del usuario"
+    ] },
+    { "dot": "slate", "title": "Servidor SMTP institucional", "items": [
+      "Bloqueo de cuenta, desactivación de biometría, cambio de contraseña, revocación de consentimiento"
+    ] }
+  ]
+}

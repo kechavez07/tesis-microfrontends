@@ -1,0 +1,153 @@
+openapi: 3.1.0
+info:
+  title: bff — API interna consumida por admin-svc
+  version: 0.1.0
+  summary: Intercambio de token admin-svc → auth-svc y revocación de las sesiones de un usuario (ADR-0020).
+  description: |
+    Contrato interno `admin-svc` → `bff` (red `net-app`). El `edge-proxy` bloquea `/internal/*`, así que
+    ninguna de estas rutas es alcanzable desde el navegador (R5). Lo implementa `services/bff`; lo
+    consume `services/admin-svc`. `GET /internal/jwks.json` también vive bajo `/internal/` pero lo
+    describe `contracts/token-interno/contrato.md`, no este archivo.
+
+    **Autenticación de cada llamada (fallo cerrado, en este orden).** `Authorization: Bearer` con el
+    token interno que `admin-svc` recibió del `bff` al reenviar una operación de `/graphql/admin`:
+    1. El token supera los pasos 1–6 de «Validación obligatoria» del contrato del token interno con
+       `aud=admin-svc` (`alg=ES256`, firma por `kid`, `typ=at+jwt`, `iss`, `aud`, `exp`). Si no → 401.
+    2. `roles` contiene `ADMIN` y `sid` corresponde a una sesión `ACTIVA` en `session-store`
+       (`sess:{sid_hash}`). Si no → 403. Por eso todo token `aud=admin-svc` lleva `sid`.
+    3. Solo en el intercambio: el `aud` pedido es `auth-svc`. Cualquier otro → 403.
+    Ninguna respuesta de error indica qué comprobación falló (R14). Cada rechazo se registra con
+    `correlation_id` sin el token (R11). Nunca se acepta identidad por cabeceras (`X-User-Id`) ni por
+    la posición en la red.
+
+    Escenarios: TOK-019 (intercambio), TOK-021 (revocación), ADM-005, ADM-006 y ADM-007.
+servers:
+  - url: http://bff:3000
+    description: Red interna net-app. No publicada por edge-proxy.
+security:
+  - tokenAdminSvc: []
+paths:
+  /internal/token/intercambio:
+    post:
+      operationId: intercambiarToken
+      summary: Emite un token `aud=auth-svc` para que `admin-svc` administre usuarios (TOK-019).
+      description: |
+        El token emitido conserva `sub`, `roles`, `amr` y `sid` del recibido; añade
+        `act: {"sub": "admin-svc"}`; lleva `jti` nuevo, `iat` actual y `exp` = mínimo entre el `exp` del
+        token recibido e `iat + 300`. La firma pasa por la misma función del emisor que aplica la regla
+        de estado de sesión (TOK-017). Si cualquier comprobación falla, el firmador no se llama.
+        `auth-svc` solo acepta este token en `/admin/usuarios*` (`contracts/openapi/auth-svc.yaml`).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [aud]
+              properties:
+                aud:
+                  type: string
+                  description: Audiencia pedida. Solo se acepta `auth-svc`; cualquier otro valor → 403.
+      responses:
+        '200':
+          description: Token emitido.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [token]
+                properties:
+                  token:
+                    type: string
+                    description: JWS compacto ES256, `typ=at+jwt`, `aud=auth-svc`, con `act`. Nunca se registra.
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /internal/sesiones/revocacion:
+    post:
+      operationId: revocarSesionesUsuario
+      summary: Borra todas las sesiones de un usuario en `session-store` (TOK-021).
+      description: |
+        Borra cada `sess:{sid_hash}` de `user_sessions:{usuario_id}` y después la propia clave
+        `user_sessions:{usuario_id}`. Idempotente: si el usuario no tiene sesiones responde 204 igual.
+        Las sesiones de otros usuarios no cambian. Desde ese momento, la siguiente petición de una
+        sesión borrada a `/graphql/*` o `/bff/session` responde 401 y el emisor ya no firma tokens para
+        ella. `admin-svc` llama aquí después de `desactivarUsuario` y de `cambiarRol` con
+        `rol_cambiado = true` en `auth-svc`, en ese orden (ADR-0020). Revocar las sesiones del propio
+        administrador que llama está permitido y cierra también la suya.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [usuario_id]
+              properties:
+                usuario_id:
+                  type: string
+                  format: uuid
+                  description: '`usuario.id` de `auth-db` (R10).'
+      responses:
+        '204': { description: Sesiones del usuario borradas (o no había ninguna). }
+        '400': { $ref: '#/components/responses/SolicitudInvalida' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503':
+          description: |
+            `session-store` no disponible. No se garantiza que se haya borrado nada; `admin-svc` responde
+            error a `mf-admin` y la operación se repite (ADM-007).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: servicio_no_disponible }
+components:
+  securitySchemes:
+    tokenAdminSvc:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=at+jwt, aud=admin-svc, con sid)
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: '`correlation_id` de la operación de `/graphql/admin` que origina la llamada (R11).'
+  responses:
+    SolicitudInvalida:
+      description: Cuerpo que no cumple el esquema. No firma ni borra nada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: solicitud_invalida }
+    NoAutorizado:
+      description: Token ausente o que no supera la validación con `aud=admin-svc`. No firma ni borra nada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: no_autorizado }
+    Prohibido:
+      description: |
+        Token válido sin `ADMIN`, sin `sid` o con la sesión del `sid` no `ACTIVA`, o `aud` pedido distinto
+        de `auth-svc`. Mismo cuerpo en todos los casos. No firma ni borra nada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: prohibido }
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }

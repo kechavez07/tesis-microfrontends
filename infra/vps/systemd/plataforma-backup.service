@@ -1,0 +1,6 @@
+[Unit]
+Description=Respaldo cifrado de las bases de la plataforma
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/opt/plataforma/bin/backup.sh diario

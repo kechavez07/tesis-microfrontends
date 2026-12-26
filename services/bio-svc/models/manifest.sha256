@@ -1,0 +1,11 @@
+# <sha256>  <path>  <https url>
+# Versioned weights: the image build fails if a downloaded file does not match its hash.
+# Licences reviewed in docs/arquitectura/licencias-modelos.md; app/models_fetch.py only accepts
+# those sources. The `bio-svc` image carries these weights, so it is never published to any
+# registry: cd.yml leaves it out and it is loaded by hand.
+b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f  mediapipe/blaze_face_short_range.tflite  https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  mediapipe/face_landmarker.task  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993  mediapipe/efficientdet_lite0.tflite  https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite
+6336979c0c602cae08d1122a66f4dfb862d059bbcd8ef80306aef2b2249b0c93  deepface/arcface_weights.h5  https://github.com/serengil/deepface_models/releases/download/v1.0/arcface_weights.h5
+a5eb02e1843f19b5386b953cc4c9f011c3f985d0ee2bb9819eea9a142099bec0  silent-face/2.7_80x80_MiniFASNetV2.pth  https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/raw/b6d5f04ad78778917853b25c778acef6d5626d15/resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth
+84ee1d37d96894d5e82de5a57df044ef80a58be2b218b5ed7cdfd875ec2f5990  silent-face/4_0_0_80x80_MiniFASNetV1SE.pth  https://github.com/minivision-ai/Silent-Face-Anti-Spoofing/raw/b6d5f04ad78778917853b25c778acef6d5626d15/resources/anti_spoof_models/4_0_0_80x80_MiniFASNetV1SE.pth

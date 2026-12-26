@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Propagación de sesión 04b — Token interno y validación en el servicio GraphQL de dominio (pasos 10–16)",
+    "subtitle": "El JWT interno nace y muere detrás del bff; biblioteca-svc confía en el token, no en la posición de red.",
+    "output": "diagramas/04-propagacion-sesion/04b-token-interno.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Llamada"
+        },
+        "security": {
+          "label": "Llamada con token interno"
+        },
+        "return": {
+          "label": "Respuesta"
+        },
+        "dashed": {
+          "label": "Rama alternativa (alt de la tabla)"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "mf-biblioteca",
+      "type": "frontend",
+      "label": "mf-biblioteca",
+      "sublabel": "Angular"
+    },
+    {
+      "id": "shell",
+      "type": "frontend",
+      "label": "shell",
+      "sublabel": "React + Vite"
+    },
+    {
+      "id": "edge-proxy",
+      "type": "security",
+      "label": "edge-proxy",
+      "sublabel": "Caddy 2"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "bff",
+      "sublabel": "NestJS"
+    },
+    {
+      "id": "session-store",
+      "type": "database",
+      "label": "session-store",
+      "sublabel": "Redis 7.4"
+    },
+    {
+      "id": "biblioteca-svc",
+      "type": "backend",
+      "label": "biblioteca-svc",
+      "sublabel": "Laravel (Lighthouse)"
+    },
+    {
+      "id": "biblioteca-db",
+      "type": "database",
+      "label": "biblioteca-db",
+      "sublabel": "PostgreSQL 16"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 210,
+      "label": "★ 10 · el bff emite el JWT interno ES256 (aud=biblioteca-svc, exp +300 s)"
+    },
+    {
+      "from": 218,
+      "to": 300,
+      "label": "11 · llamada al servicio GraphQL de dominio (endpoint propio)"
+    },
+    {
+      "from": 308,
+      "to": 360,
+      "label": "12 · biblioteca-svc valida el token (fallo cerrado)"
+    },
+    {
+      "from": 368,
+      "to": 520,
+      "label": "alt [token interno rechazado]"
+    },
+    {
+      "from": 528,
+      "to": 580,
+      "label": "13 · autorización por rol y propiedad del recurso"
+    },
+    {
+      "from": 588,
+      "to": 710,
+      "label": "alt [rol insuficiente]"
+    },
+    {
+      "from": 718,
+      "to": 980,
+      "label": "14–16 · consulta y respuesta"
+    },
+    {
+      "from": 988,
+      "to": 1340,
+      "label": "alt [logout desde cualquier MFE, vía shell.logout()]"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m01",
+      "from": "bff",
+      "to": "biblioteca-svc",
+      "y": 244,
+      "label": "11 · GraphQL POST · endpoint propio · JWT aud=biblioteca-svc",
+      "variant": "security",
+      "note": "expuesto vía biblioteca-web (nginx) · solo Authorization (el que emite el bff, token del ★10), X-Request-Id y Content-Type; cuerpo: query, variables, operationName"
+    },
+    {
+      "id": "m02",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 396,
+      "label": "alt · 401 interno",
+      "variant": "dashed",
+      "note": "nunca se reintenta con otra aud"
+    },
+    {
+      "id": "m03",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 446,
+      "label": "alt · 502/500 genérico",
+      "variant": "dashed",
+      "note": "el bff registra el evento"
+    },
+    {
+      "id": "m04",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 496,
+      "label": "alt · 502/500 genérico",
+      "variant": "dashed"
+    },
+    {
+      "id": "m05",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 616,
+      "label": "alt · 403",
+      "variant": "dashed"
+    },
+    {
+      "id": "m06",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 646,
+      "label": "alt · error GraphQL FORBIDDEN",
+      "variant": "dashed"
+    },
+    {
+      "id": "m07",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 686,
+      "label": "alt · error GraphQL FORBIDDEN",
+      "variant": "dashed"
+    },
+    {
+      "id": "m08",
+      "from": "biblioteca-svc",
+      "to": "biblioteca-db",
+      "y": 746,
+      "label": "14 · consulta"
+    },
+    {
+      "id": "m09",
+      "from": "biblioteca-db",
+      "to": "biblioteca-svc",
+      "y": 776,
+      "label": "↩ resultados",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "biblioteca-svc",
+      "to": "bff",
+      "y": 806,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return"
+    },
+    {
+      "id": "m11",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 836,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return",
+      "note": "sin token interno: solo datos de negocio; errores normalizados con el catálogo (ADR-0023)"
+    },
+    {
+      "id": "m12",
+      "from": "edge-proxy",
+      "to": "mf-biblioteca",
+      "y": 890,
+      "label": "15 · respuesta GraphQL",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "mf-biblioteca",
+      "to": "usuario",
+      "y": 940,
+      "label": "16 · renderiza «Mis reservas»"
+    },
+    {
+      "id": "m13b",
+      "from": "mf-biblioteca",
+      "to": "shell",
+      "y": 1016,
+      "label": "alt · logout()",
+      "variant": "dashed",
+      "note": "contrato del shell (contracts/shell-api.md)"
+    },
+    {
+      "id": "m14",
+      "from": "shell",
+      "to": "edge-proxy",
+      "y": 1086,
+      "label": "alt · POST /bff/auth/logout",
+      "variant": "dashed"
+    },
+    {
+      "id": "m15",
+      "from": "edge-proxy",
+      "to": "bff",
+      "y": 1116,
+      "label": "alt · reenvío",
+      "variant": "dashed"
+    },
+    {
+      "id": "m16",
+      "from": "bff",
+      "to": "session-store",
+      "y": 1146,
+      "label": "alt · elimina la sesión",
+      "variant": "dashed",
+      "note": "auth-svc registra revocada_en (SES-013)"
+    },
+    {
+      "id": "m17",
+      "from": "bff",
+      "to": "edge-proxy",
+      "y": 1206,
+      "label": "alt · expira la cookie __Host-sid",
+      "variant": "dashed"
+    },
+    {
+      "id": "m18",
+      "from": "edge-proxy",
+      "to": "shell",
+      "y": 1236,
+      "label": "alt · expira la cookie",
+      "variant": "dashed"
+    },
+    {
+      "id": "m19",
+      "from": "shell",
+      "to": "mf-biblioteca",
+      "y": 1276,
+      "label": "alt · session:ended",
+      "variant": "dashed",
+      "note": "BroadcastChannel('auth') hacia todos los MFE y pestañas"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "★ Paso 10 — emisión del token interno (dentro del bff)",
+      "items": [
+        "JWT ES256, cabecera {alg: ES256, typ: at+jwt, kid}, claims {iss: https://bff.internal, sub, aud: biblioteca-svc, roles, amr, iat, exp ≤ iat + 300 s, jti}",
+        "Un token por llamada y aud única del servicio destino (D5); nunca sale hacia el navegador",
+        "D7 (ADR-0011): se emite con el aud del servicio del módulo resuelto por la ruta",
+        "dos llamadas al mismo módulo → jti distintos; aud es una cadena (TOK-001)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Paso 11 — cabeceras que llegan al servicio (TOK-015)",
+      "items": [
+        "El bff reenvía solo Authorization (el que emite el bff), X-Request-Id y Content-Type",
+        "Un Authorization o un X-User-Id del navegador no llegan al servicio; tampoco Cookie ni X-CSRF-Token",
+        "Cuerpo reenviado: solo query, variables y operationName"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Pasos 12–13 — internos de biblioteca-svc",
+      "items": [
+        "12 · middleware valida firma con JWKS en caché (refresca si el kid es desconocido)",
+        "12 · lista blanca de alg (ES256), iss, aud = biblioteca-svc, typ, exp (tolerancia de reloj ≤ 30 s) y exp - iat ≤ 300; fallo cerrado",
+        "13 · autorización por rol y por propiedad: reserva.usuario_ref = sub (prevención de IDOR)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Notas de lectura",
+      "items": [
+        "bff = NestJS · enrutador GraphQL por módulo; biblioteca-svc = servicio GraphQL de dominio",
+        "biblioteca-svc: expuesto vía biblioteca-web (nginx)",
+        "D7 (ADR-0011): sin federación; la seguridad no depende del enrutador: biblioteca-svc valida el token y autoriza por rol y propiedad"
+      ]
+    }
+  ]
+}

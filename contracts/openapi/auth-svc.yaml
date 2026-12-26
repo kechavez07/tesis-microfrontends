@@ -1,0 +1,845 @@
+openapi: 3.1.0
+info:
+  title: auth-svc — API interna consumida por el bff
+  version: 0.3.1
+  summary: Contraseña, primer ingreso, TOTP, rostro, enrolamiento, consentimiento, revocación de sesión, perfil y administración de usuarios.
+  description: |
+    Contrato interno `bff` → `auth-svc` (red `net-app`; `edge-proxy` no lo expone). Lo implementa
+    `services/auth-svc`; lo consume `services/bff`.
+
+    **Autenticación de cada llamada.** Token interno del `bff` (`contracts/token-interno/contrato.md`):
+    `Authorization: Bearer <jwt>` con `typ=at+jwt`, `aud=auth-svc`. `auth-svc` lo valida entero y
+    con fallo cerrado. Según la fase:
+    - `POST /password`: `sub=bff`, `roles=[]`, sin `amr` (aún no hay usuario; TOK-016). Es el **único**
+      endpoint que acepta `sub=bff`.
+    - Presesión (`/password/cambio`, `/totp`, `/totp/configuracion`, `/totp/configuracion/confirmacion`,
+      `/face/challenge`, `/face/verify`): `sub` = `usuario_ref`, `roles=[]`, sin `amr`.
+    - Sesión (`/face/enroll/*`, `/condiciones/vigente`, `/consentimiento`, `/consentimiento/revocacion`,
+      `/sesiones/*`, `/perfil`): `sub`, `roles` y `amr` de la sesión.
+    - Administración (`/admin/usuarios*`, ADR-0020): token obtenido por `admin-svc` en
+      `POST /internal/token/intercambio` del `bff` (`contracts/openapi/bff-interno.yaml`), con `ADMIN`
+      en `roles` y `act.sub = admin-svc`. Sin `ADMIN` o sin ese `act` → 403 sin leer ni modificar
+      usuarios (TOK-020). Un token con `act` en cualquier otra ruta → 401. Aquí el cliente es
+      `admin-svc`, no el `bff`.
+    En cada llamada con `sesion_ref`, `auth-svc` comprueba que la fila `sesion` pertenece a `sub`
+    y está en un estado compatible con el endpoint; si no, responde como indica cada ruta, sin detalle.
+
+    **Token para `bio-svc`.** Las rutas `/face/*` reciben además `X-Token-Bio` con un token interno
+    `aud=bio-svc` y el mismo `sub`, que `auth-svc` reenvía tal cual como `Authorization: Bearer` a
+    `bio-svc` (`contracts/openapi/auth-bio.yaml`). `auth-svc` no lo emite ni lo modifica.
+
+    **`sesion_ref` (D1).** UUID de la fila `sesion` de `auth-db`, creada por `auth-svc` en `POST /password`
+    con estado `PENDIENTE_ROSTRO`, `PENDIENTE_TOTP`, `PENDIENTE_CAMBIO_PASSWORD` o
+    `PENDIENTE_CONFIG_TOTP`. El `bff` lo guarda en `presess:*` y luego en
+    `sess:*`. **`sesion_ref` nunca sale hacia el navegador**: no aparece en respuestas, cookies,
+    cabeceras ni logs del lado del cliente de `bff-auth.yaml`. Tampoco `usuario_ref` ni la aserción.
+
+    **Aserción (ADR-0012).** Las rutas que completan el segundo factor devuelven `Asercion`: JWT ES256,
+    `typ=auth-assertion+jwt`, `iss=auth-svc`, `aud=bff`, claims `sub`, `roles`, `amr`, `auth_time`,
+    `iat`, `exp` (`exp - iat ≤ 60`), `jti`. El `bff` la valida en el orden de ADR-0012 antes de crear la
+    sesión. Al emitirla, `auth-svc` pasa la fila `sesion` a `ACTIVA` con su `amr`, o a
+    `PENDIENTE_ENROLAMIENTO` si el usuario no tiene rostro registrado o consentimiento vigente
+    (AUT-021, AUT-023); en ese caso `GET /perfil` responde `enrolamiento_requerido = true`. Solo
+    `POST /face/enroll` pasa después la fila de `PENDIENTE_ENROLAMIENTO` a `ACTIVA` (SES-018).
+
+    **Consentimiento antes de `bio-svc` (BIO-028).** En `/face/challenge` y `/face/verify`, `auth-svc`
+    comprueba que el último `consentimiento_biometrico` del usuario tiene `revocado_en` nulo **antes**
+    de llamar a `bio-svc`. Si no, responde 403 sin llamar a `bio-svc`, sin aserción y sin contar un
+    fallo facial. Una plantilla con supresión pendiente nunca se usa.
+
+    **Errores (R14).** Cuerpos genéricos; `auth-svc` registra el detalle en `intento_autenticacion` y
+    `auditoria` con `correlation_id` (cabecera `X-Request-Id`), nunca la contraseña, el código TOTP,
+    el nonce ni imágenes (R11).
+
+    Fuentes: diagramas 3, 4, 6, 7 y 8; D5, D9, D10, D11, R10; ADR-0012, ADR-0016; cambio
+    `primer-ingreso-y-enrolamiento` (0.2.0).
+servers:
+  - url: http://auth-svc:8000
+    description: Red interna net-app.
+security:
+  - tokenInterno: []
+paths:
+  /password:
+    post:
+      operationId: verificarPassword
+      summary: Primer factor (diagrama 3, pasos 3–7). Crea la fila `sesion` pendiente.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, ip]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                ip:
+                  type: string
+                  description: IP del cliente tal como la entrega `edge-proxy`, para `intento_autenticacion` (AUT-006).
+      responses:
+        '200':
+          description: |
+            Contraseña válida y cuenta no bloqueada. `auth-svc` decide `siguiente_factor` con sus
+            propios datos, sin llamar a `bio-svc`, en este orden: `CAMBIO_PASSWORD` si
+            `debe_cambiar` (fila `sesion` en `PENDIENTE_CAMBIO_PASSWORD`, AUT-015); `CONFIGURAR_TOTP`
+            si el TOTP no está activado (`PENDIENTE_CONFIG_TOTP`); `TOTP` si el usuario no tiene
+            plantilla activa o tiene `biometria_deshabilitada` (AUT-003); `FACE` en otro caso. Pone
+            `fallos_password = 0`.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario_ref, sesion_ref, siguiente_factor]
+                properties:
+                  usuario_ref: { type: string, format: uuid }
+                  sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                  siguiente_factor: { type: string, enum: [FACE, TOTP, CAMBIO_PASSWORD, CONFIGURAR_TOTP] }
+        '401':
+          description: |
+            Uniforme para cuenta inexistente, bloqueada, `SUSPENDIDO` o contraseña incorrecta (AUT-004,
+            AUT-005, AUT-012, AUT-013, ADM-006). Con `SUSPENDIDO` también se ejecuta Argon2id y no se
+            crea la fila `sesion`. Una contraseña incorrecta de una cuenta existente incrementa
+            `estado_bloqueo.fallos_password`; al quinto, `cuenta_bloqueada_hasta = now() + 15 min`.
+            Durante el bloqueo se ejecuta igualmente Argon2id contra el hash real.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '400':
+          description: |
+            Cuerpo que no cumple el esquema: `{error: "solicitud_invalida"}`. No es un intento: no
+            inserta `intento_autenticacion` ni cuenta para el bloqueo (AUT-006).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: solicitud_invalida }
+        '503':
+          description: |
+            Verificador Argon2id saturado: no hubo hueco para verificar a tiempo. El 503 y su plazo
+            no dependen de que la cuenta exista, así que la respuesta es la misma en los dos casos (AUT-004).
+            No es un intento: no inserta `intento_autenticacion`, no crea la fila `sesion` y deja un
+            log `password_saturated` con `correlation_id` (AUT-006).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: servicio_no_disponible }
+  /totp:
+    post:
+      operationId: verificarTotp
+      summary: Segundo factor TOTP. Acepta `sesion` en `PENDIENTE_TOTP` o `PENDIENTE_ROSTRO`; nunca un secreto provisional.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sesion_ref, codigo, ip]
+              properties:
+                sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                codigo: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                ip: { type: string }
+      responses:
+        '200':
+          description: |
+            TOTP válido y no reutilizado (AUT-007, AUT-008). Pone `fallos_totp = 0`. La fila `sesion`
+            pasa a `ACTIVA`, o a `PENDIENTE_ENROLAMIENTO` si el usuario no tiene rostro registrado o
+            consentimiento vigente (AUT-023).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaAsercion' }
+        '401':
+          description: |
+            Código incorrecto o reutilizado, `sesion` no pendiente o ajena, o cuenta bloqueada.
+            Cada fallo incrementa el contador de la presesión y `estado_bloqueo.fallos_totp`.
+            `presesion_terminada = true` cuando la presesión llega a 5 fallos (AUT-011) o la cuenta
+            queda o está bloqueada 15 min (AUT-012); el `bff` borra entonces `presess:*` y expira
+            `__Host-presid`.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error, presesion_terminada]
+                properties:
+                  error: { type: string, const: verificacion_no_superada }
+                  presesion_terminada: { type: boolean }
+  /password/cambio:
+    post:
+      operationId: cambiarPasswordTemporal
+      summary: Cambio de la contraseña temporal (AUT-016..018). Solo con `sesion` en `PENDIENTE_CAMBIO_PASSWORD`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sesion_ref, password_actual, password_nueva, ip]
+              properties:
+                sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                password_actual: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                password_nueva: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                ip: { type: string }
+      responses:
+        '200':
+          description: |
+            Nuevo hash Argon2id, `debe_cambiar = false`, `cambiado_en = now()`, `fallos_password = 0`.
+            Si el TOTP no está activado: fila `sesion` a `PENDIENTE_CONFIG_TOTP` y
+            `siguiente_factor = CONFIGURAR_TOTP`. Si ya está activado (`activado_en` no nulo): fila a
+            `PENDIENTE_TOTP` y `siguiente_factor = TOTP`; nunca se vuelve a configurar (AUT-016).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [siguiente_factor]
+                properties:
+                  siguiente_factor: { type: string, enum: [CONFIGURAR_TOTP, TOTP] }
+        '400':
+          description: '`password_nueva` con menos de 12 o más de 256 caracteres, o igual a la actual (AUT-017). No cambia nada ni cuenta como fallo.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: |
+            `password_actual` incorrecta (incrementa `fallos_password` como en `/password`, AUT-018),
+            cuenta bloqueada, o `sesion` ajena o en otro estado. `presesion_terminada = true` cuando
+            la cuenta queda o está bloqueada; el `bff` borra entonces `presess:*`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorPresesion' }
+  /totp/configuracion:
+    post:
+      operationId: configurarTotp
+      summary: Secreto TOTP provisional (AUT-020). Solo con `sesion` en `PENDIENTE_CONFIG_TOTP`.
+      description: |
+        Genera un secreto aleatorio de al menos 160 bits, lo guarda cifrado con `totp_key` en
+        `factor_totp.secreto_cifrado` con `activado_en` nulo y sustituye cualquier secreto
+        provisional anterior. Nunca registra el secreto ni la URI (R11). Si el usuario ya tiene un
+        TOTP activado (`activado_en` no nulo), responde 403 sin generar ni sustituir nada (AUT-016):
+        un secreto activo nunca se reemplaza por esta ruta.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeticionReto' }
+      responses:
+        '200':
+          description: 'Secreto provisional emitido. El `bff` lo reenvía con `Cache-Control: no-store`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [otpauth_uri]
+                properties:
+                  otpauth_uri: { type: string, pattern: '^otpauth://totp/' }
+        '401':
+          description: Token inválido, `sesion` ajena o en otro estado, o cuenta bloqueada (`presesion_terminada = true`, AUT-022).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorPresesion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /totp/configuracion/confirmacion:
+    post:
+      operationId: confirmarTotp
+      summary: Confirma el primer código TOTP (AUT-021, AUT-022). Solo con `sesion` en `PENDIENTE_CONFIG_TOTP`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sesion_ref, codigo, ip]
+              properties:
+                sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                codigo: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                ip: { type: string }
+      responses:
+        '200':
+          description: |
+            Código válido del secreto provisional: `activado_en = now()`, `ultimo_paso_usado`, fila
+            `sesion` a `PENDIENTE_ENROLAMIENTO` con `amr = {pwd,otp}`. La aserción lleva
+            `amr = ["pwd","otp"]`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaAsercion' }
+        '401':
+          description: |
+            Código incorrecto o sin secreto provisional; `activado_en` sigue nulo y se registra
+            `intento_autenticacion` con `factor = TOTP`, `resultado = FALLO_CREDENCIAL`. Cuenta para
+            los límites de AUT-011 y AUT-012, con `presesion_terminada` como en `/totp`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorPresesion' }
+  /face/challenge:
+    post:
+      operationId: retoLogin
+      summary: Reto de login (BIO-001). Solo con `sesion` en `PENDIENTE_ROSTRO`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TokenBio'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeticionReto' }
+      responses:
+        '201':
+          description: Reto de `bio-svc` con `proposito = LOGIN`, reenviado sin cambios.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403':
+          description: Consentimiento biométrico no vigente; no se llama a `bio-svc` ni cuenta como fallo facial (BIO-028).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/Bloqueado' }
+  /face/verify:
+    post:
+      operationId: verificarRostro
+      summary: Verificación facial (BIO-004). Reenvía los fotogramas a `bio-svc` y aplica D11.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TokenBio'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '200':
+          description: PAD, gesto y distancia coseno ArcFace ≤ τ superados (ADR-0021). `fallos_rostro_consecutivos = 0` (BIO-011).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaAsercion' }
+        '401':
+          description: |
+            Verificación no superada (BIO-005), también cuando `bio-svc` rechaza la captura en los
+            controles 1–4 (una cara, celular, cara sin landmarks, gesto): cuenta como fallo
+            facial, registra `FALLO_PAD` y `puntaje_match` nulo, y nunca responde 403 (BIO-034).
+            `siguiente_factor = TOTP` solo cuando este fallo deshabilitó la biometría (BIO-010).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error: { type: string, const: verificacion_no_superada }
+                  siguiente_factor: { type: string, const: TOTP }
+        '403':
+          description: Consentimiento biométrico no vigente; no se llama a `bio-svc`, no hay aserción ni cuenta como fallo facial (BIO-028).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '429': { $ref: '#/components/responses/Bloqueado' }
+  /face/enroll/challenge:
+    post:
+      operationId: retoEnrolamiento
+      summary: Reto de enrolamiento (BIO-019, BIO-023).
+      description: |
+        Exige `amr` del token con `pwd` y `otp`, `sesion` en `ACTIVA` o `PENDIENTE_ENROLAMIENTO` y
+        consentimiento biométrico vigente (`revocado_en` nulo). Si falla cualquiera, 403 sin llamar a
+        `bio-svc` (BIO-020, BIO-021). Si queda una supresión pendiente (un consentimiento anterior con
+        `revocado_en` no nulo y `suprimida_en` nulo), antes llama a
+        `DELETE /plantillas/{usuario_ref}?creadas_antes=<revocado_en>` de `bio-svc` con el
+        `X-Token-Bio` recibido: si lo confirma, pone `suprimida_en` y sigue; si
+        falla, 503 sin pedir el reto (BIO-026).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TokenBio'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeticionReto' }
+      responses:
+        '201':
+          description: Reto de `bio-svc` con `proposito = ENROLAMIENTO`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503':
+          description: Supresión pendiente sin confirmar por `bio-svc`; no se emite el reto (BIO-026).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /face/enroll:
+    post:
+      operationId: enrolarRostro
+      summary: Enrolamiento (BIO-012). Mismas condiciones que el reto de enrolamiento.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TokenBio'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '201':
+          description: |
+            Plantilla activada en `bio-svc`; `auth-svc` registra que el usuario tiene rostro
+            (`rostro_enrolado = true`), audita `ENROLAMIENTO_OK` y, si la fila `sesion` estaba en
+            `PENDIENTE_ENROLAMIENTO`, la pasa a `ACTIVA` (SES-018). El `bff` regenera entonces el
+            identificador y el secreto CSRF. Un 409 o 422 no cambia el estado (SES-019).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultado]
+                properties:
+                  resultado: { type: string, const: ENROLADO }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '422':
+          description: Controles 1–5 o coincidencia con otra cuenta (BIO-014, BIO-036); mismo cuerpo siempre.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /condiciones/vigente:
+    get:
+      operationId: leerCondicionesVigentes
+      summary: Versión y texto vigentes de las condiciones del consentimiento biométrico (D10).
+      description: Pueden venir de una tabla `condiciones` o de un archivo versionado en la imagen; el contrato solo fija la respuesta.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Condiciones vigentes.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, texto]
+                properties:
+                  version: { type: string, minLength: 1, maxLength: 32 }
+                  texto: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /consentimiento:
+    post:
+      operationId: registrarConsentimiento
+      summary: Registra la aceptación de las condiciones (BIO-024). Solo con `sesion` en `PENDIENTE_ENROLAMIENTO`.
+      description: |
+        Inserta `consentimiento_biometrico` con `version_texto`, `otorgado_en = now()`, `ip` y
+        `evidencia_hash` (SHA-256 en hexadecimal de la versión, el texto, el usuario, la IP y la
+        fecha). La fila `sesion` no cambia de estado.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sesion_ref, version, ip]
+              properties:
+                sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                version: { type: string, minLength: 1, maxLength: 32 }
+                ip: { type: string }
+      responses:
+        '204': { description: Consentimiento registrado. }
+        '400':
+          description: '`version` distinta de la vigente; no se inserta nada.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /consentimiento/revocacion:
+    post:
+      operationId: revocarConsentimiento
+      summary: Revoca el consentimiento biométrico (BIO-025, BIO-026). Solo con `sesion` en `ACTIVA`.
+      description: |
+        1. En una transacción: `revocado_en = now()` (si es nulo; idempotente), `rostro_enrolado = false`,
+           todas las filas `sesion` del usuario a `REVOCADA` con `motivo_revocacion =
+           REVOCACION_CONSENTIMIENTO`, y `auditoria` `REVOCACION_CONSENTIMIENTO`.
+        2. Un intento de `DELETE /plantillas/{usuario_ref}?creadas_antes=<revocado_en>` en `bio-svc`
+           con el `X-Token-Bio` recibido.
+           Si responde 204: `suprimida_en = now()` y `auditoria` `SUPRESION_PLANTILLA`. Si falla, la
+           supresión queda pendiente (`suprimida_en` nulo) y la completa la tarea de reintento de
+           `auth-svc` (BIO-027).
+        Responde 204 en los dos casos: el `bff` borra todas las `sess:*` del usuario.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TokenBio'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sesion_ref, ip]
+              properties:
+                sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+                ip: { type: string }
+      responses:
+        '204': { description: Consentimiento y sesiones revocados; supresión confirmada o pendiente. }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /sesiones/{sesion_ref}/revocacion:
+    post:
+      operationId: revocarSesion
+      summary: Registra la revocación de una sesión en `auth-db` (logout, SES-012).
+      description: |
+        Pone `estado = REVOCADA`, `revocada_en = now()` y `motivo_revocacion`. Idempotente: si ya estaba
+        revocada responde 204 sin cambiar `revocada_en`. La sesión debe pertenecer a `sub`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: sesion_ref
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/SesionRef' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo]
+              properties:
+                motivo: { type: string, enum: [LOGOUT] }
+      responses:
+        '204': { description: Revocación registrada. }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404':
+          description: La sesión no existe o pertenece a otro usuario (mismo cuerpo en ambos casos).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /perfil:
+    get:
+      operationId: leerPerfil
+      summary: Perfil del usuario `sub`, que el `bff` guarda en `sess:*` al activar la sesión.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Perfil.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario_id, nombre, enrolamiento_requerido]
+                properties:
+                  usuario_id: { type: string, format: uuid }
+                  nombre: { type: string, maxLength: 150 }
+                  enrolamiento_requerido:
+                    type: boolean
+                    description: |
+                      `true` si el usuario no tiene rostro registrado (`rostro_enrolado = false`) o no
+                      tiene consentimiento vigente. `biometria_deshabilitada` no cuenta. Con `true`,
+                      el `bff` crea la sesión en `PENDIENTE_ENROLAMIENTO` en lugar de `ACTIVA` (AUT-023).
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /admin/usuarios:
+    get:
+      operationId: listarUsuarios
+      summary: Usuarios ordenados por email (ADM-001). Solo para `admin-svc` (ADR-0020).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: limite
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: desplazamiento
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Página de usuarios. Nunca incluye hashes, secretos TOTP ni datos biométricos.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [elementos, total]
+                properties:
+                  elementos:
+                    type: array
+                    items: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  total: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+    post:
+      operationId: crearUsuario
+      summary: Alta de usuario con rol y contraseña temporal (ADM-003, ADM-004, ADM-008).
+      description: |
+        En una transacción: `usuario` en `ACTIVO`, `usuario_rol` con el rol pedido, `credencial_password`
+        con el hash Argon2id de una contraseña temporal aleatoria generada aquí (entre 12 y 256 caracteres,
+        la misma política que AUT-017) y `debe_cambiar = true`, `estado_bloqueo` a cero y una fila de `auditoria`
+        con `actor_id = sub`. La contraseña en claro solo aparece en esta respuesta; nunca se guarda ni
+        se registra (R11). El semestre no se gestiona aquí: `mf-admin` lo asigna después en
+        `/graphql/academico` con el `id` devuelto (ADR-0020).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, nombre_completo, rol]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                nombre_completo: { type: string, minLength: 1, maxLength: 150 }
+                rol: { $ref: '#/components/schemas/Rol' }
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario, password_temporal]
+                properties:
+                  usuario: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  password_temporal:
+                    type: string
+                    minLength: 12
+                    maxLength: 256
+                    description: Se devuelve una sola vez. `admin-svc` la reenvía sin registrarla.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '409':
+          description: El email ya existe, sin distinguir mayúsculas (`email` es CITEXT). No crea nada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: email_en_uso }
+  /admin/usuarios/{usuario_id}/rol:
+    put:
+      operationId: cambiarRol
+      summary: Cambia el rol del usuario (ADM-005).
+      description: |
+        Si el rol es distinto del actual, en una transacción: reemplaza `usuario_rol`, pone en `REVOCADA`
+        todas las filas `sesion` no terminadas del usuario (`motivo_revocacion = ROL_CAMBIADO`) y registra
+        `auditoria`; responde `rol_cambiado = true`. Si es el mismo, no cambia nada y responde
+        `rol_cambiado = false`. Con `rol_cambiado = true`, `admin-svc` llama después a
+        `POST /internal/sesiones/revocacion` del `bff`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/UsuarioId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rol]
+              properties:
+                rol: { $ref: '#/components/schemas/Rol' }
+      responses:
+        '200':
+          description: Rol aplicado.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [usuario, rol_cambiado]
+                properties:
+                  usuario: { $ref: '#/components/schemas/UsuarioAdmin' }
+                  rol_cambiado: { type: boolean }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '404': { $ref: '#/components/responses/UsuarioNoEncontrado' }
+  /admin/usuarios/{usuario_id}/desactivacion:
+    post:
+      operationId: desactivarUsuario
+      summary: Pasa el usuario a `SUSPENDIDO` (ADM-006, ADM-007).
+      description: |
+        Idempotente. Si el usuario no estaba `SUSPENDIDO`, en una transacción: `usuario.estado = SUSPENDIDO`,
+        todas sus filas `sesion` no terminadas a `REVOCADA` con `motivo_revocacion = DESACTIVACION` y una
+        fila de `auditoria`. Si ya lo estaba, responde 200 sin escribir nada (una sola transición en
+        `auditoria`, ADM-007). Desde este momento `POST /password` responde el 401 uniforme. `admin-svc`
+        llama después a `POST /internal/sesiones/revocacion` del `bff`, también cuando ya estaba
+        `SUSPENDIDO`, para completar una revocación que falló antes.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/UsuarioId'
+      responses:
+        '200':
+          description: Usuario en `SUSPENDIDO`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsuarioAdmin' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/ProhibidoAdmin' }
+        '404': { $ref: '#/components/responses/UsuarioNoEncontrado' }
+components:
+  securitySchemes:
+    tokenInterno:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=at+jwt, aud=auth-svc)
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: '`correlation_id` de la petición (R11).'
+    TokenBio:
+      name: X-Token-Bio
+      in: header
+      required: true
+      schema: { type: string }
+      description: Token interno `aud=bio-svc` emitido por el `bff`; `auth-svc` lo reenvía a `bio-svc` sin leerlo ni registrarlo.
+    UsuarioId:
+      name: usuario_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: '`usuario.id` de `auth-db`; el mismo UUID lógico que `sub` y que `usuarioId` en `/graphql/academico` (R10).'
+  responses:
+    DatosInvalidos:
+      description: Cuerpo o parámetros que no cumplen el esquema. No escribe nada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: solicitud_invalida }
+    ProhibidoAdmin:
+      description: Token válido sin `ADMIN` en `roles` o sin `act.sub = admin-svc` (TOK-020). Mismo cuerpo en ambos casos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UsuarioNoEncontrado:
+      description: El usuario no existe. Solo lo recibe `admin-svc` con un token de administrador.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: no_encontrado }
+    NoAutorizado:
+      description: Token interno inválido, `sub=bff` fuera de `/password` (TOK-016), o `sesion` ajena, inexistente o en estado no compatible.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: '`amr` sin `otp`, estado no permitido o sin consentimiento vigente.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RetoInvalido:
+      description: Respuesta 409 de `bio-svc` reenviada (BIO-002, BIO-003, BIO-022). En login cuenta como intento fallido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Bloqueado:
+      description: Bloqueo facial temporal (BIO-009).
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error, reintentar_en_s]
+            properties:
+              error: { type: string, const: bloqueado }
+              reintentar_en_s: { type: integer, minimum: 1 }
+  schemas:
+    Rol:
+      type: string
+      enum: [ESTUDIANTE, DOCENTE, ADMIN]
+      description: Roles de la plataforma (ADR-0022). Un usuario tiene uno.
+    UsuarioAdmin:
+      type: object
+      additionalProperties: false
+      required: [id, email, nombre_completo, rol, estado, creado_en]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 254 }
+        nombre_completo: { type: string, maxLength: 150 }
+        rol: { $ref: '#/components/schemas/Rol' }
+        estado: { type: string, enum: [ACTIVO, SUSPENDIDO, BLOQUEADO] }
+        creado_en: { type: string, format: date-time }
+    SesionRef:
+      type: string
+      format: uuid
+      description: Identificador de la fila `sesion` de `auth-db`. Interno; nunca sale hacia el navegador (D1).
+    PeticionReto:
+      type: object
+      additionalProperties: false
+      required: [sesion_ref]
+      properties:
+        sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+    Reto:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, nonce, instruccion, expira_en]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        instruccion: { type: string }
+        expira_en: { type: string, format: date-time }
+    CapturaFacial:
+      type: object
+      required: [sesion_ref, challenge_id, nonce, frames, ip]
+      properties:
+        sesion_ref: { $ref: '#/components/schemas/SesionRef' }
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        ip: { type: string }
+        frames:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items: { type: string, contentMediaType: image/jpeg }
+    ErrorPresesion:
+      type: object
+      additionalProperties: false
+      required: [error, presesion_terminada]
+      properties:
+        error: { type: string }
+        presesion_terminada: { type: boolean }
+    RespuestaAsercion:
+      type: object
+      additionalProperties: false
+      required: [asercion]
+      properties:
+        asercion:
+          type: string
+          description: JWT de ADR-0012. Solo lo consume el `bff`; nunca llega al navegador (D1).
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }

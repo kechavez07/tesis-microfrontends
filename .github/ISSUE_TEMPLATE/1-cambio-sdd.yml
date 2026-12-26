@@ -1,0 +1,50 @@
+name: Cambio SDD (nueva funcionalidad)
+description: Propuesta que el arquitecto convierte en openspec/changes/<cambio>/ antes de programar.
+title: "spec: "
+labels: ["tipo:spec", "rol:arquitecto"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema u objetivo
+      description: Qué necesita el usuario o la tesis y por qué.
+    validations:
+      required: true
+  - type: input
+    id: cambio
+    attributes:
+      label: Nombre del cambio
+      description: Carpeta en openspec/changes/ (kebab-case).
+      placeholder: login-password-presesion
+    validations:
+      required: true
+  - type: checkboxes
+    id: capacidades
+    attributes:
+      label: Capacidades afectadas
+      options:
+        - label: autenticacion (AUT)
+        - label: biometria (BIO)
+        - label: sesion (SES)
+        - label: autorizacion-interna (TOK)
+        - label: composicion-frontend (FE)
+        - label: plataforma (PLT)
+        - label: nueva capacidad de dominio (académico, biblioteca, administración)
+  - type: textarea
+    id: escenarios
+    attributes:
+      label: Escenarios existentes que cubre
+      description: IDs de openspec/specs que esta funcionalidad implementa, p. ej. [AUT-001] [AUT-002].
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación nuevos (borrador)
+      description: En formato GIVEN / WHEN / THEN. El arquitecto les asigna ID.
+      value: |
+        - GIVEN …
+          WHEN …
+          THEN …
+  - type: input
+    id: decisiones
+    attributes:
+      label: Decisiones D1–D12 o diagramas afectados

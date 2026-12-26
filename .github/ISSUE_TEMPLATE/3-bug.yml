@@ -1,0 +1,27 @@
+name: Defecto
+description: Comportamiento que no cumple un escenario o una regla D1–D12.
+title: "fix(<área>): "
+labels: ["tipo:bug"]
+body:
+  - type: input
+    id: escenario
+    attributes:
+      label: Escenario o regla incumplida
+      placeholder: "[SES-004] o regla 1"
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo reproducirlo
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Esperado vs obtenido
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Primero se escribe la prueba que reproduce el defecto (RED); después se corrige."
