@@ -73,6 +73,58 @@ def test_r12_tau_comes_from_the_environment(env):
     assert load_settings(env).tau == 0.31
 
 
+THRESHOLDS = {
+    "BIO_UMBRAL_CARA": "face",
+    "BIO_UMBRAL_CELULAR": "phone",
+    "BIO_UMBRAL_GIRO_GRADOS": "turn_degrees",
+    "BIO_UMBRAL_PARPADEO": "blink",
+    "BIO_UMBRAL_PARPADEO_SUBIDA": "blink_rise",
+    "BIO_UMBRAL_SONRISA": "smile",
+}
+
+
+def test_r12_control_thresholds_default_to_the_approved_values(env):
+    from app.config import ControlThresholds, load_settings
+
+    assert load_settings(env).thresholds == ControlThresholds(
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+    )
+
+
+@pytest.mark.parametrize(("name", "field"), THRESHOLDS.items())
+def test_r12_each_control_threshold_can_be_set(env, name, field):
+    from app.config import load_settings
+
+    env[name] = "0.7"
+
+    assert getattr(load_settings(env).thresholds, field) == 0.7
+
+
+@pytest.mark.parametrize("name", THRESHOLDS)
+@pytest.mark.parametrize("value", ["", "abc", "0", "-0.1", "nan", "inf", "0,5"])
+def test_r12_an_invalid_control_threshold_stops_the_start(env, name, value):
+    env[name] = value
+
+    _rejects(env, name)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("BIO_UMBRAL_CARA", "1"),
+        ("BIO_UMBRAL_CELULAR", "1"),
+        ("BIO_UMBRAL_PARPADEO", "1"),
+        ("BIO_UMBRAL_PARPADEO_SUBIDA", "1"),
+        ("BIO_UMBRAL_SONRISA", "1"),
+        ("BIO_UMBRAL_GIRO_GRADOS", "90"),
+    ],
+)
+def test_r12_a_control_threshold_out_of_range_stops_the_start(env, name, value):
+    env[name] = value
+
+    _rejects(env, name)
+
+
 @pytest.mark.parametrize(
     "content",
     [

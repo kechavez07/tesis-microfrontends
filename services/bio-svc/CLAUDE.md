@@ -22,13 +22,34 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Umbral τ configurable (`BIO_UMBRAL_TAU`), calibrado con LFW en FMR 1/10 000 (ADR-0013). Se acepta si distancia coseno ≤ τ (ADR-0021).
 - Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. No calibra hasta que exista el adaptador de embeddings (#68); los pesos ya están fijados.
 
+## Controles 1 a 4 (MediaPipe, `app/mediapipe_controls.py`)
+Aún sin conectar a `build_app`: faltan los controles 5 y 6 y el servicio sigue fallando cerrado.
+
+| Variable | Valor | Qué mide | Evidencia |
+|---|---|---|---|
+| `BIO_UMBRAL_CARA` | 0,5 | confianza de una cara | spike #87; en ruido aleatorio el detector llega a 0,6 |
+| `BIO_UMBRAL_CELULAR` | 0,5 | confianza de `cell phone` | spike #87: 6 de 10 móviles; muestra pequeña |
+| `BIO_UMBRAL_GIRO_GRADOS` | 20 | cambio de yaw desde el primer fotograma | **sin medir en webcam**; solo el signo |
+| `BIO_UMBRAL_PARPADEO` | 0,4 | ojo cerrado, ambos ojos | fotos sueltas; **sin medir en secuencias** |
+| `BIO_UMBRAL_PARPADEO_SUBIDA` | 0,2 | subida del ojo cerrado desde el primer fotograma | **sin medir** |
+| `BIO_UMBRAL_SONRISA` | 0,4 | subida de la sonrisa desde el primer fotograma | **sin medir** |
+
+- **El control 3 no detecta mascarilla ni gafas de sol:** solo exige landmarks de la cara ([BIO-032], ADR-0017). No lo presentes como detección de oclusión; el identificador `no_occlusion` se conserva por el contrato.
+- Gestos: en el orden pedido, cada uno en un fotograma posterior. El primero es la referencia neutra.
+- El parpadeo exige cruzar `BIO_UMBRAL_PARPADEO` **y** subir al menos `BIO_UMBRAL_PARPADEO_SUBIDA`.
+- Un valor no finito (NaN o infinito) en lo que lee un control hace fallar ese control.
+- `mp.Image` guarda una copia nativa de cada fotograma, de solo lectura: se libera con el objeto **sin sobrescribirse**. Solo se borra la copia NumPy del adaptador.
+- Los falsos rechazos por fotograma se acumulan en 15: hay que medirlos antes de reportar resultados.
+- `mediapipe` va en `requirements-nodeps.txt` (`pip install --no-deps`) para no traer un segundo OpenCV; `pip check` lo señala y es esperado.
+- La etapa `test` lleva los pesos: no se publica ni se guarda en una caché compartida.
+
 ## Comandos
 Contrato común (no cambies los nombres de los objetivos: el CI los llama):
 `make lint` · `make test-unit` · `make migrate` · `make test-integration` · `make test-contract` · `make ci`.
 Verificación igual al CI: `docker build --target test -t t . && docker run --rm --network host -e DATABASE_URL=… -v "$PWD/../../contracts:/contracts:ro" t make ci`.
 `make test-contract` lee `contracts/openapi/auth-bio.yaml`; sin `/contracts` montado, falla.
 
-Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt` y luego `pytest tests/unit -x`.
+Ciclo TDD rápido (local): `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt && pip install --no-deps -r requirements-nodeps.txt` y luego `pytest tests/unit -x`. `test_mediapipe_models.py` necesita los pesos en `models/` y `libgles2`/`libegl1`: fuera de la imagen, deselecciónalo.
 
 ## Configuración de base de datos
 Lee `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y la contraseña de `DB_PASSWORD_FILE` (en el CI llegan también `DB_PASSWORD` y `DATABASE_URL`). Lo mismo para la app y para su migración (`<svc>-migrate`). Nunca un valor por defecto.

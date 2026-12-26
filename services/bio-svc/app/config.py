@@ -21,6 +21,29 @@ class ConfigError(Exception):
     pass
 
 
+@dataclass(frozen=True, kw_only=True)
+class ControlThresholds:
+    """Umbrales de los controles 1 a 4 (ADR-0017). Ninguno está calibrado: ver `CLAUDE.md`."""
+
+    face: float  # Confianza mínima del detector de caras.
+    phone: float  # Confianza desde la que un celular rechaza.
+    turn_degrees: float  # Cambio de yaw respecto al primer fotograma. Sin medir en webcam.
+    blink: float  # Blendshape de ojo cerrado, en ambos ojos. Sin medir en secuencias.
+    blink_rise: float  # Subida del ojo cerrado respecto al primer fotograma. Sin medir.
+    smile: float  # Subida de la sonrisa respecto al primer fotograma. Sin medir.
+
+
+# Variable de entorno, valor por defecto y cota superior excluida.
+_THRESHOLDS = {
+    "face": ("BIO_UMBRAL_CARA", 0.5, 1.0),
+    "phone": ("BIO_UMBRAL_CELULAR", 0.5, 1.0),
+    "turn_degrees": ("BIO_UMBRAL_GIRO_GRADOS", 20.0, 90.0),
+    "blink": ("BIO_UMBRAL_PARPADEO", 0.4, 1.0),
+    "blink_rise": ("BIO_UMBRAL_PARPADEO_SUBIDA", 0.2, 1.0),
+    "smile": ("BIO_UMBRAL_SONRISA", 0.4, 1.0),
+}
+
+
 @dataclass(frozen=True)
 class DatabaseSettings:
     db_host: str
@@ -47,6 +70,7 @@ class Settings(DatabaseSettings):
     jwt_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
     tau: float = field(repr=False)
     suppression_public_keys: tuple[ec.EllipticCurvePublicKey, ...] = field(repr=False)
+    thresholds: ControlThresholds
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -99,12 +123,25 @@ def _public_keys(env: Mapping[str, str], name: str) -> tuple[ec.EllipticCurvePub
     return tuple(keys)
 
 
-def _tau(env: Mapping[str, str], name: str) -> float:
-    raw = _required(env, name)
+def _decimal_below(raw: str, name: str, limit: float) -> float:
     value = float(raw) if _DECIMAL.fullmatch(raw) else 0.0
-    if not 0.0 < value < 1.0:
-        raise ConfigError(f"{name} debe ser un número decimal en el intervalo (0, 1)")
+    if not 0.0 < value < limit:
+        raise ConfigError(f"{name} debe ser un número decimal en el intervalo (0, {limit:g})")
     return value
+
+
+def _tau(env: Mapping[str, str], name: str) -> float:
+    return _decimal_below(_required(env, name), name, 1.0)
+
+
+def _thresholds(env: Mapping[str, str]) -> ControlThresholds:
+    """Sin la variable vale el valor aprobado; con un valor inválido no se arranca."""
+    return ControlThresholds(
+        **{
+            field_name: _decimal_below(env[name].strip(), name, limit) if name in env else default
+            for field_name, (name, default, limit) in _THRESHOLDS.items()
+        }
+    )
 
 
 def load_database_settings(env: Mapping[str, str]) -> DatabaseSettings:
@@ -129,4 +166,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         jwt_public_keys=_public_keys(env, "JWT_PUBLIC_KEY_FILE"),
         tau=_tau(env, "BIO_UMBRAL_TAU"),
         suppression_public_keys=_public_keys(env, "SUPRESION_PUBLIC_KEY_FILE"),
+        thresholds=_thresholds(env),
     )
