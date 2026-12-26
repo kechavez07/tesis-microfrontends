@@ -71,10 +71,6 @@ El sistema DEBE exigir la contraseña actual al cambiarla. El cambio solo existe
 - **WHEN** se solicita cambiar la contraseña sin la actual o con una incorrecta
 - **THEN** se rechaza sin modificar el hash
 
-#### Scenario: [AUT-010] Cambio de contraseña revoca sesiones (retirado)
-- **Nivel**: servicio
-- Retirado (#357): no hay cambio de contraseña con sesión `ACTIVA`. Este bloque se elimina cuando `qa-aceptacion` borre su `test.fixme`; el ID no se reutiliza.
-
 ### Requisito: Límite de intentos de TOTP por presesión y por cuenta
 El sistema DEBE eliminar la presesión tras 5 códigos TOTP fallidos en ella, y DEBE bloquear la cuenta 15 min tras 5 fallos de TOTP acumulados en la cuenta, aunque se repartan entre presesiones distintas. Durante el bloqueo, el paso de contraseña DEBE responder la misma respuesta uniforme de [AUT-004] y el paso TOTP DEBE rechazar incluso un código válido.
 

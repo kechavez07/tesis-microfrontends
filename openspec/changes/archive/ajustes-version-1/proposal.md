@@ -25,5 +25,5 @@ Tres escenarios exigen algo que la versión 1 no tiene:
 
 ## Escenarios
 
-- **Retirado:** `AUT-010`. Su ID queda ocupado.
+- **Retirado:** `AUT-010`. Su ID queda ocupado y no se reutiliza. Su `test.fixme` se borró en #361 y su bloque se eliminó de `openspec/specs/autenticacion/spec.md` en #366; el texto anterior se conserva en el delta de este cambio.
 - **Modificados sin cambio de ID:** `FE-022` (`aceptacion`) y `BIO-032` (`servicio`).

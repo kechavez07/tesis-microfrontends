@@ -1,5 +1,17 @@
 # Aceptación de los hitos 1 y 2 (issue #72)
 
+## Actualización del 2026-12-25 (issue #361)
+
+Sobre `84c7c39` (`develop`), proyecto de Compose aislado (base + ci), base nueva, `BIO_UMBRAL_TAU=0.5` y `CI=true`: **58 pasan, 0 en `fixme`, 0 fallan, sin reintentos**. `node --test tests/load/pruebas/*.test.mjs`: 7 de 7. Este bloque sustituye el estado de las secciones siguientes.
+
+- **FE-022** ya tiene prueba real, con el texto de #357: en un solo documento abre `/academico` y «Mis calificaciones», y en `/biblioteca` busca, reserva y cancela. En cada paso exige `shadowRoot` abierto, ningún hijo fuera de él y los mismos nodos en `document.body`; también los mismos `<style>` de `document.head`.
+- La prueba exige además que no cambien los `<link rel="stylesheet">` de `head` ni `document.adoptedStyleSheets`; el escenario no los nombra.
+- Cubre código ya fusionado, así que nació sin fase RED. Que detecta fallos se comprobó con tres copias desechables de la prueba que ensucian el documento desde la página: un `div` en `body` (`added: body DIV`), un `<style>` en `head` (`added: head STYLE`) y un `span` hijo de `mf-academico` (`childrenOutside: SPAN`). Las tres fallaron.
+- Límite: compara después de cada paso; un nodo que aparezca y desaparezca entre dos comprobaciones no se ve.
+- **AUT-010**: borrado su `test.fixme` (retirado en #357). Ahora figura como SIN TEST hasta que se elimine su bloque de la especificación.
+- **TOK-008**: título y comentarios alineados con el escenario («Mis reservas»).
+- La carga (`tests/load/lib/multipart.js`) entiende «parpadear» y «cerrar los ojos un momento» (#68). No se ejecutó k6.
+
 ## Actualización del 2026-12-25 (cierra #72 y #180)
 
 `develop` en `545a74c` (con #345, #348, #351, #352, #355 y #356). Última ejecución completa, con base nueva y `CI=true`: **57 pasan, 2 en `fixme`, 0 fallan, sin reintentos**. Este bloque sustituye el estado de las secciones siguientes, que quedan como historial.

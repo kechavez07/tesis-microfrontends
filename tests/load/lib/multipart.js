@@ -4,6 +4,8 @@
 // Spanish wording of bio-svc's gestures (services/bio-svc/app/challenges.py).
 const GESTURES = {
   parpadear: 'blink',
+  // The blink wording of ADR-0017 (#68).
+  'cerrar los ojos un momento': 'blink',
   'sonreír': 'smile',
   'girar la cabeza a la izquierda': 'turn_left',
   'girar la cabeza a la derecha': 'turn_right',

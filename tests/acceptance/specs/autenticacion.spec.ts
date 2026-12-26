@@ -69,15 +69,6 @@ test.describe('autenticacion', () => {
     expect(await wrong.text()).toBe(await unknown.text());
   });
 
-  // BLOCKED: the contract only changes a temporary password (`PENDIENTE_CAMBIO_PASSWORD`); an ACTIVA
-  // session has no way to change it. For the architect.
-  test.fixme('[AUT-010] Cambio de contraseña revoca sesiones', async ({ page, request }) => {
-    // GIVEN un usuario con sesiones activas en dos navegadores
-    // WHEN cambia su contraseña desde uno
-    // THEN la siguiente petición del otro navegador recibe 401
-    expect(true).toBe(false); // reemplazar por la verificación real
-  });
-
   test.describe('bloqueo de cuenta', () => {
     // A retry would meet the account this test has just locked.
     test.describe.configure({ retries: 0 });

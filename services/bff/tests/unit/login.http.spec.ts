@@ -537,7 +537,7 @@ describe('login, TOTP and logout over HTTP', () => {
       return { sid, headers: { Cookie: `__Host-sid=${sid}`, 'X-CSRF-Token': csrf } };
     };
 
-    it('[SES-009] deletes the session, expires the cookie and asks auth-svc to record the revocation', async () => {
+    it('[SES-009][SES-012] deletes the session, expires the cookie and asks auth-svc to record the revocation', async () => {
       const { sid, headers } = await signedIn();
       authSvc.on(`POST /sesiones/${SESSION_REF}/revocacion`, { status: 204 });
 
@@ -560,17 +560,52 @@ describe('login, TOTP and logout over HTTP', () => {
       expect(other.status).toBe(401);
     });
 
-    it('[SES-009] still revokes locally when auth-svc is down, and logs it without secrets', async () => {
-      const { headers } = await signedIn();
-      authSvc.on(`POST /sesiones/${SESSION_REF}/revocacion`, { status: 500 });
-
-      const response = await post('/bff/auth/logout', {}, headers);
-
+    const revocation = `POST /sesiones/${SESSION_REF}/revocacion`;
+    const logout = (headers: Record<string, string>) =>
+      post('/bff/auth/logout', {}, { ...headers, 'X-Request-Id': REQ_ID });
+    const expectLocalLogout = (
+      response: request.Response,
+      { sid, headers }: Awaited<ReturnType<typeof signedIn>>,
+    ) => {
       expect(response.status).toBe(204);
-      expect(repository.sessions.size).toBe(0);
-      expect(lines.join('\n')).not.toContain(headers['X-CSRF-Token']);
-      expect(lines.join('\n')).not.toContain(headers.Cookie.split('=')[1]);
+      expect(cookiesOf(response)).toEqual([`__Host-sid=; ${COOKIE_ATTRS}; Max-Age=0`]);
+      expect(repository.sessions.has(sha256(sid))).toBe(false);
+      expect(lines.map((line) => JSON.parse(line) as unknown)).toContainEqual(
+        expect.objectContaining({
+          level: 'error',
+          correlation_id: REQ_ID,
+          sesion_ref: SESSION_REF,
+        }),
+      );
+      const logged = lines.join('\n');
+      const [call] = authSvc.calls(revocation);
+      for (const secret of [sid, headers['X-CSRF-Token'], bearer(call)]) {
+        expect(logged).not.toContain(secret);
+      }
+    };
+
+    it('[SES-013] closes the session when auth-svc answers 5xx and logs its sesion_ref', async () => {
+      const session = await signedIn();
+      authSvc.on(revocation, { status: 503, body: { detail: 'stack trace' } });
+
+      const response = await logout(session.headers);
+
+      expectLocalLogout(response, session);
     });
+
+    it('[SES-013] closes the session when auth-svc never answers, after at most 5 s', async () => {
+      const session = await signedIn();
+      authSvc.on(revocation, 'hang');
+      const startedAt = performance.now();
+
+      const response = await logout(session.headers);
+
+      const waitedMs = performance.now() - startedAt;
+      process.stdout.write(`logout waited ${Math.round(waitedMs)} ms for a silent auth-svc\n`);
+      expect(waitedMs).toBeGreaterThanOrEqual(4900);
+      expect(waitedMs).toBeLessThan(6000);
+      expectLocalLogout(response, session);
+    }, 10_000);
 
     it('[SES-009] leaves other users sessions alone', async () => {
       const mine = await signedIn();

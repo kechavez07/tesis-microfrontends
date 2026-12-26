@@ -6,8 +6,8 @@ import { newUser } from '../support/session';
 // Flujo ATDD: quita `.fixme` cuando empieces la tarea, mira la prueba fallar (RED) y luego implementa.
 
 test.describe('autorizacion-interna', () => {
-  test('[TOK-008] Mis préstamos solo devuelve los del usuario', async ({ playwright, browser, baseURL }) => {
-    // GIVEN dos estudiantes con préstamos
+  test('[TOK-008] Mis reservas solo devuelve las del usuario', async ({ playwright, browser, baseURL }) => {
+    // GIVEN dos estudiantes con reservas
     const created: { student: Awaited<ReturnType<typeof newUser>>; id: string }[] = [];
     const reserve = async () => {
       const student = await newUser(playwright, browser, baseURL!);
@@ -23,9 +23,9 @@ test.describe('autorizacion-interna', () => {
     try {
       const a = await reserve();
       await reserve();
-      // WHEN el estudiante A consulta sus préstamos
+      // WHEN el estudiante A consulta `misReservas`
       const { data } = await a.student.graphql('biblioteca', '{ misReservas { id } }');
-      // THEN solo recibe los suyos
+      // THEN solo recibe sus reservas
       expect(data.misReservas).toEqual([{ id: a.id }]);
     } finally {
       for (const { student, id } of created) {

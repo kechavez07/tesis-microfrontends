@@ -66,7 +66,7 @@ describe('sessions in a real Redis', () => {
     expect(await redis.keys('sess:*')).toHaveLength(1);
   });
 
-  it('[SES-009] revoking deletes sess:* and leaves the user index without it, once and idempotently', async () => {
+  it('[SES-009][SES-012] revoking deletes sess:* and leaves the user index without it, once and idempotently', async () => {
     const [firstPresid, secondPresid] = [
       await service.createPresession(presession),
       await service.createPresession(presession),
