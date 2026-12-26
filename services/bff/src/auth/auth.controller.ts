@@ -163,7 +163,7 @@ export class AuthController {
       );
     } catch {
       // `revocada_en` stays pending in auth-db; the session no longer exists in Redis.
-      logEvent(this.login.writeLog, res, 'error', 'revocation_pending');
+      logEvent(this.login.writeLog, res, 'error', 'revocation_pending', record.sesionRef);
     }
     res.status(204).set('Set-Cookie', expiredCookie(SESSION_COOKIE)).end();
   }

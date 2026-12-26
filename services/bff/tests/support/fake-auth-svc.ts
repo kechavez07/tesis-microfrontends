@@ -11,7 +11,9 @@ export interface Recorded {
 }
 
 export type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
-type Handler = (request: Recorded) => Reply;
+/** `'hang'` accepts the request and never answers it. */
+type Answer = Reply | 'hang';
+type Handler = (request: Recorded) => Answer;
 
 /** A real HTTP server standing in for `auth-svc`: records every call it receives. */
 export class FakeAuthSvc {
@@ -21,7 +23,7 @@ export class FakeAuthSvc {
   url = '';
 
   /** `route` is `"<METHOD> <path>"`, e.g. `POST /password`. */
-  on(route: string, handler: Handler | Reply): void {
+  on(route: string, handler: Handler | Answer): void {
     this.handlers.set(route, typeof handler === 'function' ? handler : () => handler);
   }
 
@@ -42,6 +44,9 @@ export class FakeAuthSvc {
         this.requests.push(recorded);
         const handler = this.handlers.get(`${recorded.method} ${recorded.path}`);
         const reply = handler ? handler(recorded) : { status: 500, body: { error: 'unhandled' } };
+        if (reply === 'hang') {
+          return;
+        }
         res.writeHead(reply.status, { 'Content-Type': 'application/json', ...reply.headers });
         res.end(reply.body === undefined ? undefined : JSON.stringify(reply.body));
       });
