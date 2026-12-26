@@ -1,5 +1,6 @@
 import { test, expect } from '../support/fixtures';
-import { newUser } from '../support/session';
+import { correlationIds, findLeaks, readLogs, recording, servicesWith, uncorrelated, type Seen } from '../support/logs';
+import { apiContext, enrol, faceLogin, newPendingUser, newUser } from '../support/session';
 
 // Pruebas de aceptación de la capacidad "plataforma".
 // Fuente: openspec/specs/plataforma/spec.md. Cada título lleva el ID del escenario.
@@ -48,5 +49,35 @@ test.describe('plataforma', () => {
     for (const route of ['/docs', '/openapi.json']) {
       expect((await user.api.get(route)).status(), route).toBe(404);
     }
+  });
+
+  test('[PLT-010] Logs sin datos sensibles', async ({ playwright, browser, baseURL }) => {
+    const seen: Seen = new Map();
+    const recorded = recording(playwright, seen);
+    // WHEN se ejecuta un login completo con rostro: primer ingreso, enrolamiento y otro ingreso
+    const user = await newPendingUser(recorded, browser, baseURL!);
+    await enrol(user.api, user.frame);
+    const verify = '/bff/auth/face/verify';
+    const before = new Set(correlationIds(verify));
+    await faceLogin(await apiContext(recorded, baseURL!), user.email, user.password, user.frame);
+
+    // AND todos los logs de las peticiones llevan `correlation_id`, el mismo en los tres servicios
+    const ours = () => correlationIds(verify).filter((id) => !before.has(id));
+    await expect.poll(() => ours().length).toBe(1);
+    const [id] = ours();
+    await expect
+      .poll(() => servicesWith(readLogs(), id))
+      .toEqual(expect.arrayContaining(['bff', 'auth-svc', 'bio-svc']));
+    const logs = readLogs();
+    for (const service of ['bff', 'auth-svc', 'bio-svc']) {
+      expect(uncorrelated(logs.get(service)!), `${service}: líneas sin correlation_id`).toBe(0);
+    }
+
+    // THEN ningún log contiene la contraseña, cookies, tokens, nonces, imágenes ni embeddings
+    expect([...seen.keys()].sort(), 'valores que la prueba conserva').toEqual([
+      'contraseña', 'contraseña temporal', 'cookie __Host-presid', 'cookie __Host-sid',
+      'código TOTP', 'fotograma en base64', 'nonce', 'secreto TOTP', 'token CSRF',
+    ]);
+    expect(findLeaks(logs, seen)).toEqual([]);
   });
 });
