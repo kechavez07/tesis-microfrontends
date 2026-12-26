@@ -31,12 +31,13 @@ export function stateOf(factor: NextFactor): IssuerState {
   }
 }
 
-/** Event and correlation only: never bodies, cookies, tokens or assertions (R11). */
+/** Event, correlation and `sesion_ref` only: never bodies, cookies, tokens or assertions (R11). */
 export function logEvent(
   writeLog: WriteLog,
   res: Response,
   level: 'warn' | 'error',
   event: string,
+  sesionRef?: string,
 ): void {
   writeLog(
     JSON.stringify({
@@ -44,6 +45,7 @@ export function logEvent(
       level,
       event,
       correlation_id: res.locals.correlationId,
+      sesion_ref: sesionRef,
     }),
   );
 }
