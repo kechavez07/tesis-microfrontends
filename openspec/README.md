@@ -17,14 +17,17 @@ openspec/
 
 | Capacidad | Prefijo | Diagramas | Escenarios |
 |---|---|---|---|
-| `autenticacion` | AUT | 3, 8 | 25 |
+| `autenticacion` | AUT | 3, 8 | 24 |
 | `biometria` | BIO | 3, 6, 7 | 36 |
 | `sesion` | SES | 4, 8 | 19 |
-| `autorizacion-interna` | TOK | 4 | 14 |
-| `composicion-frontend` | FE | 2 | 8 |
+| `autorizacion-interna` | TOK | 4 | 21 |
+| `composicion-frontend` | FE | 2 | 23 |
 | `plataforma` | PLT | 2, 10 | 11 |
+| `academico` | ACA | 4, 6 | 13 |
+| `biblioteca` | BIB | 4, 6 | 12 |
+| `administracion` | ADM | 5, 8 | 10 |
 
-Las capacidades de dominio (académico, biblioteca, administración) todavía no tienen especificación: cada una entra como un cambio nuevo en `changes/` antes de programarla.
+Una capacidad nueva entra como un cambio en `changes/` antes de programarla.
 
 ## Ciclo SDD → ATDD → TDD
 
