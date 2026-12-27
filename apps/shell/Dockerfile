@@ -2,7 +2,7 @@
 # Contexto: apps/shell. Los paquetes compartidos entran por el contexto con nombre `packages`
 # (.github/unidades.json, docker-compose.ci.yml):
 #   docker build --build-context packages=packages apps/shell
-FROM node:22.23.5-slim AS deps
+FROM node:22.24.0-slim AS deps
 # Misma ruta relativa que en el repositorio, para que `file:../../packages/<paquete>` resuelva.
 WORKDIR /repo/apps/shell
 COPY --from=packages shell-contract/package.json /repo/packages/shell-contract/
