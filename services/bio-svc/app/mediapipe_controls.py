@@ -3,12 +3,13 @@
 Control 3 only requires face landmarks. It does NOT detect masks or sunglasses: the landmarker
 usually returns a full mesh for a covered face.
 
+Each frame is processed once: control 1 returns the face box that the PAD (control 5) reuses, and
+control 3 returns the reading that the gesture (control 4) reuses.
+
 A non-finite number in anything a control reads fails that control.
 
 `mp.Image` keeps its own native, read-only copy of each frame. It is released with the object but
 never overwritten; only the NumPy copy made here is wiped.
-
-Not wired into `app.main` yet: without controls 5 and 6 the service keeps failing closed (#68).
 """
 
 import math
@@ -23,6 +24,7 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
 from app.config import ControlThresholds
+from app.pipeline import FaceBox
 
 _PHONE = "cell phone"
 _BLENDSHAPES = ("eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "mouthSmileRight")
@@ -35,6 +37,13 @@ class _Reading:
     yaw: float  # Degrees; positive towards the subject's left (frames arrive unmirrored).
     blink: float  # The less closed eye.
     smile: float
+
+
+@dataclass(frozen=True)
+class Landmarks:
+    """A frame with face landmarks. `reading` is `None` if no gesture can be read from them."""
+
+    reading: _Reading | None
 
 
 def _finite(*values: float) -> bool:
@@ -74,6 +83,7 @@ class MediaPipeControls:
         self.detector = detector
         self.objects = objects
         self.landmarker = landmarker
+        self.pad = None  # Control 5, set by `app.loader`.
         self._thresholds = thresholds
         # The tasks are not documented as thread safe and requests run in a thread pool.
         self._lock = threading.Lock()
@@ -87,10 +97,28 @@ class MediaPipeControls:
         finally:
             rgb.fill(0)
 
-    def single_face(self, frame: np.ndarray) -> bool:
+    def _faces(self, frame: np.ndarray) -> list:
+        """The detections over the threshold; none if any score is not finite."""
         found = self._detect(self.detector, frame).detections
-        scores = [detection.categories[0].score for detection in found]
-        return _finite(*scores) and sum(score >= self._thresholds.face for score in scores) == 1
+        if not _finite(*(detection.categories[0].score for detection in found)):
+            return []
+        return [d for d in found if d.categories[0].score >= self._thresholds.face]
+
+    def single_face(self, frame: np.ndarray) -> FaceBox | None:
+        faces = self._faces(frame)
+        return _box(faces[0]) if len(faces) == 1 else None
+
+    def locate(self, frame: np.ndarray):
+        """`(box, right_eye, left_eye)` of the single face, to align it. Eyes of the subject."""
+        faces = self._faces(frame)
+        if len(faces) != 1:
+            return None
+        height, width = frame.shape[:2]
+        # BlazeFace keypoints: the right eye of the subject first, then the left one.
+        eyes = [(point.x * width, point.y * height) for point in faces[0].keypoints[:2]]
+        if len(eyes) != 2 or not _finite(*eyes[0], *eyes[1]):
+            return None
+        return _box(faces[0]), *eyes
 
     def no_phone(self, frame: np.ndarray) -> bool:
         found = self._detect(self.objects, frame).detections
@@ -100,27 +128,41 @@ class MediaPipeControls:
             for category in categories
         )
 
-    def no_occlusion(self, frame: np.ndarray) -> bool:
-        """The face has landmarks (BIO-032). The name is the contract's: it detects no occlusion."""
-        faces = self._detect(self.landmarker, frame).face_landmarks
-        return bool(faces) and all(
-            _finite(point.x, point.y, point.z) for face in faces for point in face
-        )
+    def landmarks(self, frame: np.ndarray) -> Landmarks | None:
+        """Control 3 (BIO-032). `None` without finite landmarks: it detects no occlusion."""
+        result = self._detect(self.landmarker, frame)
+        faces = result.face_landmarks
+        if not faces or not all(_finite(p.x, p.y, p.z) for face in faces for p in face):
+            return None
+        return Landmarks(_reading(result))
 
-    def gesture(self, frames: Sequence[np.ndarray], expected: Sequence[str]) -> bool:
+    def gesture(self, readings: Sequence[Landmarks], expected: Sequence[str]) -> bool:
         """The gestures, in the requested order, each on a later frame than the previous one."""
-        if not frames or not expected or not set(expected) <= _GESTURES.keys():
+        if not readings or not expected or not set(expected) <= _GESTURES.keys():
             return False
-        readings = [_reading(self._detect(self.landmarker, frame)) for frame in frames]
-        if None in readings:
+        read = [landmarks.reading for landmarks in readings]
+        if None in read:
             return False
-        first = readings[0]
-        later = iter(readings[1:])
+        first = read[0]
+        later = iter(read[1:])
         # `any` consumes the iterator, so the next gesture starts after the matching frame.
         return all(
             any(_GESTURES[gesture](first, now, self._thresholds) for now in later)
             for gesture in expected
         )
+
+    def liveness(self, frames: Sequence[np.ndarray], faces: Sequence[FaceBox]) -> bool:
+        """Control 5. Without a PAD it fails closed."""
+        return self.pad is not None and self.pad.liveness(frames, faces)
+
+    def close(self) -> None:
+        for task in (self.detector, self.objects, self.landmarker):
+            task.close()
+
+
+def _box(detection) -> FaceBox:
+    box = detection.bounding_box
+    return FaceBox(box.origin_x, box.origin_y, box.width, box.height)
 
 
 def _options(path: Path) -> BaseOptions:

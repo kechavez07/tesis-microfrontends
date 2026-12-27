@@ -163,7 +163,7 @@ PINNED = {
         "4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993",
         f"{MEDIAPIPE}/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
     ),
-    "deepface/arcface_weights.h5": (
+    "deepface/.deepface/weights/arcface_weights.h5": (
         "6336979c0c602cae08d1122a66f4dfb862d059bbcd8ef80306aef2b2249b0c93",
         "https://github.com/serengil/deepface_models/releases/download/v1.0/arcface_weights.h5",
     ),

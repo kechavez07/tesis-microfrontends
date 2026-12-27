@@ -111,6 +111,7 @@ def test_bio_004_report_is_aggregate_and_its_tau_is_accepted_by_the_service(tmp_
         "fnmr",
         "identidades",
         "imagenes",
+        "imagenes_sin_cara",
         "pares_impostores",
         "pares_genuinos",
         "semilla",
@@ -146,13 +147,55 @@ def test_r8_frames_are_overwritten_when_the_embedder_fails(tmp_path):
     assert not any(frame.any() for frame in frames)
 
 
-def test_bio_004_without_the_models_the_script_fails_closed(tmp_path, capsys):
+def test_bio_004_without_the_models_the_script_fails_closed(tmp_path, capsys, monkeypatch):
+    from app import loader
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("/app/models/secret-path")
+
+    monkeypatch.setattr(loader, "load_calibration_embedder", missing)
+
     code = calibration.main([str(make_dataset(tmp_path))])
 
     captured = capsys.readouterr()
-    assert code != 0
+    assert code == 2
     assert captured.out == ""
-    assert "#88" in captured.err
+    assert "modelo" in captured.err
+    assert "#88" not in captured.err and "secret-path" not in captured.err
+
+
+def test_bio_004_without_an_injected_embedder_the_script_loads_the_real_one(
+    tmp_path, capsys, monkeypatch
+):
+    from app import loader
+
+    monkeypatch.setattr(loader, "load_calibration_embedder", lambda *args: FakeEmbedder())
+    dataset = make_dataset(tmp_path, identities=300, samples=2)
+
+    assert calibration.main([str(dataset), "--impostor-pairs", "30000"]) == 0
+    assert json.loads(capsys.readouterr().out)["version_modelo"] == "synthetic-v1"
+
+
+def test_bio_004_images_without_a_detectable_face_are_left_out_and_counted(tmp_path, capsys):
+    """[BIO-004] A public dataset has some: they must not stop or distort the run silently."""
+    from app.templates import NoFaceError
+
+    class Picky(FakeEmbedder):
+        def embed(self, frame):
+            if len(self.returned) == 3 and not getattr(self, "refused", False):
+                self.refused = True
+                raise NoFaceError
+            return super().embed(frame)
+
+    dataset = make_dataset(tmp_path, identities=300, samples=2)
+
+    code = calibration.main([str(dataset), "--impostor-pairs", "30000"], embedder=Picky())
+
+    report = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert report["imagenes_sin_cara"] == 1
+    assert report["imagenes"] == 599
+    assert report["pares_genuinos"] == 299
 
 
 @pytest.mark.parametrize("content", [None, b"not an image"])

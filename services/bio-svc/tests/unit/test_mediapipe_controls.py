@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app.pipeline import check_capture
+from app.pipeline import FaceBox, check_capture
 
 DEFAULTS = {
     "face": 0.5,
@@ -20,6 +20,7 @@ DEFAULTS = {
     "blink": 0.4,
     "blink_rise": 0.2,
     "smile": 0.4,
+    "liveness": 0.5,
 }
 
 
@@ -49,8 +50,22 @@ def _detections(*categories):
     )
 
 
-def _faces(*scores):
-    return _detections(*[(None, score) for score in scores])
+def _box(x=1, y=2, width=4, height=5):
+    return SimpleNamespace(origin_x=x, origin_y=y, width=width, height=height)
+
+
+def _faces(*scores, box=None, eyes=((0.25, 0.5), (0.75, 0.25))):
+    """BlazeFace output: pixel box and normalized keypoints, the subject's right eye first."""
+    return SimpleNamespace(
+        detections=[
+            SimpleNamespace(
+                categories=[SimpleNamespace(category_name=None, score=score)],
+                bounding_box=box or _box(),
+                keypoints=[SimpleNamespace(x=x, y=y) for x, y in eyes],
+            )
+            for score in scores
+        ]
+    )
 
 
 def _head(turned_left=0.0):
@@ -111,13 +126,39 @@ def _controls(*, faces=(), objects=(), meshes=(), **overrides):
 def test_bio_030_exactly_one_face(scores, passes):
     controls = _controls(faces=[_faces(*scores)])
 
-    assert controls.single_face(_frames(1)[0]) is passes
+    assert (controls.single_face(_frames(1)[0]) is not None) is passes
 
 
 def test_bio_030_a_weak_second_detection_is_not_a_face():
     controls = _controls(faces=[_faces(0.9, 0.2)])
 
-    assert controls.single_face(_frames(1)[0]) is True
+    assert controls.single_face(_frames(1)[0]) is not None
+
+
+def test_bio_030_the_box_of_the_single_face_is_returned_for_the_pad():
+    """[BIO-030] The accepted face, not the weak detection next to it."""
+    result = _faces(0.2, 0.9)
+    result.detections[0].bounding_box = _box(0, 0, 1, 1)
+    result.detections[1].bounding_box = _box(1, 2, 4, 5)
+
+    assert _controls(faces=[result]).single_face(_frames(1)[0]) == FaceBox(1, 2, 4, 5)
+
+
+def test_r8_alignment_points_are_the_eyes_in_pixels():
+    controls = _controls(faces=[_faces(0.9)])
+
+    located = controls.locate(np.zeros((8, 8, 3), np.uint8))
+
+    assert located == (FaceBox(1, 2, 4, 5), (2.0, 4.0), (6.0, 2.0))
+
+
+@pytest.mark.parametrize(
+    "faces",
+    [_faces(), _faces(0.9, 0.8), _faces(0.9, eyes=((float("nan"), 0.5), (0.7, 0.5)))],
+    ids=["no_face", "two_faces", "non_finite_eye"],
+)
+def test_r7_without_one_face_and_its_eyes_nothing_is_aligned(faces):
+    assert _controls(faces=[faces]).locate(np.zeros((8, 8, 3), np.uint8)) is None
 
 
 @pytest.mark.parametrize(
@@ -160,6 +201,28 @@ def test_r8_the_converted_copy_of_a_frame_is_wiped(monkeypatch):
     assert not copies[0].any()
 
 
+def test_bio_035_the_landmarker_reads_each_frame_once_for_controls_3_and_4():
+    """[BIO-035] The gesture uses the readings of control 3."""
+    meshes = [_face_mesh(), _face_mesh(turned_left=30), _face_mesh()]
+    controls = _controls(faces=[_faces(0.9)] * 3, objects=[_detections()] * 3, meshes=meshes)
+    controls.pad = SimpleNamespace(liveness=lambda frames, faces: True)
+
+    assert check_capture(_frames(3), gestures=("turn_left",), controls=controls) is None
+    assert len(controls.landmarker.seen) == 3
+
+
+def test_bio_035_landmarks_without_a_gesture_reading_fail_control_4_not_control_3():
+    """[BIO-035] Each control keeps its own reason."""
+    unreadable = SimpleNamespace(
+        face_landmarks=[[_point()] * 478], face_blendshapes=[], facial_transformation_matrixes=[]
+    )
+    controls = _controls(
+        faces=[_faces(0.9)] * 2, objects=[_detections()] * 2, meshes=[_face_mesh(), unreadable]
+    )
+
+    assert check_capture(_frames(2), gestures=("turn_left",), controls=controls) == "gesture"
+
+
 def test_bio_032_a_face_without_landmarks_is_rejected():
     """[BIO-032] Version 1 does not detect masks or sunglasses (ADR-0017)."""
     controls = _controls(
@@ -177,7 +240,10 @@ def test_bio_032_a_face_without_landmarks_is_rejected():
 
 def _gesture(expected, *meshes, **overrides):
     controls = _controls(meshes=meshes, **overrides)
-    return controls.gesture(_frames(len(meshes)), expected)
+    readings = [controls.landmarks(frame) for frame in _frames(len(meshes))]
+    if any(reading is None for reading in readings):
+        return False
+    return controls.gesture(readings, expected)
 
 
 @pytest.mark.parametrize(
@@ -279,7 +345,7 @@ def test_r7_a_non_finite_face_score_fails_control_1(value):
     # Next to a good face, so that ignoring the broken detection is not enough.
     controls = _controls(faces=[_faces(0.9, value)])
 
-    assert controls.single_face(_frames(1)[0]) is False
+    assert controls.single_face(_frames(1)[0]) is None
 
 
 @NOT_FINITE
@@ -296,7 +362,7 @@ def test_r7_a_non_finite_landmark_fails_control_3(axis, value):
     mesh = _face_mesh()
     mesh.face_landmarks[0][477] = _point(**{axis: value})
 
-    assert _controls(meshes=[mesh]).no_occlusion(_frames(1)[0]) is False
+    assert _controls(meshes=[mesh]).landmarks(_frames(1)[0]) is None
 
 
 def _broken_blendshape(name, value):
@@ -329,7 +395,7 @@ def test_r7_thresholds_come_from_the_configuration():
 
     assert _gesture(("turn_left",), *turned, turn_degrees=30.0) is False
     assert _gesture(("blink",), *blinked, blink_rise=0.9) is False
-    assert _controls(faces=[_faces(0.6)], face=0.7).single_face(_frames(1)[0]) is False
+    assert _controls(faces=[_faces(0.6)], face=0.7).single_face(_frames(1)[0]) is None
     assert _controls(objects=[_detections(("cell phone", 0.6))], phone=0.7).no_phone(_frames(1)[0])
 
 
@@ -355,3 +421,13 @@ def test_r7_mediapipe_tasks_are_never_used_by_two_requests_at_once():
         thread.join()
 
     assert overlaps == [1, 1, 1, 1]
+
+
+def test_r15_closing_the_controls_closes_the_three_mediapipe_tasks():
+    controls, closed = _controls(), []
+    for name in ("detector", "objects", "landmarker"):
+        getattr(controls, name).close = lambda name=name: closed.append(name)
+
+    controls.close()
+
+    assert sorted(closed) == ["detector", "landmarker", "objects"]

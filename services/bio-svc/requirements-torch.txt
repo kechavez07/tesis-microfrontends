@@ -1,0 +1,4 @@
+# Installed with `pip install --no-deps` from the PyTorch CPU index, the only package taken from it.
+# 2.15 is the newest release without advisories that reads the Silent-Face weights with
+# `weights_only=True`: read CLAUDE.md before changing it.
+torch==2.15.0+cpu

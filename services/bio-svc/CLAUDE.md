@@ -20,10 +20,20 @@ Retos de liveness con nonce, PAD pasivo, verificación del gesto activo, control
 - Token de supresión (ADR-0019): `typ=supresion+jwt`, clave de `SUPRESION_PUBLIC_KEY_FILE`, solo en `DELETE /plantillas/{usuario_ref}`; el `jti` se gasta en la misma transacción que el borrado (`jti_supresion`).
 - **Sin "modo prueba" en el código de producción.** Para las pruebas de aceptación existe la etapa `runtime-ci` del Dockerfile, que copia `tests/fakes/` y arranca su propia factoría (`app.fakes.comparador_prueba:build_app`), que inyecta controles y embedder en `app.main.build_app`; ninguna variable de entorno los elige. Producción usa `runtime`, cargada a mano: el comparador falso nunca llega a producción. Prueba obligatoria: la imagen `runtime` no contiene `app/fakes`.
 - Umbral τ configurable (`BIO_UMBRAL_TAU`), calibrado con LFW en FMR 1/10 000 (ADR-0013). Se acepta si distancia coseno ≤ τ (ADR-0021).
-- Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. No calibra hasta que exista el adaptador de embeddings (#68); los pesos ya están fijados.
+- Calibración: `python -m app.calibration <lfw>`, con LFW montado fuera del repo y en solo lectura. Imprime solo cifras agregadas. Las imágenes sin una única cara detectable se excluyen y se cuentan en `imagenes_sin_cara`.
+
+## Modelos y arranque (`app/loader.py`)
+- `build_app` carga los tres motores al arrancar (MediaPipe, PyTorch y TensorFlow) y hace una inferencia de cada modelo. Si algo falla, el proceso no arranca. Lo que no se inyecta se carga; `runtime-ci` inyecta todo y no importa TensorFlow ni PyTorch.
+- El `runtime` ejecuta `python -m app.loader` sin red y como el usuario 10001 al construirse.
+- **Un hilo por biblioteca** (`OMP_NUM_THREADS` y `TF_NUM_*_THREADS`): con los hilos por defecto, el PAD de una captura tardaba 7,7 s en vez de 1,5 s con 2 CPU.
+- **Plazo de 8 s de `auth-svc` (#68):** con 1 captura, unos 2 s; con 4 simultáneas, entre 6,6 y 8,3 s según la ejecución. Las tareas de MediaPipe comparten un candado. No cambies el diseño sin decisión de la persona.
+- **torch 2.15.0:** subir de 2.15 exige convertir los pesos de Silent-Face. Usan el formato antiguo de `torch.save` y 2.16 ya no los lee con `weights_only=True`. Nunca `weights_only=False`: la salida es convertirlos en la etapa `models`, tras verificar su SHA-256 y sin red, a un formato sin pickle.
+- `requirements-models.txt` y `requirements-torch.txt` van con `pip install --no-deps`. `pip check` señala `tensorflow`, `libclang`, `sympy`, `networkx` y dependencias de `deepface` sin usar: es esperado.
+- **PAD (control 5):** pasa si la media de la probabilidad de «real», sobre los dos modelos y todos los fotogramas, llega a `BIO_UMBRAL_PAD` (0,5, sin calibrar). Silent-Face se entrenó con cajas de RetinaFace y aquí usa las de MediaPipe. Su código está copiado en `app/silent_face/` con licencia y aviso.
+- **ArcFace (control 6):** rostro nivelado con los ojos de BlazeFace, BGR en [0, 1] y 112×112 con relleno, como DeepFace 0.0.99.
 
 ## Controles 1 a 4 (MediaPipe, `app/mediapipe_controls.py`)
-Aún sin conectar a `build_app`: faltan los controles 5 y 6 y el servicio sigue fallando cerrado.
+Cada fotograma se procesa una vez: la caja del control 1 la reutiliza el 5 y la lectura del 3 la reutiliza el 4.
 
 | Variable | Valor | Qué mide | Evidencia |
 |---|---|---|---|

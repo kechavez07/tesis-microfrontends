@@ -80,6 +80,7 @@ THRESHOLDS = {
     "BIO_UMBRAL_PARPADEO": "blink",
     "BIO_UMBRAL_PARPADEO_SUBIDA": "blink_rise",
     "BIO_UMBRAL_SONRISA": "smile",
+    "BIO_UMBRAL_PAD": "liveness",
 }
 
 
@@ -87,7 +88,7 @@ def test_r12_control_thresholds_default_to_the_approved_values(env):
     from app.config import ControlThresholds, load_settings
 
     assert load_settings(env).thresholds == ControlThresholds(
-        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4, liveness=0.5
     )
 
 

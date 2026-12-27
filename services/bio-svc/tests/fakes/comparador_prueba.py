@@ -16,18 +16,18 @@ DIMENSION = 512  # The same as ArcFace.
 
 class PassingControls:
     def single_face(self, frame):
-        return True
+        return "face"
 
     def no_phone(self, frame):
         return True
 
-    def no_occlusion(self, frame):
+    def landmarks(self, frame):
+        return "landmarks"
+
+    def gesture(self, readings, expected):
         return True
 
-    def gesture(self, frames, expected):
-        return True
-
-    def liveness(self, frame):
+    def liveness(self, frames, faces):
         return True
 
 

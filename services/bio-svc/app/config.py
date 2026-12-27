@@ -23,7 +23,7 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True, kw_only=True)
 class ControlThresholds:
-    """Umbrales de los controles 1 a 4 (ADR-0017). Ninguno está calibrado: ver `CLAUDE.md`."""
+    """Umbrales de los controles 1 a 5 (ADR-0017). Ninguno está calibrado: ver `CLAUDE.md`."""
 
     face: float  # Confianza mínima del detector de caras.
     phone: float  # Confianza desde la que un celular rechaza.
@@ -31,6 +31,7 @@ class ControlThresholds:
     blink: float  # Blendshape de ojo cerrado, en ambos ojos. Sin medir en secuencias.
     blink_rise: float  # Subida del ojo cerrado respecto al primer fotograma. Sin medir.
     smile: float  # Subida de la sonrisa respecto al primer fotograma. Sin medir.
+    liveness: float  # Media de «real» de Silent-Face en la captura, desde la que pasa el PAD.
 
 
 # Variable de entorno, valor por defecto y cota superior excluida.
@@ -41,6 +42,7 @@ _THRESHOLDS = {
     "blink": ("BIO_UMBRAL_PARPADEO", 0.4, 1.0),
     "blink_rise": ("BIO_UMBRAL_PARPADEO_SUBIDA", 0.2, 1.0),
     "smile": ("BIO_UMBRAL_SONRISA", 0.4, 1.0),
+    "liveness": ("BIO_UMBRAL_PAD", 0.5, 1.0),
 }
 
 
@@ -134,7 +136,7 @@ def _tau(env: Mapping[str, str], name: str) -> float:
     return _decimal_below(_required(env, name), name, 1.0)
 
 
-def _thresholds(env: Mapping[str, str]) -> ControlThresholds:
+def control_thresholds(env: Mapping[str, str]) -> ControlThresholds:
     """Sin la variable vale el valor aprobado; con un valor inválido no se arranca."""
     return ControlThresholds(
         **{
@@ -166,5 +168,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         jwt_public_keys=_public_keys(env, "JWT_PUBLIC_KEY_FILE"),
         tau=_tau(env, "BIO_UMBRAL_TAU"),
         suppression_public_keys=_public_keys(env, "SUPRESION_PUBLIC_KEY_FILE"),
-        thresholds=_thresholds(env),
+        thresholds=control_thresholds(env),
     )

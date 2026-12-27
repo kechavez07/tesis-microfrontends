@@ -86,29 +86,42 @@ def test_bio_004_the_ci_factory_enrols_and_verifies_synthetic_frames(environment
 
 
 def test_r8_the_production_factory_ignores_bio_comparador(environment, monkeypatch):
-    """Without models it fails closed, whatever the environment says."""
+    """The real models judge, whatever the environment says: a flat image has no face."""
     from app.main import build_app
 
     monkeypatch.setenv("BIO_COMPARADOR", "app.fakes.comparador_prueba")
-    person = Person(TestClient(build_app()))
-    jpeg = flat_jpeg(30, 120, 200)
+    with TestClient(build_app()) as client:
+        person = Person(client)
+        challenge = person.challenge("ENROLAMIENTO", **ENROLMENT).json()
+        response = person.capture("/enrolamientos", challenge, flat_jpeg(30, 120, 200), **ENROLMENT)
 
-    challenge = person.challenge("ENROLAMIENTO", **ENROLMENT).json()
-    response = person.capture("/enrolamientos", challenge, jpeg, **ENROLMENT)
+    assert (response.status_code, response.json()) == (
+        422,
+        {"resultado": "NO_SUPERADO", "motivo": "FALLO_CALIDAD"},
+    )
 
-    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
 
-
-@pytest.mark.parametrize("injected", ["controls", "embedder"])
-def test_r7_injecting_only_one_part_still_fails_closed(environment, injected):
+@pytest.mark.parametrize(
+    ("injected", "status", "body"),
+    [
+        # Passing controls and the real ArcFace: a flat image has no face to align.
+        ("controls", 500, {"error": "error_interno"}),
+        # The real controls and the fake embedder: control 1 rejects the flat image.
+        ("embedder", 422, {"resultado": "NO_SUPERADO", "motivo": "FALLO_CALIDAD"}),
+    ],
+)
+def test_r7_injecting_only_one_part_uses_the_real_model_for_the_other(
+    environment, injected, status, body
+):
+    """[BIO-004] [BIO-030] Never accepted: the part that is not injected really judges."""
     from fakes.comparador_prueba import PassingControls, SyntheticEmbedder
 
     from app.main import build_app
 
     part = {"controls": PassingControls, "embedder": SyntheticEmbedder}[injected]()
-    person = Person(TestClient(build_app(**{injected: part})))
+    with TestClient(build_app(**{injected: part})) as client:
+        person = Person(client)
+        challenge = person.challenge("ENROLAMIENTO", **ENROLMENT).json()
+        response = person.capture("/enrolamientos", challenge, flat_jpeg(30, 120, 200), **ENROLMENT)
 
-    challenge = person.challenge("ENROLAMIENTO", **ENROLMENT).json()
-    response = person.capture("/enrolamientos", challenge, flat_jpeg(30, 120, 200), **ENROLMENT)
-
-    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
+    assert (response.status_code, response.json()) == (status, body)

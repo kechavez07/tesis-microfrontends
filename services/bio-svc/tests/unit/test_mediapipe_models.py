@@ -27,7 +27,7 @@ def controls():
     from app.mediapipe_controls import load_controls
 
     thresholds = ControlThresholds(
-        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4, liveness=0.5
     )
     return load_controls(MODELS, thresholds)
 
@@ -43,8 +43,7 @@ def test_bio_030_a_capture_without_a_face_is_rejected(controls, name, rejected_b
     failed = check_capture([frame] * 15, gestures=("blink", "smile"), controls=controls)
 
     assert failed == rejected_by
-    assert controls.no_occlusion(frame) is False
-    assert controls.gesture([frame, frame], ("blink", "smile")) is False
+    assert controls.landmarks(frame) is None
     # The object detector does load and run: there is no phone in these frames.
     assert controls.no_phone(frame) is True
 
@@ -65,7 +64,7 @@ def test_r15_missing_weights_stop_the_load(tmp_path):
     from app.mediapipe_controls import load_controls
 
     thresholds = ControlThresholds(
-        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4
+        face=0.5, phone=0.5, turn_degrees=20.0, blink=0.4, blink_rise=0.2, smile=0.4, liveness=0.5
     )
 
     with pytest.raises(FileNotFoundError):

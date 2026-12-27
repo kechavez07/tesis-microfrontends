@@ -14,7 +14,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from app.templates import Embedder, cosine_distance
+from app import loader
+from app.templates import Embedder, NoFaceError, cosine_distance
 
 TARGET_FMR = 1e-4
 MIN_IMPOSTOR_PAIRS = 30_000
@@ -75,22 +76,29 @@ def _images(root: Path) -> tuple[list[Path], np.ndarray]:
     return paths, labels
 
 
-def _embed(paths: Sequence[Path], embedder: Embedder) -> np.ndarray:
+def _embed(paths: Sequence[Path], embedder: Embedder) -> tuple[np.ndarray, np.ndarray]:
+    """The embeddings, and which images gave one: without a detectable face there is none."""
     matrix = None
+    kept = np.zeros(len(paths), dtype=bool)
     completed = False
     try:
         for index, path in enumerate(paths):
             frame = _read(path)
             try:
                 returned = embedder.embed(frame)
+            except NoFaceError:
+                continue
             finally:
                 frame.fill(0)
             if matrix is None:
                 matrix = np.empty((len(paths), returned.size), dtype=np.float32)
-            matrix[index] = returned
+            matrix[np.count_nonzero(kept)] = returned
+            kept[index] = True
             returned.fill(0)
+        if matrix is None:
+            raise CalibrationError("ninguna imagen tiene una cara detectable")
         completed = True
-        return matrix
+        return matrix[: np.count_nonzero(kept)], kept
     finally:
         if not completed and matrix is not None:
             matrix.fill(0)
@@ -114,13 +122,18 @@ def calibrate(root: Path, embedder: Embedder, *, pairs: int, seed: int) -> dict:
     if pairs < MIN_IMPOSTOR_PAIRS:
         raise CalibrationError(f"hacen falta al menos {MIN_IMPOSTOR_PAIRS} pares impostores")
     paths, labels = _images(root)
-    impostor_index = impostor_pairs(labels, pairs, seed=seed)
-    genuine_index = _genuine_pairs(labels)
-    if not genuine_index.size:
+    # Fails before the slow part if the dataset is too small.
+    impostor_pairs(labels, pairs, seed=seed)
+    if not _genuine_pairs(labels).size:
         raise CalibrationError("ninguna identidad tiene dos imágenes: no hay pares genuinos")
 
-    matrix = _embed(paths, embedder)
+    matrix, kept = _embed(paths, embedder)
     try:
+        labels = labels[kept]
+        impostor_index = impostor_pairs(labels, pairs, seed=seed)
+        genuine_index = _genuine_pairs(labels)
+        if not genuine_index.size:
+            raise CalibrationError("ninguna identidad tiene dos imágenes con cara detectable")
         impostors = _distances(matrix, impostor_index)
         genuine = _distances(matrix, genuine_index)
     finally:
@@ -139,8 +152,9 @@ def calibrate(root: Path, embedder: Embedder, *, pairs: int, seed: int) -> dict:
         "fmr_objetivo": TARGET_FMR,
         "fmr_observada": np.count_nonzero(impostors <= tau) / impostors.size,
         "fnmr": np.count_nonzero(genuine > tau) / genuine.size,
-        "identidades": int(labels.max()) + 1,
-        "imagenes": len(paths),
+        "identidades": len(np.unique(labels)),
+        "imagenes": len(labels),
+        "imagenes_sin_cara": len(paths) - len(labels),
         "pares_impostores": len(impostors),
         "pares_genuinos": len(genuine),
         "semilla": seed,
@@ -156,8 +170,13 @@ def main(argv: Sequence[str] | None = None, *, embedder: Embedder | None = None)
 
     # Fail closed: a threshold is only meaningful for the model that will serve it.
     if embedder is None:
-        print("error: el modelo de embeddings aún no está disponible (#88)", file=sys.stderr)
-        return 2
+        try:
+            embedder = loader.load_calibration_embedder(loader.MODELS_DIR)
+        except Exception as error:
+            # Only the type: the message may carry a path.
+            reason = type(error).__name__
+            print(f"error: no se puede cargar el modelo de embeddings ({reason})", file=sys.stderr)
+            return 2
     try:
         report = calibrate(args.dataset, embedder, pairs=args.impostor_pairs, seed=args.seed)
     except CalibrationError as error:

@@ -1,0 +1,46 @@
+# TensorFlow, DeepFace (ArcFace submodule only) and what `torch` needs to run inference.
+# Installed with `pip install --no-deps`, so this is the whole set on top of requirements.txt.
+# Left out on purpose, `pip check` reports them: `tensorflow` (tf-keras asks for it, tensorflow-cpu
+# provides it), `libclang`, `sympy`, `networkx` (not needed to run a model) and the DeepFace
+# dependencies that the ArcFace submodule does not import. The image build loads and runs the three
+# engines, so a missing package fails it.
+tensorflow-cpu==2.22.1
+tf-keras==2.22.0
+keras==3.16.0
+deepface==0.0.99
+absl-py==2.5.1
+astunparse==1.6.3
+beautifulsoup4==4.15.0
+charset-normalizer==3.5.3
+filelock==4.7.0
+flatbuffers==25.9.23
+fsspec==2026.9.0
+gast==0.7.0
+gdown==7.0.1
+google-pasta==0.2.0
+grpcio==1.86.1
+h5py==3.14.0
+idna==3.22
+Jinja2==3.1.6
+markdown-it-py==4.4.0
+MarkupSafe==3.0.4
+mdurl==0.1.2
+ml_dtypes==0.7.0
+namex==0.1.0
+opt_einsum==3.4.0
+optree==0.20.0
+pandas==3.1.2
+protobuf==7.37.1
+Pygments==2.21.1
+PySocks==1.7.1
+requests==2.34.2
+rich==15.0.0
+setuptools==84.2.1
+six==1.17.0
+soupsieve==4.1.6
+termcolor==3.4.0
+tqdm==4.70.2
+tzdata==2026.6
+urllib3==2.8.1
+wheel==0.48.0
+wrapt==2.5.2

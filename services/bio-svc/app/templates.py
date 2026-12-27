@@ -58,6 +58,14 @@ _SPEND_JTI = text(
 )
 
 
+class EmbeddingError(Exception):
+    """No usable embedding: nothing is stored or compared."""
+
+
+class NoFaceError(EmbeddingError):
+    """There is not exactly one face with its eyes to align."""
+
+
 @dataclass(frozen=True)
 class SingleUse:
     """El `jti` de un token de supresión y su `exp` (ADR-0019)."""
