@@ -65,7 +65,7 @@ def test_bio_006_only_the_encrypted_embedding_is_stored(engine):  # noqa: F811
 
 
 def test_bio_004_a_template_of_the_previous_input_is_never_compared(engine):  # noqa: F811
-    """[BIO-004] The box-and-eyes crop of the same weights: enrol again, never a match."""
+    """[BIO-004] [BIO-017] The box-and-eyes crop of the same weights: enrol again, never a match."""
     from app.arcface import ArcFaceEmbedder
 
     seen = []
