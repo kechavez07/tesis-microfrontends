@@ -3,6 +3,7 @@
 import os
 import uuid
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from functools import partial
 
 import anyio.to_thread
@@ -12,41 +13,13 @@ from sqlalchemy import create_engine, text
 
 from app.api import Biometrics, router
 from app.challenges import consume_challenge, issue_challenge
-from app.config import load_settings
+from app.config import MODELS_DIR, load_settings
 from app.crypto import TemplateCipher
 from app.logs import log
 from app.pipeline import CaptureControls
 from app.templates import Embedder, TemplateVault
 
 TEMPLATE_KEY_ID = "v1"
-
-
-class ModelsUnavailable(Exception):
-    pass
-
-
-class _NoModels:
-    """Sin adaptadores (#68) no hay decisión: fallo cerrado, nunca un «modo prueba»."""
-
-    version_modelo = "sin-modelos"
-
-    def single_face(self, frame):
-        raise ModelsUnavailable
-
-    def no_phone(self, frame):
-        raise ModelsUnavailable
-
-    def no_occlusion(self, frame):
-        raise ModelsUnavailable
-
-    def gesture(self, frames, expected):
-        raise ModelsUnavailable
-
-    def liveness(self, frame):
-        raise ModelsUnavailable
-
-    def embed(self, frame):
-        raise ModelsUnavailable
 
 
 def _correlation_id(header: str | None) -> uuid.UUID:
@@ -56,8 +29,19 @@ def _correlation_id(header: str | None) -> uuid.UUID:
         return uuid.uuid4()
 
 
-def create_app(*, ping: Callable[[], None], biometrics: Biometrics | None = None) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
+def create_app(
+    *,
+    ping: Callable[[], None],
+    biometrics: Biometrics | None = None,
+    on_shutdown: Callable[[], None] | None = None,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        if on_shutdown is not None:
+            on_shutdown()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False, lifespan=lifespan)
 
     @app.middleware("http")
     async def correlate(request: Request, call_next):
@@ -97,10 +81,16 @@ def create_app(*, ping: Callable[[], None], biometrics: Biometrics | None = None
 def build_app(
     *, controls: CaptureControls | None = None, embedder: Embedder | None = None
 ) -> FastAPI:
-    """Uvicorn la llama sin argumentos: lo que no se inyecta falla cerrado."""
-    controls = _NoModels() if controls is None else controls
-    embedder = _NoModels() if embedder is None else embedder
+    """Uvicorn la llama sin argumentos: lo que no se inyecta se carga, o no arranca (R7)."""
     settings = load_settings(os.environ)
+    close = None
+    if controls is None or embedder is None:
+        from app import loader
+
+        loaded_controls, loaded_embedder = loader.load_models(MODELS_DIR, settings.thresholds)
+        close = loaded_controls.close  # También si solo se usa su detector para alinear.
+        controls = loaded_controls if controls is None else controls
+        embedder = loaded_embedder if embedder is None else embedder
     engine = create_engine(
         settings.database_url,
         pool_pre_ping=True,
@@ -123,4 +113,4 @@ def build_app(
             engine, TemplateCipher(settings.template_key, key_id=TEMPLATE_KEY_ID), embedder
         ),
     )
-    return create_app(ping=ping, biometrics=biometrics)
+    return create_app(ping=ping, biometrics=biometrics, on_shutdown=close)

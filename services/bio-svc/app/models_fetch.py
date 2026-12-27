@@ -5,15 +5,21 @@ the application never imports it. A wrong hash fails the build.
 """
 
 import hashlib
+import http.client
 import re
+import ssl
 import sys
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _TIMEOUT_SECONDS = 120
+_ATTEMPTS = 5
 
 # Only the weights reviewed in docs/arquitectura/licencias-modelos.md, each at a fixed version.
 # Anything else (YOLO, RetinaFace, a branch or `latest`) needs that review before it goes here.
@@ -72,13 +78,47 @@ def _download(url: str) -> bytes:
         return response.read()
 
 
+def _is_transient(error: Exception) -> bool:
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return not isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError)
+
+
+def _failure(error: Exception, url: str) -> str:
+    """The server that failed and why, never a path or a query: a redirected url may be signed."""
+    if isinstance(error, urllib.error.HTTPError):
+        url, reason = error.url, f"HTTP {error.code}"
+    else:
+        reason = type(getattr(error, "reason", error)).__name__
+    return f"{urlsplit(url).hostname}: {reason}"
+
+
+def _fetch(weight: Weight, download: Callable[[str], bytes], sleep: Callable) -> bytes:
+    """Network errors, 429 and 5xx are retried, waiting twice as long each time."""
+    for attempt in range(1, _ATTEMPTS + 1):
+        try:
+            return download(weight.url)
+        except (OSError, http.client.HTTPException) as error:
+            message = f"{weight.path}: {_failure(error, weight.url)}"
+            if attempt == _ATTEMPTS or not _is_transient(error):
+                # `from None`: the original error carries the url.
+                raise ModelsError(f"{message} (attempt {attempt})") from None
+        wait = 2**attempt
+        print(f"models_fetch: {message}; retrying in {wait} s", file=sys.stderr)
+        sleep(wait)
+
+
 def fetch_models(
-    manifest: Path, destination: Path, *, download: Callable[[str], bytes] | None = None
+    manifest: Path,
+    destination: Path,
+    *,
+    download: Callable[[str], bytes] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> None:
     weights = read_manifest(manifest)
     destination.mkdir(parents=True, exist_ok=True)
     for weight in weights:
-        content = (download or _download)(weight.url)
+        content = _fetch(weight, download or _download, sleep or time.sleep)
         actual = hashlib.sha256(content).hexdigest()
         if actual != weight.sha256:
             raise ModelsError(f"{weight.path}: sha256 is {actual}, expected {weight.sha256}")

@@ -1,12 +1,10 @@
 """The two endpoints over the real `reto_liveness` table."""
 
 import hashlib
-import os
 import uuid
 from functools import partial
 
 from api_support import (
-    CUTOFF,
     SIGNING_KEY,
     SUPPRESSION_KEY,
     Controls,
@@ -14,73 +12,10 @@ from api_support import (
     bearer,
     capture_form,
     jpeg_parts,
-    suppression_token,
 )
-from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from support import make_env
 from test_challenges import engine  # noqa: F401  (fixture: migrated database)
-
-
-def test_r7_without_models_production_gives_no_decision(
-    engine,  # noqa: F811
-    tmp_path,
-    monkeypatch,
-):
-    """R7, fail closed: until #88 `build_app` issues challenges but never decides."""
-    from app.main import build_app
-
-    env = make_env(tmp_path)
-    for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD_FILE"):
-        env[name] = os.environ[name]
-    (tmp_path / "jwt_public_key_file").write_bytes(
-        SIGNING_KEY.public_key().public_bytes(
-            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-        )
-    )
-    (tmp_path / "supresion_public_key_file").write_bytes(
-        SUPPRESSION_KEY.public_key().public_bytes(
-            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-        )
-    )
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    client = TestClient(build_app())
-    user, session = uuid.uuid4(), uuid.uuid4()
-
-    challenge = client.post(
-        "/retos",
-        json={"usuario_ref": str(user), "sesion_ref": str(session), "proposito": "LOGIN"},
-        headers=bearer(user),
-    )
-    response = client.post(
-        "/verificaciones",
-        data=capture_form(challenge.json(), user, session),
-        files=jpeg_parts(),
-        headers=bearer(user),
-    )
-
-    assert challenge.status_code == 201
-    assert (response.status_code, response.json()) == (500, {"error": "error_interno"})
-
-    # Revocation does not depend on any model (LOPDP).
-    deleted = client.delete(
-        f"/plantillas/{user}",
-        params={"creadas_antes": "2026-12-13T00:00:00+00:00"},
-        headers=bearer(user),
-    )
-    assert deleted.status_code == 204
-
-    # The retry of `auth-svc`, with its own key, through the real wiring (TOK-018).
-    retry = {"Authorization": f"Bearer {suppression_token(user)}"}
-    statuses = [
-        client.delete(
-            f"/plantillas/{user}", params={"creadas_antes": CUTOFF}, headers=retry
-        ).status_code
-        for _ in range(2)
-    ]
-    assert statuses == [204, 401]
 
 
 def client_over_real_challenges(engine):  # noqa: F811

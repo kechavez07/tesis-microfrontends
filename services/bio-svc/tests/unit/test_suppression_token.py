@@ -54,11 +54,12 @@ def test_tok_018_the_same_instant_written_with_z_is_accepted():
     assert delete(service, credential).status_code == 204
 
 
-_NOW = int(time.time())
 REJECTED = {
-    "lives_61_seconds": {"iat": _NOW, "exp": _NOW + 61},
-    "expired": {"iat": _NOW - 120, "exp": _NOW - 60},
-    "issued_in_the_future": {"iat": _NOW + 120, "exp": _NOW + 180},
+    # `times` are (iat, exp) offsets from the moment the test runs, not from import: the suite
+    # takes minutes, and a token "from the future" would no longer be one.
+    "lives_61_seconds": {"times": (0, 61)},
+    "expired": {"times": (-120, -60)},
+    "issued_in_the_future": {"times": (120, 180)},
     "internal_type": {"typ": "at+jwt"},
     "assertion_type": {"typ": "auth-assertion+jwt"},
     "issuer_bff": {"iss": "bff"},
@@ -85,8 +86,13 @@ REJECTED = {
 def test_tok_018_an_invalid_suppression_token_is_401(name):
     """[TOK-018] Fail closed."""
     service = Service()
+    changes = dict(REJECTED[name])
+    if "times" in changes:
+        now = int(time.time())
+        issued, expires = changes.pop("times")
+        changes |= {"iat": now + issued, "exp": now + expires}
 
-    response = delete(service, suppression_token(service.user, **REJECTED[name]))
+    response = delete(service, suppression_token(service.user, **changes))
 
     assert_refused(service, response)
 

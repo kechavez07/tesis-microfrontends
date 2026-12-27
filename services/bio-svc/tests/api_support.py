@@ -65,19 +65,19 @@ class Controls:
         self.seen = []
 
     def single_face(self, frame):
-        return self.results.get("single_face", True)
+        return "box" if self.results.get("single_face", True) else None
 
     def no_phone(self, frame):
         return self.results.get("no_phone", True)
 
-    def no_occlusion(self, frame):
-        return self.results.get("no_occlusion", True)
+    def landmarks(self, frame):
+        self.seen.append(frame)
+        return "reading" if self.results.get("no_occlusion", True) else None
 
-    def gesture(self, frames, expected):
-        self.seen.extend(frames)
+    def gesture(self, readings, expected):
         return self.results.get("gesture", True)
 
-    def liveness(self, frame):
+    def liveness(self, frames, faces):
         return self.results.get("liveness", True)
 
 

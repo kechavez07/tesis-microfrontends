@@ -2,7 +2,10 @@
 
 import re
 from importlib.metadata import distributions, version
+from importlib.util import find_spec
 from pathlib import Path
+
+import pytest
 
 SERVICE = Path(__file__).parents[2]
 
@@ -20,6 +23,78 @@ def test_r15_only_one_opencv_and_no_package_that_ships_its_own_models():
 
     assert {name for name in installed if name.startswith("opencv")} == {"opencv-python-headless"}
     assert not installed & {"mtcnn", "retina-face", "sounddevice"}
+
+
+@pytest.mark.parametrize(
+    ("package", "pinned"),
+    [
+        # 2.16 does not load the Silent-Face files with `weights_only=True`.
+        ("torch", "2.15.0+cpu"),
+        ("tensorflow-cpu", "2.22.1"),
+        ("tf-keras", "2.22.0"),
+        ("deepface", "0.0.99"),
+    ],
+)
+def test_r15_the_models_runtime_is_installed_at_the_pinned_version(package, pinned):
+    assert version(package) == pinned
+
+
+@pytest.mark.parametrize(
+    "unused",
+    ["tensorflow/include", "torch/include", "torch/test", "torch/bin/protoc", "torch/bin/test_jit"],
+)
+def test_r15_the_image_leaves_out_what_only_builds_or_tests_the_libraries(unused):
+    package, path = unused.split("/", 1)
+    installed = Path(find_spec(package).origin).parent
+
+    assert not (installed / path).exists()
+
+
+def test_r15_deepface_finds_the_verified_weights_and_never_downloads_them():
+    deps = _stages()["deps"]
+
+    assert "DEEPFACE_HOME=/app/models/deepface" in deps
+    assert "TF_USE_LEGACY_KERAS=1" in deps
+    assert not _installed() & {"lightphe", "flask"}
+
+
+def test_r15_each_library_computes_with_one_thread():
+    """They see every CPU of the host, not the two of the container, and contend for them."""
+    deps = _stages()["deps"]
+
+    for setting in ("OMP_NUM_THREADS=1", "TF_NUM_INTRAOP_THREADS=1", "TF_NUM_INTEROP_THREADS=1"):
+        assert setting in deps
+
+
+def test_r15_the_downloads_are_cached_outside_every_layer():
+    """An interrupted build keeps what it already downloaded, and no image carries it."""
+    deps = _stages()["deps"]
+
+    assert "--mount=type=cache,target=/root/.cache/pip" in deps
+    assert "unset PIP_NO_CACHE_DIR" in deps
+
+
+def test_r15_the_healthcheck_waits_for_the_models_to_load():
+    runtime = _stages()["runtime"]
+
+    assert "HEALTHCHECK --start-period=90s --start-interval=5s" in runtime
+
+
+def test_bio_007_the_tracer_is_installed_only_in_the_test_stage():
+    """`strace` can read the memory of a process: never in the production image (R8)."""
+    stages = _stages()
+
+    assert "strace" in stages["test"]
+    assert not any("strace" in stages[name] for name in ("deps", "models", "runtime"))
+
+
+def test_r15_the_runtime_image_proves_the_three_engines_offline_as_the_service_user():
+    """The trimmed image loads and runs MediaPipe, PyTorch and TensorFlow while it is built."""
+    runtime = _stages()["runtime"]
+    check = "RUN --network=none --mount=type=tmpfs,target=/tmp python -m app.loader"
+
+    assert check in runtime
+    assert runtime.index("USER 10001") < runtime.index(check)
 
 
 def test_r15_every_requirement_is_pinned_to_an_exact_version():

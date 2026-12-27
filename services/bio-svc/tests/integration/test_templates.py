@@ -64,6 +64,34 @@ def test_bio_006_only_the_encrypted_embedding_is_stored(engine):  # noqa: F811
     assert (row["estado"], row["dimension"], row["version_modelo"]) == ("ACTIVA", 64, "test-1")
 
 
+def test_bio_004_a_template_of_the_previous_input_is_never_compared(engine):  # noqa: F811
+    """[BIO-004] [BIO-017] The box-and-eyes crop of the same weights: enrol again, never a match."""
+    from app.arcface import ArcFaceEmbedder
+
+    seen = []
+
+    def infer(batch):
+        seen.append(1)
+        return np.ones((1, 512), np.float32)
+
+    points = [(20.0, 25.0), (44.0, 25.0), (32.0, 40.0), (32.0, 50.0)]
+    current = ArcFaceEmbedder(infer, lambda frame: points)
+    previous = ArcFaceEmbedder(infer, lambda frame: points)
+    previous.version_modelo = "arcface-deepface-0.0.99"
+    from app.templates import TemplateVault
+
+    cipher, user = TemplateCipher(KEY, key_id="k1"), uuid.uuid4()
+    TemplateVault(engine, cipher, previous).enroll(user, frames())
+    vault = TemplateVault(engine, cipher, current)
+    seen.clear()
+
+    assert distance(vault, user) is None
+    assert seen == []
+
+    vault.enroll(user, frames())
+    assert distance(vault, user) == pytest.approx(0, abs=1e-6)
+
+
 def test_r8_the_arrays_of_the_model_are_wiped(engine):  # noqa: F811
     """R8: no clear embedding survives the request, not even the one the model returned."""
     from app.templates import TemplateVault

@@ -5,6 +5,8 @@ addopts = "-p no:cacheprovider"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Third party code, copied unchanged.
+extend-exclude = ["app/silent_face/minifasnet.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]
