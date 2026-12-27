@@ -30,7 +30,7 @@ Orden de lo más barato a lo más caro: si falla un control, no se ejecutan los 
 | 3 | La cara tiene landmarks (versión 1) | MediaPipe Face Landmarker; no detecta mascarilla ni gafas de sol | Rechazo si no hay landmarks |
 | 4 | Gesto activo correcto | MediaPipe Face Landmarker en Python sobre los fotogramas | Rechazo si no coincide con el reto |
 | 5 | No es foto ni video (PAD) | Silent-Face | Rechazo si falla |
-| 6 | Es la persona registrada | **ArcFace con DeepFace** (`model_name="ArcFace"`, distancia coseno, `align=True`); aceptar si la distancia ≤ τ | Acepta / rechaza |
+| 6 | Es la persona registrada | **ArcFace con DeepFace** (`model_name="ArcFace"`, distancia coseno), con el rostro alineado con una plantilla de 112x112 (ojos, nariz y boca de MediaPipe), en RGB y normalizado a `(x − 127,5) / 128` (ADR-0017); aceptar si la distancia ≤ τ | Acepta / rechaza |
 
 MediaPipe **no reconoce identidades**: solo localiza caras, landmarks y objetos. Quien distingue a dos personas (por ejemplo, dos personas con barba) es **ArcFace**.
 
@@ -38,9 +38,9 @@ Motivo de descartar YOLO: la detección de personas se resuelve mejor contando c
 
 ### Reconocimiento facial: versión simple ahora, mejoras al final (decisión del 4-dic)
 **Versión 1 (para la demo y la primera entrega):**
-- ArcFace con DeepFace, distancia coseno, `align=True`.
+- ArcFace con DeepFace, distancia coseno, con el rostro alineado con una plantilla de 112x112 (ojos, nariz y boca de MediaPipe), en RGB y normalizado a `(x − 127,5) / 128`. Sustituye a la entrada por defecto de DeepFace (decisión del 27-dic, #68; ADR-0017).
 - Enrolamiento con **una** captura válida (que haya pasado los controles 1–5).
-- τ provisional (el valor por defecto de DeepFace para ArcFace + coseno, verificado en la versión fijada) en `BIO_UMBRAL_TAU`.
+- τ provisional (el valor por defecto de DeepFace para ArcFace + coseno, verificado en la versión fijada) en `BIO_UMBRAL_TAU`. Ese valor corresponde a la entrada por defecto de DeepFace, así que con la nueva solo es provisional hasta calibrarlo (#73).
 
 **Mejoras para la fase final (en este orden):**
 1. Calibrar τ con LFW a FMR 1/10 000 (ADR-0013); generar al menos 30 000 pares impostores.
