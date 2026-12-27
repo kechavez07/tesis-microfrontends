@@ -226,7 +226,8 @@ jobs:
       BIO_UMBRAL_TAU: "0.5"   # valor de prueba: runtime-ci usa un comparador falso, no es el τ real
     steps:
       - uses: actions/checkout@v7
-      # #373: once, 443 was already taken when edge-proxy started; the owner is still unknown.
+      # #373: outbound-proxy (actions/runner-images#15496) holds 127.0.0.2:443 from boot and never leaves.
+      # The fix is publishing on 127.0.0.1 (docker-compose.ci.yml), not waiting; these steps only guard it.
       - name: Puertos 80 y 443 al empezar
         run: SS_CMD="sudo ss" bash scripts/ci_puertos.sh registrar
       - run: |

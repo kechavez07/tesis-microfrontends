@@ -9,6 +9,8 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+else:
+    from compose_yaml import cargar
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 GENERAR = RAIZ / "infra/secrets/generar.sh"
@@ -24,7 +26,7 @@ CONFIGS = {
 
 
 def compose(nombre="docker-compose.yml"):
-    return yaml.safe_load((RAIZ / "infra/compose" / nombre).read_text())
+    return cargar(RAIZ / "infra/compose" / nombre)
 
 
 @unittest.skipIf(yaml is None, "PyYAML no instalado")

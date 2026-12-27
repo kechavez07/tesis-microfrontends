@@ -10,6 +10,8 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+else:
+    from compose_yaml import cargar
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 
@@ -49,7 +51,7 @@ class TestContextoDeLosFrontends(unittest.TestCase):
 
     @unittest.skipIf(yaml is None, "PyYAML no instalado")
     def test_compose_ci_pasa_packages(self):
-        services = yaml.safe_load((RAIZ / "infra/compose/docker-compose.ci.yml").read_text())["services"]
+        services = cargar(RAIZ / "infra/compose/docker-compose.ci.yml")["services"]
         for servicio in self.SERVICIOS.values():
             with self.subTest(servicio):
                 ruta = services[servicio]["build"].get("additional_contexts", {}).get("packages")
@@ -83,7 +85,7 @@ class TestBuildsYCi(unittest.TestCase):
         return yaml.safe_load((RAIZ / ruta).read_text())
 
     def test_compose_ci_pasa_packages_al_shell(self):
-        build = self.leer("infra/compose/docker-compose.ci.yml")["services"]["static-shell"]["build"]
+        build = cargar(RAIZ / "infra/compose/docker-compose.ci.yml")["services"]["static-shell"]["build"]
         ruta = build.get("additional_contexts", {}).get("packages")
         self.assertIsNotNone(ruta, "static-shell no declara el contexto `packages`")
         self.assertEqual((RAIZ / "infra/compose" / ruta).resolve(), RAIZ / "packages")
