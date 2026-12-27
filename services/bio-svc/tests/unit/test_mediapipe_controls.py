@@ -54,14 +54,17 @@ def _box(x=1, y=2, width=4, height=5):
     return SimpleNamespace(origin_x=x, origin_y=y, width=width, height=height)
 
 
-def _faces(*scores, box=None, eyes=((0.25, 0.5), (0.75, 0.25))):
-    """BlazeFace output: pixel box and normalized keypoints, the subject's right eye first."""
+_KEYPOINTS = ((0.25, 0.5), (0.75, 0.25), (0.5, 0.5), (0.5, 0.75))
+
+
+def _faces(*scores, box=None, keypoints=_KEYPOINTS):
+    """BlazeFace output: pixel box and normalized keypoints: right eye, left eye, nose, mouth."""
     return SimpleNamespace(
         detections=[
             SimpleNamespace(
                 categories=[SimpleNamespace(category_name=None, score=score)],
                 bounding_box=box or _box(),
-                keypoints=[SimpleNamespace(x=x, y=y) for x, y in eyes],
+                keypoints=[SimpleNamespace(x=x, y=y) for x, y in keypoints],
             )
             for score in scores
         ]
@@ -144,20 +147,28 @@ def test_bio_030_the_box_of_the_single_face_is_returned_for_the_pad():
     assert _controls(faces=[result]).single_face(_frames(1)[0]) == FaceBox(1, 2, 4, 5)
 
 
-def test_r8_alignment_points_are_the_eyes_in_pixels():
-    controls = _controls(faces=[_faces(0.9)])
+def test_r8_alignment_points_are_eyes_nose_and_mouth_in_pixels():
+    controls = _controls(faces=[_faces(0.9, keypoints=(*_KEYPOINTS, (0.1, 0.1), (0.9, 0.9)))])
 
     located = controls.locate(np.zeros((8, 8, 3), np.uint8))
 
-    assert located == (FaceBox(1, 2, 4, 5), (2.0, 4.0), (6.0, 2.0))
+    assert located == [(2.0, 4.0), (6.0, 2.0), (4.0, 4.0), (4.0, 6.0)]
 
 
 @pytest.mark.parametrize(
     "faces",
-    [_faces(), _faces(0.9, 0.8), _faces(0.9, eyes=((float("nan"), 0.5), (0.7, 0.5)))],
-    ids=["no_face", "two_faces", "non_finite_eye"],
+    [
+        _faces(),
+        _faces(0.9, 0.8),
+        _faces(0.9, keypoints=_KEYPOINTS[:3]),
+        *[
+            _faces(0.9, keypoints=(*_KEYPOINTS[:n], (float("nan"), 0.5), *_KEYPOINTS[n + 1 :]))
+            for n in range(4)
+        ],
+    ],
+    ids=["no_face", "two_faces", "no_mouth", "right_eye", "left_eye", "nose", "mouth"],
 )
-def test_r7_without_one_face_and_its_eyes_nothing_is_aligned(faces):
+def test_r7_without_one_face_and_its_four_points_nothing_is_aligned(faces):
     assert _controls(faces=[faces]).locate(np.zeros((8, 8, 3), np.uint8)) is None
 
 

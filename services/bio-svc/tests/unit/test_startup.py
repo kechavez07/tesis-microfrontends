@@ -126,7 +126,7 @@ def test_bio_030_the_loaded_chain_rejects_a_capture_without_a_face():
 
     try:
         assert check_capture([black], gestures=("blink",), controls=controls) == "single_face"
-        assert embedder.version_modelo == "arcface-deepface-0.0.99"
+        assert embedder.version_modelo == "arcface-deepface-0.0.99-plantilla-rgb"
     finally:
         controls.close()
 
@@ -156,6 +156,29 @@ def test_r7_a_model_that_fails_its_warm_up_stops_the_load(monkeypatch):
 
     with pytest.raises(RuntimeError, match="cannot run"):
         load_models(MODELS, _thresholds())
+
+
+def test_bio_004_service_and_calibration_prepare_the_model_input_the_same_way(monkeypatch):
+    """[BIO-004] One embedder class, aligned by the same detector: τ is valid for the service."""
+    from app import arcface, loader, mediapipe_controls, pad
+
+    located, built = object(), []
+
+    class Stub:
+        locate = located
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(mediapipe_controls, "load_controls", lambda *args: Stub())
+    monkeypatch.setattr(pad, "load_pad", lambda *args: None)
+    monkeypatch.setattr(arcface, "load_embedder", lambda *args: built.append(args) or "embedder")
+    monkeypatch.setattr(loader, "_warm_up", lambda *args: None)
+
+    loader.load_models(MODELS, _thresholds())
+    loader.load_calibration_embedder(MODELS)
+
+    assert built == [(MODELS, located), (MODELS, located)]
 
 
 @pytest.mark.parametrize("injected", ["controls", "embedder"])

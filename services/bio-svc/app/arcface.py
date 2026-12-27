@@ -1,10 +1,15 @@
-"""Control 6, the ArcFace embedding of DeepFace 0.0.99 (ADR-0017).
+"""Control 6, the ArcFace embedding with the weights of DeepFace 0.0.99 (ADR-0017).
 
-Only the ArcFace submodule is used: the face and its eyes come from MediaPipe. The model input
-mirrors `DeepFace.represent`: levelled with the eyes, BGR in [0, 1], letterboxed into 112x112.
+Only the ArcFace submodule is used: the face points come from MediaPipe. The input is NOT what
+`DeepFace.represent` builds (box crop, BGR in [0, 1]): with it too many different photos fell
+under τ (#68). The face is warped by a similarity transform (turn, one scale, shift) onto the
+112x112 reference points ArcFace models are trained with, in RGB, as (x - 127.5) / 128.
+
+The reference points are `arcface_dst` of InsightFace (`python-package/insightface/utils/
+face_align.py`, commit c183a873), whose README releases the code under the MIT License. BlazeFace
+gives one mouth point, so the two mouth corners are averaged.
 """
 
-import math
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -17,53 +22,73 @@ from app.templates import EmbeddingError, NoFaceError
 _SIDE = 112
 _DIMENSION = 512
 _WEIGHTS = Path("deepface", ".deepface", "weights", "arcface_weights.h5")
+# The subject's right eye (on the image's left), left eye, nose tip and mouth centre.
+_REFERENCE = np.array(
+    [
+        [38.2946, 51.6963],
+        [73.5318, 51.5014],
+        [56.0252, 71.7366],
+        [(41.5493 + 70.7299) / 2, (92.3655 + 92.2041) / 2],
+    ]
+)
 
 
-def _aligned_face(frame: np.ndarray, box, right_eye, left_eye) -> np.ndarray:
-    """A copy of the face box, after turning the frame until both eyes are level."""
-    x, y, width, height = box
-    angle = math.degrees(math.atan2(left_eye[1] - right_eye[1], left_eye[0] - right_eye[0]))
-    turn = cv2.getRotationMatrix2D((x + width / 2, y + height / 2), angle, 1.0)
-    turned = cv2.warpAffine(frame, turn, frame.shape[1::-1], flags=cv2.INTER_CUBIC)
-    try:
-        face = turned[max(y, 0) : max(y + height, 0), max(x, 0) : max(x + width, 0)].copy()
-    finally:
-        turned.fill(0)
-    if not face.size:
+def _similarity(points) -> np.ndarray:
+    """The 2x3 matrix `[[a, -b, x], [b, a, y]]` that best takes `points` onto the reference.
+
+    Least squares over the four points. It cannot mirror, stretch or shear.
+    """
+    source = np.asarray(points, np.float64)
+    if source.shape != _REFERENCE.shape or not np.isfinite(source).all():
         raise NoFaceError
-    return face
+    x, y = source[:, 0], source[:, 1]
+    one, zero = np.ones_like(x), np.zeros_like(x)
+    system = np.concatenate(
+        [np.stack([x, -y, one, zero], axis=1), np.stack([y, x, zero, one], axis=1)]
+    )
+    try:
+        solution, _, rank, _ = np.linalg.lstsq(system, _REFERENCE.T.ravel(), rcond=None)
+        a, b, shift_x, shift_y = solution
+        # Coincident points leave the turn and the scale undetermined.
+        if rank < 4 or not np.isfinite(solution).all() or not np.hypot(a, b) > 0:
+            raise NoFaceError
+        return np.array([[a, -b, shift_x], [b, a, shift_y]])
+    finally:
+        source.fill(0)
+        system.fill(0)
 
 
-def _letterbox(face: np.ndarray) -> np.ndarray:
-    scaled = face.astype(np.float32) / 255.0
-    factor = min(_SIDE / scaled.shape[0], _SIDE / scaled.shape[1])
-    width, height = (max(int(side * factor), 1) for side in scaled.shape[1::-1])
-    resized = cv2.resize(scaled, (width, height))
-    top, left = (_SIDE - height) // 2, (_SIDE - width) // 2
-    batch = np.zeros((1, _SIDE, _SIDE, 3), np.float32)
-    batch[0, top : top + height, left : left + width] = resized
-    scaled.fill(0)
-    resized.fill(0)
+def _normalise(face: np.ndarray) -> np.ndarray:
+    """A BGR face as the model batch: RGB, (x - 127.5) / 128."""
+    batch = face[None, :, :, ::-1].astype(np.float32)
+    batch -= 127.5
+    batch /= 128.0
     return batch
 
 
 class ArcFaceEmbedder:
-    version_modelo = "arcface-deepface-0.0.99"
+    # A template is only compared with one made from the same input: changing it changes this.
+    version_modelo = "arcface-deepface-0.0.99-plantilla-rgb"
 
     def __init__(self, infer: Callable[[np.ndarray], np.ndarray], locate: Callable) -> None:
-        """`locate` returns `(box, right_eye, left_eye)`, or `None` without exactly one face."""
+        """`locate` returns right eye, left eye, nose and mouth in pixels, or `None`."""
         self.infer = infer
         self._locate = locate
 
-    def embed(self, frame: np.ndarray) -> np.ndarray:
-        located = self._locate(frame)
-        if located is None:
+    def _input(self, frame: np.ndarray) -> np.ndarray:
+        points = self._locate(frame)
+        if points is None:
             raise NoFaceError
-        face = _aligned_face(frame, *located)
+        face = cv2.warpAffine(
+            frame, _similarity(points), (_SIDE, _SIDE), flags=cv2.INTER_LINEAR, borderValue=0
+        )
         try:
-            batch = _letterbox(face)
+            return _normalise(face)
         finally:
             face.fill(0)
+
+    def embed(self, frame: np.ndarray) -> np.ndarray:
+        batch = self._input(frame)
         try:
             output = np.asarray(self.infer(batch))
         finally:

@@ -42,7 +42,8 @@ controls.no_phone(frame)
 controls.landmarks(frame)
 controls.locate(frame)
 controls.liveness([frame] * 15, [box] * 15)
-ArcFaceEmbedder(embedder.infer, lambda _: (box, (250.0, 180.0), (350.0, 180.0))).embed(frame)
+points = [(250.0, 180.0), (350.0, 180.0), (300.0, 240.0), (300.0, 290.0)]
+ArcFaceEmbedder(embedder.infer, lambda _: points).embed(frame)
 if sys.argv[1:]:
     libc = ctypes.CDLL(None)
     libc.close(libc.open(sys.argv[1].encode(), os.O_WRONLY | os.O_CREAT, 0o600))

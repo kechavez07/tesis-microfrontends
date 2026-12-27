@@ -109,16 +109,16 @@ class MediaPipeControls:
         return _box(faces[0]) if len(faces) == 1 else None
 
     def locate(self, frame: np.ndarray):
-        """`(box, right_eye, left_eye)` of the single face, to align it. Eyes of the subject."""
+        """Right eye, left eye, nose and mouth of the single face, in pixels, to align it."""
         faces = self._faces(frame)
         if len(faces) != 1:
             return None
         height, width = frame.shape[:2]
-        # BlazeFace keypoints: the right eye of the subject first, then the left one.
-        eyes = [(point.x * width, point.y * height) for point in faces[0].keypoints[:2]]
-        if len(eyes) != 2 or not _finite(*eyes[0], *eyes[1]):
+        # BlazeFace keypoints, in this order; the eyes are the subject's. The ears come after.
+        points = [(point.x * width, point.y * height) for point in faces[0].keypoints[:4]]
+        if len(points) != 4 or not all(_finite(*point) for point in points):
             return None
-        return _box(faces[0]), *eyes
+        return points
 
     def no_phone(self, frame: np.ndarray) -> bool:
         found = self._detect(self.objects, frame).detections
