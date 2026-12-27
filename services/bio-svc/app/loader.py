@@ -11,10 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from app.config import ControlThresholds, control_thresholds
+from app.config import MODELS_DIR, ControlThresholds, control_thresholds
 from app.pipeline import FaceBox
-
-MODELS_DIR = Path(__file__).parents[1] / "models"
 
 
 def _warm_up(controls, embedder) -> None:

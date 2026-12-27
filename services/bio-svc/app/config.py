@@ -16,6 +16,8 @@ _PUBLIC_PEM = re.compile(r"-----BEGIN PUBLIC KEY-----.+?-----END PUBLIC KEY-----
 _PEM_LABEL = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----")
 _DECIMAL = re.compile(r"\d+(\.\d+)?", re.ASCII)
 
+MODELS_DIR = Path(__file__).parents[1] / "models"
+
 
 class ConfigError(Exception):
     pass

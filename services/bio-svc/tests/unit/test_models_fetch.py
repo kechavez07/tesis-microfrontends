@@ -4,7 +4,12 @@ Every "weight" here is a few synthetic bytes and every download is a fake: no ne
 """
 
 import hashlib
+import http.client
 import re
+import socket
+import ssl
+import urllib.error
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -98,6 +103,107 @@ def test_r15_the_command_exits_with_an_error_on_a_hash_mismatch(tmp_path, monkey
 
     assert models_fetch.main([str(manifest), str(tmp_path / "out")]) == 1
     assert "v1.bin" in capsys.readouterr().err
+
+
+def _failing(*errors: Exception, content: bytes = CONTENT):
+    """Raises each error in turn, then serves the content."""
+    pending = list(errors)
+    requested: list[str] = []
+
+    def download(url: str) -> bytes:
+        requested.append(url)
+        if pending:
+            raise pending.pop(0)
+        return content
+
+    download.requested = requested
+    return download
+
+
+def _http_error(code: int, url: str = URL) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, "Backend.max_conn reached", Message(), None)
+
+
+TRANSIENT = [
+    _http_error(429),
+    _http_error(500),
+    _http_error(503),
+    urllib.error.URLError(socket.gaierror(-2, "Name or service not known")),
+    TimeoutError(),
+    ConnectionResetError(),
+    http.client.IncompleteRead(b"half"),
+]
+
+
+@pytest.mark.parametrize("error", TRANSIENT, ids=repr)
+def test_r15_a_transient_network_error_is_retried(tmp_path, error):
+    manifest = _manifest(tmp_path, f"{DIGEST}  v1.bin  {URL}")
+    download = _failing(error)
+
+    fetch_models(manifest, tmp_path / "out", download=download, sleep=lambda _: None)
+
+    assert (tmp_path / "out" / "v1.bin").read_bytes() == CONTENT
+    assert len(download.requested) == 2
+
+
+def test_r15_the_retries_wait_longer_each_time_and_are_limited(tmp_path):
+    manifest = _manifest(tmp_path, f"{DIGEST}  v1.bin  {URL}")
+    download = _failing(*[_http_error(503)] * 20)
+    waits: list[float] = []
+
+    with pytest.raises(ModelsError):
+        fetch_models(manifest, tmp_path / "out", download=download, sleep=waits.append)
+
+    assert len(download.requested) == 5
+    assert waits == [2, 4, 8, 16]
+    assert not (tmp_path / "out" / "v1.bin").exists()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _http_error(403),
+        _http_error(404),
+        urllib.error.URLError(ssl.SSLCertVerificationError("self-signed certificate")),
+    ],
+    ids=repr,
+)
+def test_r15_an_error_that_will_not_go_away_is_not_retried(tmp_path, error):
+    manifest = _manifest(tmp_path, f"{DIGEST}  v1.bin  {URL}")
+    download = _failing(error)
+
+    with pytest.raises(ModelsError):
+        fetch_models(manifest, tmp_path / "out", download=download, sleep=pytest.fail)
+
+    assert len(download.requested) == 1
+
+
+def test_r15_a_hash_mismatch_is_not_retried(tmp_path):
+    manifest = _manifest(tmp_path, f"{DIGEST}  v1.bin  {URL}")
+    download = _serve(b"tampered")
+
+    with pytest.raises(ModelsError, match="sha256"):
+        fetch_models(manifest, tmp_path / "out", download=download, sleep=pytest.fail)
+
+    assert len(download.requested) == 1
+
+
+def test_r15_the_final_error_names_the_file_and_server_without_url_parameters(
+    tmp_path, monkeypatch, capsys
+):
+    """A release download is redirected to a signed URL: the server that failed, not its token."""
+    manifest = _manifest(tmp_path, f"{DIGEST}  detector/v1.bin  {URL}")
+    redirected = "https://assets.example.invalid/blob/abc?sig=SIGNATURE&se=2026#frag"
+    monkeypatch.setattr(models_fetch, "_download", _failing(*[_http_error(503, redirected)] * 20))
+    monkeypatch.setattr(models_fetch.time, "sleep", lambda _: None)
+
+    assert models_fetch.main([str(manifest), str(tmp_path / "out")]) == 1
+
+    output = capsys.readouterr().err
+    assert "detector/v1.bin" in output
+    assert "assets.example.invalid" in output
+    assert "503" in output
+    assert not any(part in output for part in ("SIGNATURE", "sig=", "frag", "/blob/"))
 
 
 def test_r15_the_versioned_manifest_is_well_formed():

@@ -60,8 +60,10 @@ class ArcFaceEmbedder:
         if located is None:
             raise NoFaceError
         face = _aligned_face(frame, *located)
-        batch = _letterbox(face)
-        face.fill(0)
+        try:
+            batch = _letterbox(face)
+        finally:
+            face.fill(0)
         try:
             output = np.asarray(self.infer(batch))
         finally:

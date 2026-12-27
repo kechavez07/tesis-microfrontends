@@ -72,6 +72,24 @@ def test_r8_the_model_input_and_the_frame_are_handled_in_memory_and_wiped():
     assert embedding.dtype == np.float32 and np.array_equal(embedding, np.arange(512))
 
 
+def test_r8_the_face_crop_is_wiped_even_if_preparing_the_input_fails(monkeypatch):
+    from app import arcface
+
+    crops = []
+
+    def failing(face):
+        crops.append(face)
+        raise MemoryError
+
+    monkeypatch.setattr(arcface, "_letterbox", failing)
+    located = (FaceBox(10, 10, 50, 50), (20.0, 30.0), (40.0, 30.0))
+
+    with pytest.raises(MemoryError):
+        _embedder(FakeModel(), located).embed(np.full((100, 100, 3), 200, np.uint8))
+
+    assert len(crops) == 1 and not crops[0].any()
+
+
 def test_r7_a_frame_without_one_face_gives_no_embedding():
     from app.templates import NoFaceError
 

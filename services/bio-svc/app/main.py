@@ -5,7 +5,6 @@ import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from functools import partial
-from pathlib import Path
 
 import anyio.to_thread
 from fastapi import FastAPI, Request
@@ -14,14 +13,13 @@ from sqlalchemy import create_engine, text
 
 from app.api import Biometrics, router
 from app.challenges import consume_challenge, issue_challenge
-from app.config import load_settings
+from app.config import MODELS_DIR, load_settings
 from app.crypto import TemplateCipher
 from app.logs import log
 from app.pipeline import CaptureControls
 from app.templates import Embedder, TemplateVault
 
 TEMPLATE_KEY_ID = "v1"
-MODELS_DIR = Path(__file__).parents[1] / "models"
 
 
 def _correlation_id(header: str | None) -> uuid.UUID:

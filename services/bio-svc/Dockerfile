@@ -8,20 +8,24 @@ ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 OPENCV_IO_MAX_IMAGE_PIXELS=2000
 ENV MPLCONFIGDIR=/tmp/matplotlib
 # DeepFace busca el peso en `$DEEPFACE_HOME/.deepface/weights`; si no está, lo descargaría.
 ENV DEEPFACE_HOME=/app/models/deepface TF_USE_LEGACY_KERAS=1
-# Un hilo de cálculo por biblioteca: ven todas las CPU del host, no las 2 del contenedor, y compiten
-# entre sí. Medido en #68: el PAD de una captura pasa de 7,7 s a 1,5 s.
-ENV OMP_NUM_THREADS=1 TF_NUM_INTRAOP_THREADS=1 TF_NUM_INTEROP_THREADS=1
 # Bibliotecas que carga la parte nativa de MediaPipe.
 RUN apt-get update && apt-get install -y --no-install-recommends libegl1 libgles2 && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-dev.txt requirements-nodeps.txt requirements-models.txt requirements-torch.txt ./
 # En la misma capa se borran las cabeceras, las pruebas y los binarios de compilación que traen
 # TensorFlow y PyTorch: el servicio solo ejecuta modelos.
-RUN pip install -r requirements.txt \
+# La caché de pip es un montaje de construcción: conserva lo descargado si la red corta la
+# construcción y no queda en ninguna capa.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    unset PIP_NO_CACHE_DIR \
+ && pip install -r requirements.txt \
  && pip install --no-deps -r requirements-nodeps.txt -r requirements-models.txt \
  && pip install --no-deps --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt \
  && site="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
  && rm -rf "$site/tensorflow/include" "$site/torch/include" "$site/torch/test" \
  && find "$site/torch/bin" -mindepth 1 -maxdepth 1 ! -name torch_shm_manager -exec rm -rf {} +
+# Un hilo de cálculo por biblioteca: ven todas las CPU del host, no las 2 del contenedor, y compiten
+# entre sí. Medido en #68: el PAD de una captura pasa de 7,7 s a 1,5 s.
+ENV OMP_NUM_THREADS=1 TF_NUM_INTRAOP_THREADS=1 TF_NUM_INTEROP_THREADS=1
 
 # Pesos verificados contra models/manifest.sha256: un hash distinto rompe la construcción (R15).
 # La imagen lleva los pesos, así que no se publica en ningún registro (licencias-modelos.md).

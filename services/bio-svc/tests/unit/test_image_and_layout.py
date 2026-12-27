@@ -66,6 +66,14 @@ def test_r15_each_library_computes_with_one_thread():
         assert setting in deps
 
 
+def test_r15_the_downloads_are_cached_outside_every_layer():
+    """An interrupted build keeps what it already downloaded, and no image carries it."""
+    deps = _stages()["deps"]
+
+    assert "--mount=type=cache,target=/root/.cache/pip" in deps
+    assert "unset PIP_NO_CACHE_DIR" in deps
+
+
 def test_r15_the_healthcheck_waits_for_the_models_to_load():
     runtime = _stages()["runtime"]
 

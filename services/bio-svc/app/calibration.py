@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from app import loader
+from app.config import MODELS_DIR
 from app.templates import Embedder, NoFaceError, cosine_distance
 
 TARGET_FMR = 1e-4
@@ -171,7 +172,7 @@ def main(argv: Sequence[str] | None = None, *, embedder: Embedder | None = None)
     # Fail closed: a threshold is only meaningful for the model that will serve it.
     if embedder is None:
         try:
-            embedder = loader.load_calibration_embedder(loader.MODELS_DIR)
+            embedder = loader.load_calibration_embedder(MODELS_DIR)
         except Exception as error:
             # Only the type: the message may carry a path.
             reason = type(error).__name__
