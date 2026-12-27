@@ -42,9 +42,12 @@ for f in glob.glob("**/*.json", recursive=True) + glob.glob(".github/**/*.json",
     try: json.load(open(f))
     except Exception as e: print("   ", f, e); bad += 1
 if yaml:
+    class Loader(yaml.SafeLoader): pass
+    for tag in ("!override", "!reset"):   # etiquetas de fusión de Docker Compose
+        Loader.add_constructor(tag, lambda loader, node: None)
     for f in glob.glob("**/*.y*ml", recursive=True) + glob.glob(".github/**/*.y*ml", recursive=True):
         if "node_modules" in f: continue
-        try: yaml.safe_load(open(f))
+        try: yaml.load(open(f), Loader=Loader)
         except Exception as e: print("   ", f, e); bad += 1
 sys.exit(1 if bad else 0)
 PY

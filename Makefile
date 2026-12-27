@@ -2,6 +2,7 @@
 # Uso: make ci SERVICE=services/bff   |   make up   |   make e2e   |   make down
 # make up exige exportar antes el umbral facial (ADR-0013); sin él bio-svc no arranca (fallo cerrado, sin default):
 #   export BIO_UMBRAL_TAU=<valor>
+# make up y make e2e publican solo en 127.0.0.1 (usan docker-compose.ci.yml, #373).
 # Mediciones de la tesis: make up-eval (mismo requisito) y make down-eval.
 SERVICE ?=
 export SECRETS_DIR ?= $(CURDIR)/.secrets
