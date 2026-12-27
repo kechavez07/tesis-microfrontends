@@ -1,10 +1,10 @@
 # ADR-0017: Pipeline biométrico con controles de MediaPipe, Silent-Face y ArcFace
 
 - **Estado:** aceptado
-- **Fecha:** 2026-12-23; aceptado el 2026-12-25
+- **Fecha:** 2026-12-23; aceptado el 2026-12-25; entrada de ArcFace cambiada el 2026-12-27
 - **Decisiones afectadas:** D9 (decisión en el servidor: concreta los controles y su orden), D10 (imágenes solo en memoria, sin cambios), D11 (un control fallido cuenta como fallo facial, sin cambios)
 - **Diagramas afectados:** 3 (paso 19), 7 y 07a (pasos 6–9)
-- **Issues:** #83, #206, #357
+- **Issues:** #83, #206, #357, #68
 - **Relacionados:** ADR-0013 (sin plan B en la nube, τ calibrado), ADR-0021 (τ es distancia coseno), ADR-0024 (respuesta de un control fallido)
 
 ## Contexto
@@ -24,7 +24,7 @@ Desde entonces hay dos fuentes nuevas: las licencias (`docs/arquitectura/licenci
 | 3 | La cara tiene landmarks. En la versión 1 no detecta mascarilla ni gafas de sol | MediaPipe Face Landmarker | `no_occlusion` | [BIO-032] |
 | 4 | Gesto del reto | MediaPipe Face Landmarker en Python | `gesture` | [BIO-033] |
 | 5 | PAD pasivo | Silent-Face, con la media de los fotogramas de la captura | `liveness` | [BIO-005], [BIO-035] |
-| 6 | Es la persona registrada | ArcFace con DeepFace: `model_name="ArcFace"`, distancia coseno, rostro alineado con los ojos de MediaPipe | — | [BIO-004], [BIO-035] |
+| 6 | Es la persona registrada | ArcFace con DeepFace: `model_name="ArcFace"`, distancia coseno. Entrada: rostro alineado con una plantilla de 112x112 (ojos, nariz y boca de MediaPipe), en RGB y normalizado a `(x − 127,5) / 128` | — | [BIO-004], [BIO-035] |
 
 1. **Aceptación.** `match` exige superar los controles 1–5 y `distancia ≤ τ` (ADR-0021).
 2. **MediaPipe no reconoce identidades.** Localiza caras, landmarks y objetos; solo ArcFace distingue personas. En el navegador, MediaPipe solo guía (R7).
@@ -35,7 +35,7 @@ Desde entonces hay dos fuentes nuevas: las licencias (`docs/arquitectura/licenci
 
 ### Versión 1 y mejoras
 
-**Versión 1 (demo).** El enrolamiento usa una captura válida, es decir, que supere los controles 1–5. τ es provisional: el valor por defecto de DeepFace para ArcFace con coseno, en `BIO_UMBRAL_TAU`. En DeepFace 0.0.99 es 0,68 (`deepface/config/threshold.py`).
+**Versión 1 (demo).** El enrolamiento usa una captura válida, es decir, que supere los controles 1–5. τ es provisional: el valor por defecto de DeepFace para ArcFace con coseno, en `BIO_UMBRAL_TAU`. En DeepFace 0.0.99 es 0,68 (`deepface/config/threshold.py`). Ese valor corresponde a la entrada por defecto de DeepFace, no a la del control 6: se usa solo de forma provisional hasta que #73 lo calibre.
 
 **Mejoras, en este orden** (#73 la primera; #105 las demás):
 
@@ -65,8 +65,8 @@ El spike da el visto bueno a los controles 1 y 4. No probó la oclusión (contro
 
 ## Evidencia de la viabilidad de #68
 
-- **τ por defecto:** DeepFace 0.0.99 usa 0,68 para ArcFace con distancia coseno.
-- **Alineación:** el rostro se alinea con los ojos que localiza MediaPipe, con un resultado equivalente al de DeepFace.
+- **τ por defecto:** DeepFace 0.0.99 usa 0,68 para ArcFace con distancia coseno y su propia entrada.
+- **Alineación:** alinear solo con los ojos de MediaPipe reproduce el resultado de DeepFace, pero esa entrada separa mal fotos distintas. Se sustituye por la plantilla de 112x112 (ver «Decisión sobre la entrada de ArcFace»).
 - **PAD:** la decisión usa la media de los fotogramas de la captura, no cada fotograma por separado.
 - **Mascarilla y gafas de sol:** los landmarks no permiten detectarlas, y las heurísticas probadas detectaron 23 de 49 gafas y 11 de 24 mascarillas.
 - **Imagen:** `bio-svc` añade TensorFlow y PyTorch para CPU.
@@ -91,6 +91,28 @@ En cualquier caso, el control 2 **no cuenta como detección de vida**: la defens
 
 El identificador `no_occlusion` y su `motivo` no cambian, para no romper el log ni el contrato. Superar este control no significa que la cara esté descubierta.
 
+## Decisión sobre la entrada de ArcFace
+
+**El rostro se alinea con una plantilla de 112x112, usando los ojos, la nariz y la boca que localiza MediaPipe, y entra en RGB normalizado a `(x − 127,5) / 128`.** Lo decidió la persona el 2026-12-27, con las medidas de [#376](https://github.com/kechavez07/tesis-microfrontends/pull/376).
+
+**Entrada anterior, descartada:** la caja de la cara nivelada solo con los ojos, en BGR y con valores de 0 a 1. Es la entrada por defecto de DeepFace 0.0.99. Se descartó porque deja demasiado cerca fotos distintas: casi una de cada diez parejas queda en 0,68 o menos.
+
+Medido en 190 fotos públicas que superan los controles 1, 3 y 5 (17 955 pares de fotos distintas), con las mismas fotos y los mismos pares para las dos entradas:
+
+| Medida | Entrada anterior | Entrada nueva |
+|---|---|---|
+| Distancia entre fotos distintas, p1 | 0,102 | 0,651 |
+| Distancia entre fotos distintas, p5 | 0,438 | 0,773 |
+| Distancia entre fotos distintas, mediana | 0,915 | 0,951 |
+| Pares distintos con distancia ≤ 0,68 | 9,99 % | 1,40 % |
+| Pares distintos por debajo del p95 de una foto frente a su versión girada 15° | 2,85 % | 0,006 % |
+
+La última fila no depende de la escala de las distancias, que cambia con la entrada. #376 también midió por separado el recorte, el orden de canales y la normalización: los tres mejoran la separación, y el recorte es el que más aporta.
+
+**Qué no mide.** No hay varias fotos de una misma persona, así que estas cifras no dan falsos rechazos ni una FMR con identidades, y no sirven para fijar τ. Girar una foto es una referencia débil de «misma persona».
+
+**Efecto en las plantillas.** Los embeddings de las dos entradas no son comparables aunque los pesos sean los mismos. Por eso cambia `version_modelo`, y las plantillas anteriores no se comparan: exigen volver a registrarse ([BIO-017]).
+
 ## Alternativas consideradas
 
 | Alternativa | Por qué no |
@@ -99,14 +121,19 @@ El identificador `no_occlusion` y su `motivo` no cambian, para no romper el log 
 | Decidir el gesto o la vida en el navegador | El cliente es manipulable (R7; hallazgo #4 de LoginSWS) |
 | Servicio de liveness en la nube | Descartado en ADR-0013 |
 | Ejecutar todos los controles y combinar puntuaciones | Más coste por petición y una regla más difícil de explicar y probar |
+| Mantener la entrada por defecto de DeepFace en ArcFace | Separa peor las fotos distintas (ver «Decisión sobre la entrada de ArcFace») |
 | PAD antes que el gesto (orden anterior del diagrama 3) | El alcance ordena primero el gesto, que reutiliza los landmarks del control 3 |
 
 ## Consecuencias
 
 - **Contratos:** sin cambios de esquema. Las descripciones de `auth-bio.yaml` y `auth-svc.yaml` ya recogen el control 3 de la versión 1.
-- **Escenarios:** ninguno nuevo. [BIO-030]..[BIO-036] cubren los controles 1–4; [BIO-032] se modifica en `openspec/changes/archive/ajustes-version-1/`. [BIO-002], [BIO-004] y [BIO-005] se revisaron y son coherentes con este ADR.
-- **Código:** `services/bio-svc/app/pipeline.py` ya aplica el orden con controles inyectados. Los pesos están fijados por SHA-256 en `services/bio-svc/models/manifest.sha256` (#88); faltan los adaptadores reales (#68). `check_capture` aún evalúa el PAD fotograma a fotograma; #68 lo cambia a la media.
-- **Imagen de `bio-svc`:** añade TensorFlow y PyTorch para CPU, así que crece. `mediapipe` 1.3.0 arrastra `opencv-contrib-python` (no headless), `matplotlib` y bibliotecas gráficas del sistema, y necesita `MPLCONFIGDIR` en un `tmpfs`. Sigue pendiente decidir si se acepta o se fija otra versión, sin incumplir [BIO-007]: `requirements.txt` aún no incluye `mediapipe`.
+- **Escenarios:** ninguno nuevo. [BIO-030]..[BIO-036] cubren los controles 1–4; [BIO-032] se modifica en `openspec/changes/archive/ajustes-version-1/`. [BIO-002], [BIO-004] y [BIO-005] se revisaron y son coherentes con este ADR. La nueva entrada de ArcFace no modifica ninguno: [BIO-017] ya cubre el cambio de `version_modelo`.
+- **Código:** `services/bio-svc/app/pipeline.py` aplica el orden con controles inyectados, y los pesos están fijados por SHA-256 en `services/bio-svc/models/manifest.sha256` (#88). Los adaptadores de #68 llegan en dos PR:
+  - [#365](https://github.com/kechavez07/tesis-microfrontends/pull/365), fusionado: controles 1 a 4 con MediaPipe, sin conectar a `build_app`.
+  - [#376](https://github.com/kechavez07/tesis-microfrontends/pull/376), abierto: Silent-Face con la media de los fotogramas, ArcFace y la carga de los modelos al arrancar. Se midió con la entrada anterior; antes de fusionarse debe aplicar la nueva y cambiar `version_modelo`.
+- **Plantillas:** las creadas con la entrada anterior exigen volver a registrarse.
+- **τ:** 0,68 sigue en `BIO_UMBRAL_TAU` solo como valor provisional. #73 lo calibra con la entrada nueva.
+- **Imagen de `bio-svc`:** se acepta `mediapipe` 1.3.0 (#365). Se instala con `--no-deps` desde `requirements-nodeps.txt`, sin `opencv-contrib-python`: se usa `opencv-python-headless`. Mantiene `matplotlib`, con `MPLCONFIGDIR=/tmp/matplotlib`, y añade `libegl1` y `libgles2`. #376 añade TensorFlow y PyTorch para CPU, así que la imagen crece.
 - **Licencias:** uso no comercial, y la imagen con pesos no se publica en un registro público.
 - **Diagramas:** el paso 19 del diagrama 3 y su fuente siguen este orden. En el 7 se corrige el texto; la fuente `candidate-07a.json` aún dibuja «Reto y PAD» antes que «Control de calidad» y se rehace con las mejoras de #105.
 
@@ -116,6 +143,7 @@ El identificador `no_occlusion` y su `motivo` no cambian, para no romper el log 
 - Control 4: dirección del giro, efecto espejo y parpadeo en vídeo.
 - Frecuencia de fotogramas sin landmarks. El spike propone descartarlos con un límite; hacerlo exige cambiar la regla 3 con datos.
 - Control 5: APCER y BPCER de Silent-Face.
+- Control 6: falsos rechazos y FMR con varias fotos por identidad, con la entrada nueva (#73).
 - Tiempo total de una petición de 8–15 fotogramas con los seis controles.
 
 ### Riesgos residuales
@@ -123,5 +151,7 @@ El identificador `no_occlusion` y su `motivo` no cambian, para no romper el log 
 - Un falso positivo del control 2 rechaza a un usuario legítimo y suma para el bloqueo de D11. Se acepta con la decisión del 2026-12-25; la salida es TOTP.
 - Una captura con mascarilla o gafas de sol puede superar el control 3, también al registrar el rostro. En el login decide después ArcFace. Es una limitación declarada de la tesis.
 - Un cambio grande de aspecto puede causar un falso rechazo. Las salidas son TOTP y volver a registrarse.
-- Con el τ provisional no hay una FMR medida; no debe reportarse como resultado.
+- Con el τ provisional no hay una FMR medida; no debe reportarse como resultado. 0,68 procede de otra entrada y, con la nueva, el 1,40 % de los pares de fotos distintas aún queda en ese valor o menos: hasta calibrar, ArcFace puede aceptar a otra persona.
+- La entrada deja de ser la que DeepFace trae por defecto. No se comprobó con qué preprocesado se entrenaron estos pesos; la elección se apoya en las medidas de #376.
+- La alineación depende de que MediaPipe localice bien los ojos, la nariz y la boca. No se ha medido su efecto en los falsos rechazos.
 - La inyección de vídeo con una cámara virtual sigue siendo un riesgo documentado en el diagrama 5.
