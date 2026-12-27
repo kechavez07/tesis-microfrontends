@@ -12,6 +12,8 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+else:
+    from compose_yaml import cargar
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 
@@ -67,7 +69,7 @@ class TestCiAceptacion(unittest.TestCase):
     def test_plt_006_el_borde_recibe_cada_variable_del_caddyfile(self):
         """[PLT-006] Caddy does not start when a variable of its Caddyfile is empty."""
         usadas = set(re.findall(r"\{\$([A-Z0-9_]+)\}", (RAIZ / "infra/edge/Caddyfile").read_text()))
-        override = yaml.safe_load((RAIZ / "infra/compose/docker-compose.ci.yml").read_text())
+        override = cargar(RAIZ / "infra/compose/docker-compose.ci.yml")
         definidas = override["services"]["edge-proxy"]["environment"]
         faltan = {v for v in usadas if not definidas.get(v)}
         self.assertEqual(faltan, set(), f"[PLT-006] edge-proxy no recibe {sorted(faltan)} en CI")
@@ -338,7 +340,7 @@ class TestCiBioSvcSinCache(unittest.TestCase):
 
     def test_el_compose_de_ci_no_exporta_cache_de_bio_svc(self):
         """The acceptance job builds bio-svc with `docker compose build`."""
-        compose = yaml.safe_load((RAIZ / "infra/compose/docker-compose.ci.yml").read_text())
+        compose = cargar(RAIZ / "infra/compose/docker-compose.ci.yml")
         for nombre in ("bio-svc", "bio-migrate"):
             with self.subTest(nombre):
                 self.assertNotIn("cache_to", compose["services"][nombre].get("build", {}))
@@ -378,6 +380,200 @@ class TestFiltrosContratos(unittest.TestCase):
         for unidad in ("bio-svc", "auth-svc"):
             with self.subTest(unidad):
                 self.assertNotIn(unidad, self.unidades("contracts/openapi/bff-auth.yaml"))
+
+
+LIBRE = "LISTEN 0 4096 127.0.0.1:5432 0.0.0.0:*\nLISTEN 0 4096 0.0.0.0:8443 0.0.0.0:*\n"
+OCUPADO_443 = 'LISTEN 0 4096 0.0.0.0:443 0.0.0.0:* users:(("intruso",pid=4242,fd=6))\n'
+OCUPADO_80 = 'LISTEN 0 511 [::]:80 [::]:* users:(("otro",pid=77,fd=3))\n'
+# actions/runner-images#15496: a GitHub process on another loopback address. It is there from boot
+# and never leaves, so the fix is not the wait but publishing on 127.0.0.1.
+OTRA_LOOPBACK = 'LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("outbound-proxy",pid=900,fd=3))\n'
+PUBLICADOS = ["127.0.0.1:443:443", "127.0.0.1:80:80"]
+
+
+@unittest.skipIf(shutil.which("bash") is None, "bash no instalado")
+class TestCiPuertos(unittest.TestCase):
+    """scripts/ci_puertos.sh with a fake `ss` and `sleep` on PATH (#373). Never runs sudo."""
+
+    def correr(self, modo, *lecturas, ss_falla=False):
+        """Run the script; the n-th call to `ss` prints the n-th reading, then the last one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            for i, texto in enumerate(lecturas, 1):
+                (tmp / f"lectura{i}").write_text(texto)
+            falsos = {
+                "ss": "exit 1" if ss_falla else (
+                    'n=$(($(cat "$D/n" 2>/dev/null || echo 0) + 1)); echo $n > "$D/n"\n'
+                    f'[ $n -le {len(lecturas)} ] || n={len(lecturas)}; cat "$D/lectura$n"'
+                ),
+                "sleep": 'echo "$1" >> "$D/esperas"',
+            }
+            for nombre, cuerpo in falsos.items():
+                (tmp / nombre).write_text(f"#!/usr/bin/env bash\n{cuerpo}\n")
+                (tmp / nombre).chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k != "SS_CMD"}
+            env.update(PATH=f"{tmp}:{env['PATH']}", D=str(tmp))
+            r = subprocess.run(
+                ["bash", str(RAIZ / "scripts/ci_puertos.sh"), modo], env=env,
+                capture_output=True, timeout=30,
+            )
+            esperas = tmp / "esperas"
+            segundos = sum(map(int, esperas.read_text().split())) if esperas.exists() else 0
+        # Decoded by hand: text mode would turn every \r into \n and hide it.
+        return r.returncode, (r.stdout + r.stderr).decode(), segundos
+
+    def test_registrar_libre_no_avisa(self):
+        codigo, salida, segundos = self.correr("registrar", LIBRE)
+        self.assertEqual((codigo, segundos), (0, 0), salida)
+        self.assertNotIn("::warning::", salida)
+        self.assertIn("80 y 443 libres", salida)
+
+    def test_registrar_ocupado_avisa_y_continua(self):
+        codigo, salida, segundos = self.correr("registrar", OCUPADO_80 + OCUPADO_443)
+        self.assertEqual((codigo, segundos), (0, 0), salida)
+        self.assertRegex(salida, r"::warning::.*puerto 80 .*otro.*pid=77")
+        self.assertRegex(salida, r"::warning::.*puerto 443 .*intruso.*pid=4242")
+
+    def test_registrar_no_bloquea_si_ss_falla(self):
+        codigo, salida, _ = self.correr("registrar", ss_falla=True)
+        self.assertEqual(codigo, 0, salida)
+        self.assertIn("::warning::", salida)
+        self.assertNotIn("libres", salida)
+
+    def test_esperar_libre_no_espera(self):
+        codigo, salida, segundos = self.correr("esperar", LIBRE)
+        self.assertEqual((codigo, segundos), (0, 0), salida)
+
+    def test_esperar_ocupado_que_se_libera(self):
+        codigo, salida, segundos = self.correr("esperar", OCUPADO_443, OCUPADO_443, LIBRE)
+        self.assertEqual(codigo, 0, salida)
+        self.assertTrue(0 < segundos < 60, segundos)
+        self.assertNotIn("::error::", salida)
+
+    def test_esperar_ocupado_que_no_se_libera_falla_a_los_60_s(self):
+        codigo, salida, segundos = self.correr("esperar", OCUPADO_443)
+        self.assertEqual((codigo, segundos), (1, 60), salida)
+        self.assertRegex(salida, r"::error::.*puerto 443 .*60 s.*intruso.*pid=4242")
+        self.assertNotRegex(salida, r"puerto 80 ")
+
+    def test_esperar_sin_nombre_de_proceso_lo_dice(self):
+        codigo, salida, _ = self.correr("esperar", "LISTEN 0 4096 *:80 *:*\n")
+        self.assertEqual(codigo, 1, salida)
+        self.assertRegex(salida, r"::error::.*puerto 80 .*proceso desconocido")
+
+    def test_esperar_falla_si_ss_falla(self):
+        """An unreadable socket table must not pass for two free ports."""
+        codigo, salida, _ = self.correr("esperar", ss_falla=True)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn("::error::", salida)
+
+    def test_registrar_otra_loopback_informa_sin_avisar(self):
+        codigo, salida, segundos = self.correr("registrar", OTRA_LOOPBACK)
+        self.assertEqual((codigo, segundos), (0, 0), salida)
+        self.assertNotIn("::warning::", salida)
+        self.assertRegex(salida, r"127\.0\.0\.2:443.*outbound-proxy.*pid=900")
+        self.assertIn("80 y 443 libres", salida)
+
+    def test_esperar_otra_loopback_no_espera(self):
+        codigo, salida, segundos = self.correr("esperar", OTRA_LOOPBACK)
+        self.assertEqual((codigo, segundos), (0, 0), salida)
+        self.assertNotIn("::error::", salida)
+        self.assertRegex(salida, r"127\.0\.0\.2:443.*outbound-proxy")
+
+    def test_esperar_bloquean_127_0_0_1_y_los_comodines(self):
+        for direccion in ("127.0.0.1", "0.0.0.0", "*", "[::]"):
+            with self.subTest(direccion):
+                linea = f'LISTEN 0 4096 {direccion}:443 0.0.0.0:* users:(("intruso",pid=4242,fd=6))\n'
+                codigo, salida, segundos = self.correr("esperar", OTRA_LOOPBACK + linea)
+                self.assertEqual((codigo, segundos), (1, 60), salida)
+                self.assertRegex(salida, rf"::error::.*puerto 443 .*{re.escape(direccion)}:443.*intruso")
+                self.assertNotRegex(salida, r"::error::.*127\.0\.0\.2")
+
+    def test_registrar_avisa_con_la_direccion(self):
+        codigo, salida, _ = self.correr("registrar", OCUPADO_443)
+        self.assertEqual(codigo, 0, salida)
+        self.assertRegex(salida, r"::warning::.*puerto 443 .*0\.0\.0\.0:443")
+
+    def test_no_imprime_retornos_de_carro(self):
+        """Actions reads what follows a \r as a new line, so it could carry a workflow command."""
+        for direccion in ("0.0.0.0", "127.0.0.2"):
+            linea = f'LISTEN 0 1 {direccion}:443 0.0.0.0:* users:(("x\r::error::falso",pid=1,fd=2))\r\n'
+            for modo in ("registrar", "esperar"):
+                with self.subTest(f"{modo} {direccion}"):
+                    _, salida, _ = self.correr(modo, linea)
+                    self.assertIn("falso", salida)
+                    self.assertNotIn("\r", salida)
+
+    def test_no_mata_procesos_ni_llama_a_sudo(self):
+        script = (RAIZ / "scripts/ci_puertos.sh").read_text()
+        codigo = "\n".join(l for l in script.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotRegex(codigo, r"\b(kill|pkill|killall|fuser|sudo|systemctl)\b")
+
+
+@unittest.skipIf(yaml is None, "PyYAML no instalado")
+class TestCiAceptacionPuertos(unittest.TestCase):
+    """The acceptance job records and waits for ports 80 and 443 (#373)."""
+
+    def setUp(self):
+        ci = yaml.safe_load((RAIZ / ".github/workflows/ci.yml").read_text())
+        self.pasos = ci["jobs"]["aceptacion"]["steps"]
+
+    def indices(self, modo):
+        orden = f'SS_CMD="sudo ss" bash scripts/ci_puertos.sh {modo}'
+        return [i for i, p in enumerate(self.pasos) if orden in p.get("run", "")]
+
+    def indice(self, texto):
+        return next(i for i, p in enumerate(self.pasos) if texto in p.get("run", ""))
+
+    def test_registra_los_puertos_antes_de_construir(self):
+        registros = self.indices("registrar")
+        self.assertTrue(registros, "no registra los puertos")
+        self.assertLess(registros[0], self.indice("$C build"))
+        self.assertNotIn("if", self.pasos[registros[0]])
+
+    def test_espera_justo_antes_del_up_final(self):
+        lineas = [l.strip() for l in self.pasos[self.indice("$C build")]["run"].splitlines()]
+        final = lineas.index("$C up -d --wait")
+        self.assertEqual(lineas[final - 1], 'SS_CMD="sudo ss" bash scripts/ci_puertos.sh esperar')
+
+    def test_vuelve_a_registrar_cuando_falla(self):
+        fallo = [i for i in self.indices("registrar") if self.pasos[i].get("if") == "failure()"]
+        self.assertTrue(fallo, "ningún paso de failure() registra los puertos")
+
+    def test_prueba_los_mismos_puertos_y_origen_que_el_sistema_real(self):
+        def compose(nombre):
+            return cargar(RAIZ / "infra/compose" / nombre)["services"]
+
+        base, ci = compose("docker-compose.yml"), compose("docker-compose.ci.yml")
+        self.assertEqual(base["edge-proxy"]["ports"], ["443:443", "80:80"])
+        self.assertEqual(base["bff"]["environment"]["APP_ORIGIN"], "https://localhost")
+        self.assertEqual(ci["edge-proxy"]["ports"], PUBLICADOS)
+        self.assertNotIn("APP_ORIGIN", ci.get("bff", {}).get("environment", {}))
+        cmds = "\n".join(p.get("run", "") for p in self.pasos)
+        self.assertEqual(
+            set(re.findall(r"infra/compose/[\w.-]+", cmds)),
+            {"infra/compose/docker-compose.yml", "infra/compose/docker-compose.ci.yml"},
+        )
+        entorno = next(p for p in self.pasos if "npx playwright test" in p.get("run", ""))["env"]
+        self.assertEqual(entorno["BASE_URL"], "https://localhost")
+        self.assertNotIn("HTTP_BASE_URL", entorno)
+
+    @unittest.skipUnless(shutil.which("docker"), "docker no disponible")
+    def test_el_compose_combinado_publica_solo_en_127_0_0_1(self):
+        """Without `!override` Compose appends both lists and 0.0.0.0 stays published."""
+        with tempfile.TemporaryDirectory() as secretos:
+            env = dict(os.environ, SECRETS_DIR=secretos, REGISTRY="local", TAG="ci")
+            r = subprocess.run(
+                ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.ci.yml",
+                 "config", "--format", "json"],
+                cwd=RAIZ / "infra/compose", env=env, capture_output=True, text=True,
+            )
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        puertos = json.loads(r.stdout)["services"]["edge-proxy"]["ports"]
+        self.assertEqual(
+            sorted(f'{p.get("host_ip")}:{p["published"]}:{p["target"]}' for p in puertos),
+            sorted(PUBLICADOS),
+        )
 
 
 class TestCiSinOmisiones(unittest.TestCase):

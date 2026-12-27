@@ -2,7 +2,14 @@
 # generados al vuelo por infra/secrets/generar.sh. Lo usan las pruebas de aceptación (Playwright).
 x-b: &b { target: runtime }
 services:
-  edge-proxy:        { image: local/edge-proxy:ci,     build: { context: ../edge },                         environment: { SITE_ADDRESS: "localhost", ACME_EMAIL: "ci@example.com" } }
+  # #373 (actions/runner-images#15496): el runner trae outbound-proxy en 127.0.0.2:443 desde que arranca y
+  # no se va, así que esperar no sirve: publicar en 0.0.0.0:443 falla y en 127.0.0.1:443 no. Sin !override
+  # Compose suma esta lista a la del compose base. Es más restrictivo que R5, no una excepción.
+  edge-proxy:
+    image: local/edge-proxy:ci
+    build: { context: ../edge }
+    environment: { SITE_ADDRESS: "localhost", ACME_EMAIL: "ci@example.com" }
+    ports: !override ["127.0.0.1:443:443", "127.0.0.1:80:80"]
   static-shell:      { image: local/shell:ci,          build: { <<: *b, context: ../../apps/shell, additional_contexts: { packages: ../../packages } } }
   static-sso:        { image: local/mf-sso:ci,         build: { <<: *b, context: ../../apps/mf-sso, additional_contexts: { packages: ../../packages } } }
   static-academico:  { image: local/mf-academico:ci,   build: { <<: *b, context: ../../apps/mf-academico, additional_contexts: { packages: ../../packages } } }
