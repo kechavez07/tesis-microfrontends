@@ -2,7 +2,7 @@
 # Contexto: apps/mf-biblioteca. Los paquetes compartidos entran por el contexto con nombre `packages`
 # (.github/unidades.json, docker-compose.ci.yml):
 #   docker build --build-context packages=packages apps/mf-biblioteca
-FROM node:22.23.5-slim AS deps
+FROM node:22.24.0-slim AS deps
 # Misma ruta relativa que en el repositorio, para que `file:../../packages/<paquete>` resuelva.
 WORKDIR /repo/apps/mf-biblioteca
 COPY --from=packages shell-contract/package.json /repo/packages/shell-contract/
@@ -21,7 +21,7 @@ RUN npm run build          # salida en dist/ con nombres con hash (inmutables)
 
 # manifest.json (contracts/manifiesto.md): the single built JS is renamed after its own SHA-384, so the
 # name always changes with the content, whatever the compiler called it. Same script in both modules.
-FROM node:22.23.5-slim AS manifest
+FROM node:22.24.0-slim AS manifest
 COPY --from=build /repo/apps/mf-biblioteca/dist /dist
 COPY <<'EOF' /manifest.mjs
 import { createHash } from 'crypto';
