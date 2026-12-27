@@ -1,0 +1,11 @@
+# Generado por Archify: se regenera desde las fuentes
+*.html
+*.png
+review-*/
+visual-check-*/
+# Recibos y evidencias de Archify: salidas, no fuentes
+*.delivery.json
+*.finalize.json
+*.finalize-summary.json
+*.browser-check.json
+*.receipt.json

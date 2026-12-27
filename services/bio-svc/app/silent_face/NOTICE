@@ -1,0 +1,14 @@
+Silent-Face-Anti-Spoofing
+Copyright 2020 Minivision
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Source: https://github.com/minivision-ai/Silent-Face-Anti-Spoofing
+Commit: b6d5f04ad78778917853b25c778acef6d5626d15
+
+Files:
+- minifasnet.py: copy of src/model_lib/MiniFASNet.py, unchanged.
+- crop.py: from src/generate_patches.py (CropImage), modified: only the crop around a face box
+  remains, as plain functions.
+
+The upstream repository has no NOTICE file. Its RetinaFace detector is neither used nor copied:
+the face box comes from MediaPipe.

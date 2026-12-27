@@ -1,0 +1,58 @@
+name: pr-convenciones
+# Checks "titulo", "origen" e "issue": los exige la regla de la rama (.github/rulesets/).
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [develop, main]
+permissions: { pull-requests: read }
+jobs:
+  titulo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        with:
+          types: |
+            feat
+            fix
+            test
+            refactor
+            spec
+            docs
+            chore
+            ci
+            perf
+          requireScope: true
+          subjectPattern: ^[a-z0-9].*[^.]$
+          subjectPatternError: "Descripción en minúsculas, imperativo y sin punto final."
+
+  origen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rama de origen permitida
+        env: { HEAD: "${{ github.head_ref }}", BASE: "${{ github.base_ref }}" }
+        run: |
+          if [ "$BASE" = main ]; then
+            [[ "$HEAD" == develop || "$HEAD" =~ ^hotfix/[a-z0-9-]+/[0-9]+-[a-z0-9-]+$ ]] \
+              || { echo "::error::A main solo se entra desde develop o hotfix/<área>/<issue>-<slug>"; exit 1; }
+          else
+            [[ "$HEAD" =~ ^(feat|fix|test|refactor|docs|chore|spec|ci|perf)/[a-z0-9-]+/[0-9]+-[a-z0-9-]+$ \
+               || "$HEAD" =~ ^dependabot/ ]] \
+              || { echo "::error::Rama fuera de formato <tipo>/<área>/<issue>-<slug>"; exit 1; }
+          fi
+
+  issue:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.base_ref }}
+          AUTOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          [ "$BASE" = main ] && exit 0
+          [ "$AUTOR" = "dependabot[bot]" ] && { echo "Dependabot: se omite"; exit 0; }
+          echo "$BODY" | grep -Eiq '(closes|fixes|resolves|refs) #[0-9]+' \
+            || { echo "::error::El PR debe citar 'Closes #N' o 'Refs #N'"; exit 1; }
+          # SDD: cada PR declara qué escenarios cubre, o por qué no aplica
+          echo "$BODY" | grep -Eq '\[[A-Z]{2,5}-[0-9]{3}\]|Sin escenario:' \
+            || { echo "::error::Cita los escenarios [ID] que cubre, o escribe 'Sin escenario: <motivo>'"; exit 1; }

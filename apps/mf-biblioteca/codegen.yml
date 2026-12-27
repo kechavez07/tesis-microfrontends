@@ -1,0 +1,16 @@
+# Types come from the contract (R6). Run `npm run codegen` after the SDL changes; the output is versioned
+# because the Docker context cannot read contracts/.
+schema: ../../contracts/graphql/biblioteca.graphql
+documents: src/app/graphql/biblioteca.graphql
+generates:
+  src/app/graphql/biblioteca.generated.ts:
+    plugins:
+      - typescript-operations
+      - typed-document-node
+    config:
+      useTypeImports: true
+      scalars:
+        FechaHora: string
+hooks:
+  afterOneFileWrite:
+    - prettier --write

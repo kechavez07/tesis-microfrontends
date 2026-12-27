@@ -1,0 +1,6 @@
+# Used by academico-migrate and `make migrate`: runs Flyway without a web server and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true

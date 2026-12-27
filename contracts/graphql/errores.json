@@ -1,0 +1,23 @@
+{
+  "version": "1.0.0",
+  "adr": "docs/adr/ADR-0023-errores-graphql-de-dominio.md",
+  "forma": {
+    "claves_de_error": ["message", "path", "extensions"],
+    "claves_de_extensions": ["code"],
+    "codigo_por_defecto": "INTERNAL_SERVER_ERROR"
+  },
+  "mensajes": {
+    "BAD_USER_INPUT": "Solicitud no válida",
+    "FORBIDDEN": "Operación no permitida",
+    "INTERNAL_SERVER_ERROR": "Error interno",
+    "NOT_FOUND": "Recurso no encontrado",
+    "EMAIL_EN_USO": "El correo ya está registrado",
+    "SIN_EJEMPLARES": "No hay ejemplares disponibles",
+    "LIMITE_RESERVAS": "Se alcanzó el límite de reservas"
+  },
+  "modulos": {
+    "admin": ["BAD_USER_INPUT", "FORBIDDEN", "INTERNAL_SERVER_ERROR", "NOT_FOUND", "EMAIL_EN_USO"],
+    "academico": ["BAD_USER_INPUT", "FORBIDDEN", "INTERNAL_SERVER_ERROR"],
+    "biblioteca": ["BAD_USER_INPUT", "FORBIDDEN", "INTERNAL_SERVER_ERROR", "SIN_EJEMPLARES", "LIMITE_RESERVAS"]
+  }
+}

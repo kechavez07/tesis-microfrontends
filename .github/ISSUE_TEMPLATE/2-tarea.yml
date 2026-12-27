@@ -1,0 +1,56 @@
+name: Tarea de implementación
+description: Una tarea de un cambio SDD, para un solo rol y una sola carpeta.
+title: "feat(<área>): "
+labels: ["tipo:tarea"]
+body:
+  - type: input
+    id: cambio
+    attributes:
+      label: Cambio SDD
+      description: Carpeta en openspec/changes/ de la que sale esta tarea.
+    validations:
+      required: true
+  - type: dropdown
+    id: rol
+    attributes:
+      label: Rol
+      options: [frontend-react, frontend-angular, node-backend, auth-python, biometria, java-academico, php-biblioteca, infra, qa-aceptacion, arquitecto, documentador]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Carpeta
+      options: [apps/shell, apps/mf-sso, apps/mf-admin, apps/mf-academico, apps/mf-biblioteca, services/bff, services/admin-svc, services/auth-svc, services/bio-svc, services/academico-svc, services/biblioteca-svc, infra, tests/acceptance, openspec, contracts, docs]
+    validations:
+      required: true
+  - type: textarea
+    id: escenarios
+    attributes:
+      label: Escenarios que debe cumplir (IDs)
+      description: Cada uno necesita al menos una prueba con su ID.
+      placeholder: "[TOK-001] [TOK-002]"
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación de la tarea
+      value: |
+        - [ ] Pruebas escritas primero y vistas fallar (RED)
+        - [ ] Escenarios citados cubiertos con su ID
+        - [ ] Casos de fallo de seguridad incluidos
+        - [ ] Lint y pruebas de la carpeta en verde
+        - [ ] `python3 scripts/trazabilidad.py` sin errores
+    validations:
+      required: true
+  - type: input
+    id: depende
+    attributes:
+      label: Depende de
+      description: Issues o contratos que deben estar fusionados antes.
+  - type: input
+    id: rama
+    attributes:
+      label: Rama
+      placeholder: feat/bff/12-emision-token-interno

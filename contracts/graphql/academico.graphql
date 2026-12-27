@@ -1,0 +1,138 @@
+# Servicio GraphQL académico (`academico-svc`), expuesto solo como `POST /graphql/academico` (ADR-0011).
+# Escenarios: openspec/specs/academico/spec.md (ACA-NNN); cambio archivado en openspec/changes/archive/modulos-de-negocio.
+#
+# Reglas comunes (contracts/README.md, «Convenciones de los SDL de dominio»):
+# - El `bff` valida cada operación contra este archivo antes de reenviarla (R6). Lo que no está aquí no existe.
+# - Sin directivas de federación. Introspección deshabilitada en producción en el `bff` y en el servicio (R15).
+# - Identidad solo por el token interno (`aud=academico-svc`): `sub` es el UUID lógico de `usuario.id` de `auth-svc` (R10).
+#   Ningún argumento identifica al usuario que llama.
+# - Autorización por rol y por propiedad, con fallo cerrado (R4). El rol del token y el `perfil` de la asignación
+#   deben coincidir; si no coinciden o no hay asignación, el usuario no tiene semestre.
+# - Errores al cliente genéricos en `extensions.code` (R14): FORBIDDEN, BAD_USER_INPUT, INTERNAL_SERVER_ERROR.
+#   FORBIDDEN es idéntico (código y mensaje) cuando el recurso es ajeno y cuando no existe.
+
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+"Fecha y hora ISO 8601 con zona horaria (RFC 3339)."
+scalar FechaHora
+
+"Los dos periodos fijos del prototipo."
+enum Semestre {
+  PRIMERO
+  SEGUNDO
+}
+
+"Papel académico de una asignación. Debe coincidir con el rol del token."
+enum Perfil {
+  ESTUDIANTE
+  DOCENTE
+}
+
+type Materia {
+  id: ID!
+  codigo: String!
+  nombre: String!
+  semestre: Semestre!
+}
+
+"Nota de un estudiante en una materia. Una por par (estudiante, materia)."
+type Calificacion {
+  estudianteId: ID!
+  materia: Materia!
+  "Entre 0 y 10, con dos decimales como máximo."
+  nota: Float!
+  actualizadaEn: FechaHora!
+}
+
+"Semestre asignado al usuario que llama y sus materias."
+type MiSemestre {
+  semestre: Semestre!
+  materias: [Materia!]!
+}
+
+"Estudiante asignado hoy al semestre del docente que llama."
+type EstudianteDelSemestre {
+  id: ID!
+  nombre: String!
+  "Solo las notas de materias del semestre del docente."
+  calificaciones: [Calificacion!]!
+}
+
+type PaginaEstudiantes {
+  elementos: [EstudianteDelSemestre!]!
+  total: Int!
+}
+
+"Asignación de un usuario de auth-svc a un semestre."
+type AsignacionSemestre {
+  usuarioId: ID!
+  perfil: Perfil!
+  semestre: Semestre!
+  "Copia del nombre para mostrarlo al docente; la fuente es auth-svc (ADR-0020)."
+  nombre: String!
+}
+
+type Query {
+  """
+  ESTUDIANTE o DOCENTE. Semestre y materias del usuario que llama; null si no tiene asignación.
+  Escenarios: ACA-001, ACA-004.
+  """
+  miSemestre: MiSemestre
+
+  """
+  ESTUDIANTE. Todas las notas del usuario que llama (de cualquier semestre). Escenarios: ACA-002, ACA-004, ACA-007.
+  """
+  misCalificaciones: [Calificacion!]!
+
+  """
+  DOCENTE. Estudiantes asignados en este momento al semestre del docente, ordenados por nombre.
+  limite entre 1 y 100; desplazamiento ≥ 0; fuera de rango → BAD_USER_INPUT. Escenarios: ACA-003, ACA-006.
+  """
+  estudiantesDeMiSemestre(limite: Int = 50, desplazamiento: Int = 0): PaginaEstudiantes!
+
+  """
+  ADMIN. Asignaciones de los usuarios pedidos; los que no tienen asignación no aparecen.
+  Entre 1 y 100 identificadores; fuera de rango → BAD_USER_INPUT. Escenario: ACA-010.
+  """
+  asignaciones(usuarioIds: [ID!]!): [AsignacionSemestre!]!
+}
+
+input EntradaCalificacion {
+  estudianteId: ID!
+  materiaId: ID!
+  "Entre 0 y 10, con dos decimales como máximo; fuera de rango → BAD_USER_INPUT."
+  nota: Float!
+}
+
+input EntradaAsignacion {
+  "UUID de usuario.id en auth-svc (el que devuelve crearUsuario en /graphql/admin)."
+  usuarioId: ID!
+  perfil: Perfil!
+  semestre: Semestre!
+  "Entre 1 y 150 caracteres."
+  nombre: String!
+}
+
+type Mutation {
+  """
+  DOCENTE. Registra o reemplaza la nota de un estudiante. El estudiante debe estar asignado hoy al semestre del
+  docente con perfil ESTUDIANTE y la materia debe ser de ese semestre; si no, FORBIDDEN sin escribir nada.
+  Escenarios: ACA-005, ACA-008, ACA-009, ACA-012.
+  """
+  registrarCalificacion(entrada: EntradaCalificacion!): Calificacion!
+
+  """
+  ADMIN. Crea o reemplaza la asignación del usuario (idempotente). Las notas existentes no se borran.
+  Escenarios: ACA-006, ACA-010, ACA-011, ADM-003, ADM-005.
+  """
+  asignarSemestre(entrada: EntradaAsignacion!): AsignacionSemestre!
+
+  """
+  ADMIN. Elimina la asignación (por ejemplo, al pasar el usuario a ADMIN). Idempotente: devuelve true también si no
+  existía. Las notas existentes no se borran. Escenarios: ACA-010, ACA-011.
+  """
+  retirarAsignacion(usuarioId: ID!): Boolean!
+}

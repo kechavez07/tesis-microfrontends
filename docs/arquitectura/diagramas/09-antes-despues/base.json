@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Antes — Proyecto_LoginSWS (monolito)",
+    "locale": "es",
+    "output": "diagramas/09-antes-despues/09-antes.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "usuario", "type": "external", "label": "Usuario", "sublabel": "navegador web", "pos": [40, 300], "size": [120, 64] },
+    { "id": "mediapipe-cdn", "type": "external", "label": "MediaPipe CDN", "sublabel": "@latest sin SRI", "pos": [220, 40], "size": [130, 64], "tag": "#16" },
+    { "id": "shell", "type": "frontend", "label": "SPA React + Vite", "sublabel": "parpadeo en cliente", "pos": [220, 282], "size": [130, 100], "tag": "#4 #12" },
+    { "id": "jwt-localstorage", "type": "database", "label": "localStorage", "sublabel": "JWT 30 min · XSS", "pos": [220, 430], "size": [130, 64], "tag": "#1 #12" },
+    { "id": "api-monolito", "type": "backend", "label": "API FastAPI monolítica", "sublabel": "17 endpoints·6 sin auth", "pos": [680, 430], "size": [140, 258], "tag": "#1 #5–#10 #13 #14" },
+    { "id": "yolo", "type": "backend", "label": "YOLOv8n", "sublabel": "“liveness” IDs COCO", "pos": [960, 430], "size": [140, 64], "tag": "#3" },
+    { "id": "facial-data", "type": "database", "label": "facial_data/", "sublabel": "JPEG versionado", "pos": [960, 527], "size": [140, 64], "tag": "#2 #15" },
+    { "id": "swagger", "type": "backend", "label": "Swagger", "sublabel": "público", "pos": [960, 624], "size": [140, 64], "tag": "#16" },
+    { "id": "firestore", "type": "database", "label": "Firestore", "sublabel": "colección users", "pos": [680, 790], "size": [140, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Navegador", "wraps": ["shell", "jwt-localstorage"] },
+    { "kind": "region", "label": "Host local · localhost:8000", "wraps": ["api-monolito", "yolo", "facial-data", "swagger"] }
+  ],
+  "connections": [
+    { "id": "usuario-shell", "from": "usuario", "to": "shell", "label": "usa" },
+    { "id": "shell-mediapipe", "from": "shell", "to": "mediapipe-cdn", "label": "carga @latest · #16" },
+    { "id": "shell-localstorage", "from": "shell", "to": "jwt-localstorage", "label": "guarda JWT · #12", "variant": "security" },
+    { "id": "shell-api", "from": "shell", "to": "api-monolito", "label": "HTTP plano :8000 · #11", "variant": "emphasis", "fromSide": "right", "toSide": "left", "via": [[630, 332], [630, 559]], "labelSegment": 0 },
+    { "id": "api-yolo", "from": "api-monolito", "to": "yolo", "label": "anti-spoofing · #3" },
+    { "id": "api-facial-data", "from": "api-monolito", "to": "facial-data", "label": "escribe JPEG · #2" },
+    { "id": "api-swagger", "from": "api-monolito", "to": "swagger", "label": "expone · #16" },
+    { "id": "api-firestore", "from": "api-monolito", "to": "firestore", "label": "colección users" }
+  ],
+  "cards": [
+    { "dot": "rose", "title": "Hallazgos críticos", "items": [
+      "#1 /login emite JWT de 30 min antes del rostro",
+      "#2 JPEG en facial_data/ versionado (fotos reales en GitHub)",
+      "#3 YOLOv8n detectando objetos (IDs COCO erróneos)",
+      "#4 Conteo de parpadeos en el cliente",
+      "#5 SECRET_KEY por defecto y DEBUG"
+    ] },
+    { "dot": "orange", "title": "Hallazgos altos", "items": [
+      "#6 capture-registration sin autenticación",
+      "#7 PUT /users/me cambia contraseña sin la actual",
+      "#8 IDOR en GET /users/{id}",
+      "#9 Sin rate limiting (constante sin uso)",
+      "#10 Oráculo de unicidad: devuelve UUID dueño del rostro"
+    ] },
+    { "dot": "amber", "title": "Hallazgos medios y bajos", "items": [
+      "#11 HTTP plano, sin TLS",
+      "#12 JWT en localStorage, robable por XSS",
+      "#13 Enumeración: mensajes distintos",
+      "#14 Fuga de detalles: str(e) y rutas absolutas",
+      "#15 Path traversal: user_id como carpeta",
+      "#16 CDN @latest sin SRI; Swagger público"
+    ] },
+    { "dot": "slate", "title": "Arquitectura", "items": [
+      "Monolito con un frontend",
+      "API FastAPI: 17 endpoints, 6 sin autenticación"
+    ] }
+  ]
+}

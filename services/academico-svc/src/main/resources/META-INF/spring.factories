@@ -1,0 +1,1 @@
+org.springframework.boot.EnvironmentPostProcessor=ec.edu.tesis.academico.config.DatabaseEnvironmentPostProcessor

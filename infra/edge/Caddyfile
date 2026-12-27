@@ -1,0 +1,72 @@
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SITE_ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		# "?" = solo si la respuesta no trae ya una CSP. mf-admin (Next.js) necesita su propia CSP
+		# con nonce, generada en su middleware; el resto de rutas recibe esta.
+		# style-src 'unsafe-inline': Angular y varias librerías inyectan <style> en tiempo de ejecución.
+		?Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Límite de cuerpo: 8 MB solo para los fotogramas faciales; 1 MB para todo lo demás.
+	@cara path /bff/auth/face/*
+	@resto not path /bff/auth/face/*
+	request_body @cara {
+		max_size 8MB
+	}
+	request_body @resto {
+		max_size 1MB
+	}
+
+	handle /internal/* {
+		respond 404
+	}
+	handle /bff/* {
+		reverse_proxy bff:3000 {
+			header_up X-Request-Id {http.request.uuid}
+		}
+	}
+	handle /graphql/* {
+		reverse_proxy bff:3000 {
+			header_up X-Request-Id {http.request.uuid}
+		}
+	}
+	# Next.js usa basePath '/admin': recibe la ruta completa.
+	handle /admin* {
+		reverse_proxy mf-admin-next:3000
+	}
+	# SSO va por ruta (ADR-0015): se quita el prefijo antes de llegar a nginx; se compila con base '/sso/'.
+	handle_path /sso* {
+		reverse_proxy static-sso:8080
+	}
+	# Activos de los módulos que el shell monta como custom elements (manifest.json y JS con hash).
+	handle_path /mf/academico/* {
+		reverse_proxy static-academico:8080
+	}
+	handle_path /mf/biblioteca/* {
+		reverse_proxy static-biblioteca:8080
+	}
+	# Cualquier otro nombre bajo /mf/ no existe: nunca debe caer en el index.html del shell.
+	handle /mf/* {
+		respond 404
+	}
+	# Sin documentación de API publicada (PLT-009): tampoco debe caer en el index.html del shell.
+	@documentacion path /docs /docs/* /openapi.json
+	handle @documentacion {
+		respond 404
+	}
+	# El shell sirve todo lo demás, incluidos /academico*, /biblioteca* y sus rutas profundas.
+	handle {
+		reverse_proxy static-shell:8080
+	}
+}

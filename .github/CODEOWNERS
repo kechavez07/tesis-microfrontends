@@ -1,0 +1,9 @@
+# Un solo autor en la tesis: CODEOWNERS sirve para pedir revisión automática al tutor en lo sensible.
+# Descomenta las líneas y sustituye @TUTOR por su usuario real cuando sea colaborador del repo.
+# (Un usuario inexistente o sin acceso hace que GitHub marque el archivo como inválido.)
+# /services/bio-svc/        @TUTOR
+# /services/auth-svc/       @TUTOR
+# /services/bff/src/auth/   @TUTOR
+# /contracts/               @TUTOR
+# /infra/                   @TUTOR
+# /.github/                 @TUTOR

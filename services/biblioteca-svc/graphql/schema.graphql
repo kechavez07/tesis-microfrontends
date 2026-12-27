@@ -1,0 +1,48 @@
+# contracts/graphql/biblioteca.graphql plus the server directives. A contract test keeps
+# types, fields, arguments and defaults equal; change the contract first.
+
+scalar FechaHora @scalar(class: "App\\GraphQL\\Scalars\\FechaHora")
+
+type Libro {
+    codigo: String!
+    titulo: String!
+    autor: String!
+    anio: Int!
+    categoria: String!
+    ejemplares: Int!
+    disponibles: Int!
+}
+
+type PaginaLibros {
+    elementos: [Libro!]!
+    total: Int!
+}
+
+enum EstadoReserva {
+    ACTIVA
+    CANCELADA
+}
+
+type Reserva {
+    id: ID!
+    libro: Libro!
+    estado: EstadoReserva!
+    creadaEn: FechaHora! @rename(attribute: "creada_en")
+    canceladaEn: FechaHora @rename(attribute: "cancelada_en")
+}
+
+type Query @guard {
+    libros(busqueda: String, limite: Int = 20, desplazamiento: Int = 0): PaginaLibros!
+        @canModel(ability: "viewAny", model: "App\\Models\\Libro")
+
+    misReservas(estado: EstadoReserva, limite: Int = 20): [Reserva!]!
+        @canModel(ability: "viewAny", model: "App\\Models\\Reserva")
+}
+
+type Mutation @guard {
+    reservar(codigoLibro: String!): Reserva!
+        @canModel(ability: "create", model: "App\\Models\\Reserva")
+
+    cancelarReserva(id: ID!): Reserva!
+        @canModel(ability: "cancelAny", model: "App\\Models\\Reserva")
+}

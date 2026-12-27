@@ -1,0 +1,31 @@
+name: backmerge
+# Tras fusionar un hotfix en main, crea la rama chore/release/<pr>-backmerge desde main y abre el PR
+# hacia develop. Se usa una rama intermedia porque develop exige que la rama esté al día
+# ("Update branch"), y eso no se puede hacer sobre main.
+#
+# Un PR creado con GITHUB_TOKEN no dispara workflows: pulsa "Update branch" en el PR (o cierra y
+# reabre) para que corran los checks.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+permissions: { contents: write, pull-requests: write }
+jobs:
+  pr:
+    if: ${{ github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'hotfix/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 }
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          T: ${{ github.event.pull_request.title }}
+          N: ${{ github.event.pull_request.number }}
+        run: |
+          RAMA="chore/release/${N}-backmerge"
+          git push origin "HEAD:refs/heads/$RAMA"
+          gh pr create --base develop --head "$RAMA" \
+            --title "chore(release): backmerge del hotfix #${N}" \
+            --body "Refs #${N}
+
+          Sin escenario: sincroniza con develop el hotfix ya fusionado en main ($T)."

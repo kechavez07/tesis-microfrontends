@@ -1,0 +1,12 @@
+name: rollback
+on: { workflow_dispatch: {} }
+concurrency: { group: produccion, cancel-in-progress: false }
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - env: { KEY: "${{ secrets.VPS_SSH_KEY }}", HOST: "${{ secrets.VPS_HOST }}", KNOWN: "${{ secrets.VPS_KNOWN_HOSTS }}" }
+        run: |
+          install -m 700 -d ~/.ssh; echo "$KEY" > ~/.ssh/id_ed25519; chmod 600 ~/.ssh/id_ed25519; echo "$KNOWN" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o ConnectTimeout=20 deploy@"$HOST" rollback && ssh -o BatchMode=yes deploy@"$HOST" estado

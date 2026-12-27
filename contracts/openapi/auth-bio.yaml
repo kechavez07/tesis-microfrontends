@@ -1,0 +1,278 @@
+openapi: 3.1.0
+info:
+  title: bio-svc — API interna consumida por auth-svc
+  version: 0.3.2
+  summary: Retos de liveness, verificación facial, enrolamiento y supresión de plantillas.
+  description: |
+    Contrato interno `auth-svc` → `bio-svc`. `bio-svc` vive solo en `net-bio` y su único cliente es
+    `auth-svc` (D6, D10). Lo implementa `services/bio-svc`; lo consume `services/auth-svc`.
+
+    **Autenticación.** `Authorization: Bearer <jwt>`: token interno `aud=bio-svc` emitido por el `bff`
+    y reenviado por `auth-svc` (`contracts/token-interno/contrato.md`, excepción `bio-svc`: clave
+    pública en `/run/secrets/jwt_public_key`). `bio-svc` comprueba que `sub` coincide con
+    `usuario_ref` del cuerpo o de la ruta; si no, 401. Un token con `sub=bff` se rechaza (TOK-016).
+
+    **Token de supresión (0.2.0, ADR-0019).** Solo `DELETE /plantillas/{usuario_ref}` acepta además un
+    token firmado por `auth-svc` para reintentar supresiones pendientes sin petición del usuario
+    (BIO-027): cabecera `alg=ES256`, `typ=supresion+jwt`; claims `iss=auth-svc`, `aud=bio-svc`,
+    `sub` = `usuario_ref` de la ruta, `creadas_antes` (igual al parámetro de la ruta), `iat`, `exp`
+    (`exp - iat ≤ 60`) y `jti` de un solo uso.
+    `bio-svc` lo valida con la clave pública de `/run/secrets/auth_supresion_public_key`
+    (`SUPRESION_PUBLIC_KEY_FILE`) y fallo cerrado, y guarda el `jti` en `jti_supresion` en la misma
+    transacción que el borrado. En cualquier otra ruta, con otro `sub`, con `creadas_antes` distinto
+    del parámetro o con un `jti` repetido → 401
+    (TOK-018). Un token de supresión nunca vale como `tokenInterno`, ni al revés.
+
+    **Datos biométricos (R8, D10).** Los fotogramas solo existen en memoria; nada se escribe a disco
+    ni a logs (BIO-007). Ninguna respuesta contiene imágenes, embeddings ni identificadores de otras
+    cuentas (BIO-006, BIO-014). `bio-db` guarda `nonce_hash`, nunca el nonce.
+
+    **Propósito del reto.** Cada `reto_liveness` tiene `proposito` (`LOGIN` o `ENROLAMIENTO`). El
+    consumo es atómico y filtra por propósito: `UPDATE … WHERE consumido_en IS NULL AND expira_en > now()
+    AND proposito = <esperado> AND usuario_ref = … AND sesion_ref = …`. Un nonce de otro propósito
+    responde 409 y no se consume (BIO-022).
+
+    **Controles de la captura (0.3.0, issue #193).** `bio-svc` evalúa en orden y se detiene en el primer
+    fallo: (1) exactamente una cara, (2) sin celular, (3) cara con landmarks (la versión 1 no
+    detecta mascarilla ni gafas de sol, ADR-0017), (4) gesto del reto, (5) PAD, (6) ArcFace
+    (BIO-030..033, BIO-035). Un control fallido es una decisión, no un
+    error: `/verificaciones` responde 200 con `DecisionVerificacion` y nunca 403; `/enrolamientos`
+    responde 422 con `motivo`. Todo control fallido o no ejecutado vale `false` (fallo cerrado). El
+    nonce se consume antes de evaluar. El nombre del control fallido solo va al log interno (R11).
+
+    **Identificadores de los controles (0.3.1, issue #193; 0.3.2, issue #247).** Solo en el log de
+    `bio-svc` (campo `control` de los eventos `verificacion` y `enrolamiento`), nunca en una
+    respuesta: 1 `single_face`, 2 `no_phone`, 3 `no_occlusion`, 4 `gesture`, 5 `liveness`. Sin
+    cambios de esquema respecto a 0.3.0.
+
+    Fuentes: diagramas 3 (pasos 12–22), 6 (`bio-db`) y 7; D9, D10, D11; ADR-0019, ADR-0024.
+servers:
+  - url: http://bio-svc:8000
+    description: Red interna net-bio.
+security:
+  - tokenInterno: []
+paths:
+  /retos:
+    post:
+      operationId: crearReto
+      summary: Emite un reto de liveness de 60 s (BIO-001, BIO-019).
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [usuario_ref, sesion_ref, proposito]
+              properties:
+                usuario_ref: { type: string, format: uuid }
+                sesion_ref:
+                  type: string
+                  format: uuid
+                  description: Presesión (login) o sesión (enrolamiento). Equivale a `presesion_ref` del diagrama 6.
+                proposito: { $ref: '#/components/schemas/Proposito' }
+      responses:
+        '201':
+          description: Reto persistido con `nonce_hash`, `gesto`, `proposito` y `expira_en ≤ emitido_en + 60 s`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reto' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /verificaciones:
+    post:
+      operationId: verificar
+      summary: Verificación 1:1 para el login (BIO-004..006, BIO-030..035). Solo acepta retos `LOGIN`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '200':
+          description: |
+            Decisión, también cuando falla un control (BIO-030..033). `auth-svc` aplica contadores y
+            bloqueos (D11) y cuenta cualquier `match=false` como fallo facial (BIO-034).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionVerificacion' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+  /enrolamientos:
+    post:
+      operationId: enrolar
+      summary: Crea y activa la plantilla cifrada (diagrama 7, pasos 6–11). Solo acepta retos `ENROLAMIENTO`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CapturaFacial' }
+            encoding:
+              frames:
+                contentType: image/jpeg
+      responses:
+        '201':
+          description: Plantilla `ACTIVA`; la anterior pasa a `REVOCADA` en la misma transacción (BIO-015).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultado]
+                properties:
+                  resultado: { type: string, const: ACTIVADA }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/RetoInvalido' }
+        '413': { $ref: '#/components/responses/DemasiadoGrande' }
+        '422':
+          description: |
+            No superado; no se crea plantilla y la anterior sigue `ACTIVA`. `motivo` es solo para la
+            auditoría de `auth-svc`, que responde al navegador con un cuerpo genérico. Por control
+            (BIO-036): `FALLO_CALIDAD` = 1 (una cara) o 3 (cara sin landmarks); `FALLO_PAD` =
+            2 (celular) o 5 (PAD); `FALLO_GESTO` = 4. `EN_REVISION` = coincide con otra cuenta; se
+            crea el caso de revisión sin devolver ningún identificador (BIO-014).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultado, motivo]
+                properties:
+                  resultado: { type: string, const: NO_SUPERADO }
+                  motivo: { type: string, enum: [FALLO_PAD, FALLO_GESTO, FALLO_CALIDAD, EN_REVISION] }
+  /plantillas/{usuario_ref}:
+    delete:
+      operationId: suprimirPlantilla
+      summary: Supresión física de la plantilla al revocar el consentimiento (BIO-018, BIO-025..027). Idempotente.
+      description: |
+        Acepta el token interno del `bff` reenviado por `auth-svc` (revocación y reto de enrolamiento)
+        o el token de supresión de `auth-svc` (tarea de reintento, ADR-0019). En los dos casos `sub`
+        debe ser igual a `usuario_ref`.
+
+        **Solo borra las plantillas anteriores a la revocación** (`creada_en < creadas_antes`, en
+        cualquier estado), nunca una creada después. Así, un borrado que llega tarde (un reintento
+        en curso mientras el usuario vuelve a dar su consentimiento y se enrola) no puede suprimir la
+        plantilla nueva (BIO-029). `auth-svc` siempre envía `creadas_antes = revocado_en` del
+        consentimiento revocado. Responde 204 aunque no quede ninguna plantilla que borrar.
+      security:
+        - tokenInterno: []
+        - tokenSupresion: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: usuario_ref
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: creadas_antes
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          description: '`revocado_en` del consentimiento revocado. Sin él → 400 y no se borra nada.'
+      responses:
+        '204': { description: No queda ninguna plantilla del usuario creada antes de `creadas_antes`. }
+        '400':
+          description: Falta `creadas_antes` o no es una fecha válida. No se borra nada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+components:
+  securitySchemes:
+    tokenInterno:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=at+jwt, aud=bio-svc)
+    tokenSupresion:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (ES256, typ=supresion+jwt, iss=auth-svc, aud=bio-svc, exp - iat ≤ 60)
+      description: Solo válido en `DELETE /plantillas/{usuario_ref}` con `sub` igual a `usuario_ref` (ADR-0019, TOK-018).
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    NoAutorizado:
+      description: Token inválido, `sub` distinto de `usuario_ref`, o token de supresión fuera de `DELETE /plantillas/{usuario_ref}` o con `jti` ya usado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RetoInvalido:
+      description: Nonce inexistente, expirado, consumido, de otro usuario o sesión, o de otro propósito. Se registra `NONCE_INVALIDO`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DemasiadoGrande:
+      description: Demasiados fotogramas o demasiado grandes.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Proposito:
+      type: string
+      enum: [LOGIN, ENROLAMIENTO]
+    Reto:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, nonce, instruccion, expira_en]
+      properties:
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        instruccion: { type: string }
+        expira_en: { type: string, format: date-time }
+    CapturaFacial:
+      type: object
+      required: [usuario_ref, sesion_ref, challenge_id, nonce, frames]
+      properties:
+        usuario_ref: { type: string, format: uuid }
+        sesion_ref: { type: string, format: uuid }
+        challenge_id: { type: string, format: uuid }
+        nonce: { type: string, minLength: 32, maxLength: 128 }
+        frames:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items: { type: string, contentMediaType: image/jpeg }
+    DecisionVerificacion:
+      type: object
+      additionalProperties: false
+      required: [pad_ok, reto_ok, match, puntaje]
+      description: |
+        Únicos campos permitidos (BIO-006). Nunca embedding ni imágenes. Todo control fallido o no
+        ejecutado vale `false`. Las respuestas a los controles 1–4 son idénticas (BIO-030..033):
+        `{pad_ok: false, reto_ok: false, match: false, puntaje: null}`. Con el PAD fallido:
+        `{pad_ok: false, reto_ok: true, match: false, puntaje: null}` (BIO-035).
+        Invariante: `match = true` ⇒ `pad_ok ∧ reto_ok ∧ puntaje ≤ τ`.
+      properties:
+        pad_ok:
+          type: boolean
+          description: Controles 1, 2, 3 y 5 superados (captura válida y viva).
+        reto_ok:
+          type: boolean
+          description: Control 4 (gesto del reto) superado.
+        match: { type: boolean }
+        puntaje:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 2
+          description: |
+            Distancia coseno ArcFace (DeepFace) entre la captura y la plantilla; menor es más parecido.
+            `match = puntaje ≤ τ` (`BIO_UMBRAL_TAU`, ADR-0021). `null` si ArcFace no se ejecutó
+            porque falló un control anterior (0.3.0).
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }

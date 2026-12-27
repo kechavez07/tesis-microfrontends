@@ -1,0 +1,13 @@
+Condiciones del tratamiento de datos biométricos (versión 1.0)
+
+Finalidad. Verificar tu identidad al iniciar sesión mediante el reconocimiento facial, como segundo factor después de tu contraseña. No se usa para ningún otro fin.
+
+Dato tratado. Se guarda una plantilla derivada de tu rostro (una representación numérica cifrada). No se guarda ninguna fotografía ni video: las imágenes capturadas se descartan en memoria apenas se procesan.
+
+Base legal. Tu consentimiento explícito, conforme a la Ley Orgánica de Protección de Datos Personales. Puedes aceptarlo o no; si no lo aceptas, la plataforma sigue disponible con tu contraseña y un código TOTP.
+
+Plazo de conservación. La plantilla se conserva mientras tu consentimiento esté vigente y se suprime de forma definitiva cuando lo revoques o cuando tu cuenta deje de existir.
+
+Revocación y supresión. Puedes revocar tu consentimiento en cualquier momento desde «Mi cuenta». Al hacerlo se cierran todas tus sesiones y se suprime tu plantilla; si la supresión no se confirma de inmediato, se reintenta hasta lograrla.
+
+Alternativa no biométrica. Siempre puedes ingresar con tu contraseña y un código TOTP, sin reconocimiento facial.
